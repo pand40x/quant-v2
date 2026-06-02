@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     networks: [ internal ]
     volumes:
-      - mongo_data:/data/db
+      - quant_v2_mongo_data:/data/db
 
   backend:
     build:
@@ -30,7 +30,7 @@ services:
       QUANT_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       QUANT_TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     volumes:
-      - run_data:/data/run
+      - quant_v2_run_data:/data/run
     networks: [ internal ]
     depends_on: [ mongo ]
 
@@ -49,6 +49,10 @@ networks:
   dokploy-network:
     external: true
 
+# Distinctly named + pinned so v2's Mongo can NEVER share a volume with v1 or any
+# prior deploy (full data isolation between the two projects).
 volumes:
-  mongo_data:
-  run_data:
+  quant_v2_mongo_data:
+    name: quant_v2_mongo_data
+  quant_v2_run_data:
+    name: quant_v2_run_data
