@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 
+import pandas as pd
+
 from app.core.db import init_db
 from app.modules.market_data import repository as price_repo
+from app.modules.market_data.corporate_actions import back_adjust
 from app.modules.market_data.repository import BENCHMARK, FX
 from app.modules.market_data.synthetic_sectors import build_sector_indices
 from app.modules.market_data.yfinance_source import fetch_ohlcv
@@ -39,6 +42,35 @@ async def build_synthetic_indices() -> int:
         total += await price_repo.write_bars(sym, df)
     print(f"  built {len(synth)} synthetic sector indices ({total} bars)")
     return len(synth)
+
+
+async def repair_all_prices() -> dict:
+    """Post-ingest pass: back-adjust unadjusted corporate actions (splits/bonuses) across
+    ALL symbols so price returns are continuous. Idempotent — run after ingest-prices /
+    bootstrap and BEFORE compute-signals. Writes only the bars that actually changed
+    (the pre-event history), flagged 'ca_adjusted'; logs every event for audit."""
+    await init_db()
+    symbols = await price_repo.known_symbols()
+    repaired, total_events, log = 0, 0, []
+    for sym in symbols:
+        df = await price_repo.load_series(sym)
+        if df.empty:
+            continue
+        adj, events = back_adjust(df)
+        if not events:
+            continue
+        changed = adj[adj["adj_close"].to_numpy() != df["adj_close"].to_numpy()]
+        if changed.empty:
+            continue
+        flags = {pd.Timestamp(ts).to_pydatetime(): ["ca_adjusted"] for ts in changed.index}
+        await price_repo.write_bars(sym, changed, flags)
+        repaired += 1
+        total_events += len(events)
+        for e in events:
+            log.append(f"{sym} {pd.Timestamp(e['date']).date()} ratio={e['ratio']:.4f} ({len(changed)} bars)")
+    for line in log:
+        print("  repaired:", line)
+    return {"symbols_repaired": repaired, "events": total_events}
 
 
 async def bootstrap(period: str = "5y") -> dict:

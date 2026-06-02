@@ -10,12 +10,13 @@ backtest üretir. **Modüler monolith.**
 cd backend
 uv sync
 uv run python -m app.cli bootstrap --period 5y    # veri çek (yfinance → Mongo quant_v2)
+uv run python -m app.cli repair-prices            # düzeltilmemiş split/bedelsiz tamiri (ingest SONRASI şart)
 uv run python -m app.cli ingest-fundamentals      # fundamentals + analist (gözlem algoları)
 uv run python -m app.cli compute-signals          # canlı sinyaller
 uv run python -m app.cli backtest                 # standart 3yr backtest
 uv run python -m app.cli calibrate                # ağırlık kalibrasyonu (train/test + walk-forward)
 uv run uvicorn app.api.app:app --port 8011        # API
-uv run pytest                                      # DB'siz unit testler (20)
+uv run pytest                                      # DB'siz unit testler (92)
 
 # Frontend (Node 22+, light theme, full-width)
 cd frontend && npm install && npm run dev          # VITE_API_BASE=http://localhost:8011
@@ -68,6 +69,22 @@ eklemek (11-faktör) de OOS'ta default'u geçmedi → benimsenmedi, gözlemde ka
 (`calibrate-extended` CLI, `experiment="11factor"`). ~44 aylık gözlem 8-11 ağırlık için
 istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-experiment.md.
 
+## Faz 4 (veri sağlığı, determinizm, motor düzeltme)
+- **Veri Sağlığı modülü** (`modules/data_health` + `GET /api/health/data` + "Veri Sağlığı" sayfası):
+  12 kaynağın varlık/kapsam/tazelik/şema/PIT/çapraz-doğrulama/cron-koşu sağlığı yeşil/sarı/kırmızı.
+  Salt-okunur, saf check'ler (DB'siz test). docs/PLAN-DATA-HEALTH.md, REPORT-DATA-HEALTH.md.
+- **Kurumsal-işlem tamiri** (`repair-prices` + `modules/market_data/corporate_actions`): yfinance'in
+  geri-düzeltmediği split/bedelsiz artefaktları (tek-gün >2× = BIST-imkânsız; 16 olay, CCOLA 10.8×)
+  back-adjust edilir → backtest+momentum doğru. **Her ingest sonrası çalıştır.** Data Health'te
+  `price_discontinuity` check'i ile izlenir. docs/REPORT-PHASE4-engine.md.
+- **Determinizm** kanıtlandı (3× bit-aynı; docs/REPORT-DETERMINISM.md) + regresyon testi +
+  iki tie-break sıkılaştırması (signals/dilution repository).
+- **Diagnostik** sektöre duyarlı (banka→bank_quality; sanayi→piotroski/qvm; sigorta→ikisi de değil).
+  Waterfall: veto insanlaştırma (`lib/vetos.ts`) + renkli kapsam rozeti + başlık verdict.
+- **Quant yöntem brifingi** docs/BRIEFING-QUANT-METHODS.md (8 scoring faktörü hep momentum/trend →
+  değer/kalite/düşük-vol yok; değer BIST'in en güçlü faktörü). H1/H3/H5 vb. gözlem/sonraki-faz
+  (36-ay örneklem zayıf; yalnız OOS-marjla adopte). Cron+monitör: docs/PLAN-CRON-MONITORING.md.
+
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
   inline script index.html'de, lightweight-charts tema-duyarlı). Light hâlâ varsayılan.
@@ -83,8 +100,10 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   yabancı alanı yok, MKK JS portal). Geçici: `backfill-foreign` (chg_1w/1m'den ~1h/1ay nokta
   rekonstrüksiyonu, ince) + günlük snapshot ileri-biriktirme. Gerçek backfill ertelendi
   (memory: project-open-foreign-backfill — İşY PDF arşivi / MKK e-data). foreign_flow şimdilik gözlem.
-- Standart backtest güncel: **CAGR %67.3** (ilk %84 Koza-fix öncesiydi; TRALT evrene
-  girince 2023-06 outlier'ı düştü — docs/REPORT.md notu).
+- Standart backtest güncel: **CAGR %73.8 · Sharpe 1.90 · maks-düşüş −%20.6** (Faz 4: CCOLA
+  vb. 16 düzeltilmemiş bedelli/split artefaktı `repair-prices` ile temizlendi). Önceki %67.3 /
+  −%27.9, 2024-07'de tutulan CCOLA'nın sahte −%90 çöküşünü içeriyordu → bug performansı
+  OLDUĞUNDAN KÖTÜ gösteriyordu. (İlk %84 Koza-fix öncesiydi.) docs/REPORT-PHASE4-engine.md.
 
 ## "Yapma" listesi
 - ❌ Algoritmada `score=0` döndürme — `None`.

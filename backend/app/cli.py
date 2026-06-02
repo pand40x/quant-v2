@@ -32,6 +32,16 @@ def ingest_prices(period: str = "5y"):
     typer.echo(asyncio.run(_run()))
 
 
+@app.command("repair-prices")
+def repair_prices():
+    """Back-adjust unadjusted corporate actions (splits/bonuses) in price data.
+    Run after ingest-prices/bootstrap and before compute-signals. Idempotent."""
+    from app.modules.market_data.ingest import repair_all_prices
+
+    out = asyncio.run(repair_all_prices())
+    typer.echo(f"DONE: {out}")
+
+
 @app.command("compute-signals")
 def compute_signals(date: str = typer.Option(None, help="YYYY-MM-DD; default latest")):
     from app.modules.signals.compute import compute_all_signals

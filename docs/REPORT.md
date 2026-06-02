@@ -1,11 +1,12 @@
 # BIST Quant Scanner — Backtest Raporu
 
-> **⚠️ GÜNCELLEME (2026-06):** Aşağıdaki ayrıntılı sayılar **ilk (Koza ticker-fix öncesi)**
-> koşudandır. Güncel standart koşu: **CAGR %67.3 · Sharpe 1.73 · Alpha ~%27.7/yıl** vs
-> BIST100 %47.5 / 1.55 (yine açık ara önde). Düşüşün tek nedeni: TRALT (yeniden adlandırılan
-> Koza Altın) evrene girince **2023-06** (en iyi ay) THYAO'yu top-8'den düşürdü ve o ay zayıf
-> kaldı → tek ay −21.8 puan; bu erken-dönem outlier bileşik zincirde ~17 puan CAGR'a yansıdı.
-> Determinik ve look-ahead-safe; canlı API/frontend bu güncel sayıyı gösterir.
+> **⚠️ GÜNCELLEME (Faz 4, 2026-06):** Güncel standart koşu **CAGR %73.8 · Sharpe 1.90 ·
+> maks-düşüş −%20.6 · excess +%26.3/yıl** vs BIST100 %47.5 / 1.55. Faz 4'te yfinance'in
+> geri-düzeltmediği **16 split/bedelsiz artefaktı** (`repair-prices`) temizlendi — en zararlısı
+> 2024-07'de tutulan **CCOLA**'nın sahte −%90 çöküşüydü; bu, eski %67.3 / −%27.9 sayısını
+> performanstan DÜŞÜK gösteriyordu (maks-düşüşün ~7 puanı bu tek artefakttı). Detay:
+> docs/REPORT-PHASE4-engine.md. (Aşağıdaki ayrıntılı sayılar **ilk, Koza ticker-fix öncesi**
+> koşudandır.) Determinik ve look-ahead-safe; canlı API/frontend güncel sayıyı gösterir.
 
 **Strateji:** `momentum_breakout` (8 faktörlü, `missing_as_zero` combiner)
 **Pencere:** 2023-05-26 → 2026-05-04 · **2.94 yıl** · 36 aylık rebalance

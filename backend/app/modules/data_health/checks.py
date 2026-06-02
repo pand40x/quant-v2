@@ -152,6 +152,25 @@ def check_schema_range(p: SourceProbe, spec: SourceSpec) -> Finding:
     return Finding("schema_range", Status.RED, summary, metric=round(ratio, 4), detail=detail)
 
 
+def check_price_discontinuity(p: SourceProbe) -> Finding:
+    """Unadjusted corporate-action artifacts left in the price series (single-day
+    adj_close jumps a BIST price-limit makes impossible). 0 = clean (repair-prices ran)."""
+    n = int(p.extra.get("discontinuities", 0))
+    if n == 0:
+        return Finding(
+            "price_discontinuity", Status.GREEN, "Düzeltilmemiş kurumsal işlem yok", metric=0.0
+        )
+    if n <= 3:
+        return Finding(
+            "price_discontinuity", Status.AMBER,
+            f"{n} düzeltilmemiş fiyat süreksizliği — repair-prices çalıştır", metric=float(n),
+        )
+    return Finding(
+        "price_discontinuity", Status.RED,
+        f"{n} düzeltilmemiş süreksizlik (split/bedelsiz) — repair-prices çalıştır", metric=float(n),
+    )
+
+
 def check_pit_present(p: SourceProbe, spec: SourceSpec) -> Finding:
     if spec.pit_field is None:
         return Finding("pit_present", Status.SKIPPED, "PIT damgası yok (fiyat/çıktı)")
@@ -336,6 +355,8 @@ def build_source_health(
         findings.append(check_coverage(p, expected))
         findings.append(check_freshness(p, spec, ctx.today))
         findings.append(check_schema_range(p, spec))
+        if "discontinuities" in p.extra:
+            findings.append(check_price_discontinuity(p))
         if spec.pit_field is not None:
             findings.append(check_pit_present(p, spec))
             findings.append(check_pit_sanity(p, spec))

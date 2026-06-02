@@ -92,10 +92,31 @@ async def probe_prices() -> SourceProbe:
             {"ts": {"$gt": now}},
         ]
     })
+    disc = await count_price_discontinuities()
     return SourceProbe(
         source_id="prices", exists=True, count=count, present_symbols=syms,
         latest_date=latest, range_violations=bad, range_checked=count,
+        extra={"discontinuities": disc},
     )
+
+
+async def count_price_discontinuities(lo: float = 0.5, hi: float = 2.0) -> int:
+    """Remaining unadjusted corporate-action artifacts: single-day adj_close ratio
+    outside [lo, hi] (BIST-impossible). Should be 0 after `repair-prices`."""
+    pipeline = [
+        {"$sort": {"symbol": 1, "ts": 1}},
+        {"$setWindowFields": {
+            "partitionBy": "$symbol", "sortBy": {"ts": 1},
+            "output": {"prev": {"$shift": {"output": "$adj_close", "by": -1}}},
+        }},
+        {"$match": {"prev": {"$gt": 0}, "$expr": {"$or": [
+            {"$lt": [{"$divide": ["$adj_close", "$prev"]}, lo]},
+            {"$gt": [{"$divide": ["$adj_close", "$prev"]}, hi]},
+        ]}}},
+        {"$count": "n"},
+    ]
+    res = await _db()["prices"].aggregate(pipeline).to_list(1)
+    return res[0]["n"] if res else 0
 
 
 async def probe_financials(spec: SourceSpec) -> SourceProbe:
