@@ -1,0 +1,20 @@
+# BIST resmi tatilleri — Borsa İstanbul'un kapalı olduğu günler.
+# Bir YYYY-MM-DD per satır; '#' yorum. Yılda bir güncellenir (BIST resmi takvim).
+# Dosya boş/eksikse yalnız hafta sonu (Cmt/Paz) guard'ı çalışır; idempotent upsert
+# tatil günü tekrarını zaten yutar — bu liste "nice-to-have", kritik değil.
+
+# 2026 (resmi tatiller + yarım günler tam kapalı sayıldı; kayan dini bayramlar yaklaşık)
+2026-01-01   # Yılbaşı
+2026-03-20   # Ramazan Bayramı (arife/1. gün — yaklaşık)
+2026-03-21   # Ramazan Bayramı
+2026-03-22   # Ramazan Bayramı
+2026-04-23   # Ulusal Egemenlik ve Çocuk Bayramı
+2026-05-01   # Emek ve Dayanışma Günü
+2026-05-19   # Atatürk'ü Anma, Gençlik ve Spor Bayramı
+2026-05-27   # Kurban Bayramı (arife/1. gün — yaklaşık)
+2026-05-28   # Kurban Bayramı
+2026-05-29   # Kurban Bayramı
+2026-05-30   # Kurban Bayramı
+2026-07-15   # Demokrasi ve Millî Birlik Günü
+2026-08-30   # Zafer Bayramı
+2026-10-29   # Cumhuriyet Bayramı

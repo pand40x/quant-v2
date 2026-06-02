@@ -265,26 +265,38 @@ def test_cross_val_skipped_few_common():
 
 
 # ----------------------------- job-run (cron) ----------------------------- #
-def _job(status="success", age_days=1, job="ingest-prices"):
+# JobRun vocab (modules/ops): ok | fail | skipped | running.
+def _job(status="ok", age_days=1, job="ingest-prices"):
     ts = (TODAY - timedelta(days=age_days)).isoformat()
     return JobRunView(job=job, started_at=ts, finished_at=ts, status=status, rows=263, error=None)
 
 
-def test_job_run_green_recent_success():
+def test_job_run_green_recent_ok():
     assert check_job_run(_job(age_days=1), spec_by_id("prices"), TODAY).status is Status.GREEN
 
 
-def test_job_run_amber_last_failed():
-    assert check_job_run(_job(status="error"), spec_by_id("prices"), TODAY).status is Status.AMBER
+def test_job_run_red_last_failed():
+    # fail → RED (a hard failure, not a deliberate skip).
+    assert check_job_run(_job(status="fail"), spec_by_id("prices"), TODAY).status is Status.RED
+
+
+def test_job_run_amber_last_skipped():
+    # skipped → AMBER (intentional upstream skip, not a defect).
+    assert check_job_run(_job(status="skipped"), spec_by_id("prices"), TODAY).status is Status.AMBER
 
 
 def test_job_run_unknown_no_record():
-    # job_runs collection/module absent → defensive UNKNOWN, never crash/RED.
+    # no job_runs record (never ran) → defensive UNKNOWN, never crash/RED.
     assert check_job_run(None, spec_by_id("prices"), TODAY).status is Status.UNKNOWN
 
 
-def test_job_run_red_success_too_old():
-    # > 2× the 4d freshness amber bound → RED.
+def test_job_run_red_stale_running_zombie():
+    # running but past 2× the freshness bound → stale zombie → RED.
+    assert check_job_run(_job(status="running", age_days=20), spec_by_id("prices"), TODAY).status is Status.RED
+
+
+def test_job_run_red_ok_too_old():
+    # ok but > 2× the 4d freshness amber bound → RED.
     assert check_job_run(_job(age_days=20), spec_by_id("prices"), TODAY).status is Status.RED
 
 

@@ -22,6 +22,53 @@ BIST seansı UTC 07:00-15:00 (IST 10:00-18:00).
 
 İlk kurulum (bir kez, elle): `python -m app.cli bootstrap --period 5y`.
 
+## Cron wrapper + canlı izleme (`modules/ops`)
+
+Yukarıdaki tablo "ham komut" görünümüdür. **Üretimde her iş tek bir sarmalayıcıdan**
+geçer: `python -m app.cli cron run <job>`. Sarmalayıcı (`modules/ops/runner.py`) her
+koşuyu **stamp + lock + retry + timeout + holiday-guard** ile sarar ve `job_runs`
+koleksiyonuna kalıcı kayıt yazar — Data Health panelinin tek doğru kaynağı.
+
+İş adları (CLI): `prices` (ingest-prices → repair-prices), `foreign-snapshot`,
+`signals`, `fundamentals`, `isy-capital`, `isy-financials`, `bank-ratios`,
+`backtest`, `calibrate`. Tam tasarım: **docs/PLAN-CRON-MONITORING.md** (§1 job
+katalogu, §6.5 prod crontab).
+
+```bash
+uv run python -m app.cli cron run backtest        # tek iş, stamp'li koş
+uv run python -m app.cli cron run signals --date 2026-06-02 --force
+uv run python -m app.cli cron list                # tüm işler + son durum/renk
+uv run python -m app.cli cron status prices -n 10 # bir işin son N koşusu
+```
+
+Davranış (PLAN §2/§3/§5):
+- **Bağımlılık:** `signals` o günün `prices` koşusu **ok** değilse atlar
+  (`status=skipped`, exit 0). `backtest` hiç fiyat verisi yoksa atlar (`prices(any)`).
+- **Locking:** `fcntl.flock` (`${QUANT_RUN_DIR}/locks/<job>.lock`); kilit alınamazsa
+  "already running" → kayıt yazılmaz, exit 0 (cron retry tetiklenmez).
+- **Retry/backoff + timeout:** ağ işlerinde 1-2 deneme, exponential backoff (cap 300s);
+  her iş `timeout_s` ile sarılı (default 30dk, backtest/calibrate 60dk).
+- **Holiday/weekend guard:** günlük işler (prices/foreign/signals) tatil/hafta sonu
+  no-op (`core/clock.is_trading_day` + `data/seed/bist_holidays.txt`); `--force` atlar.
+- **Status sözlüğü:** `ok | fail | skipped | running`. Data Health: ok+taze→yeşil,
+  skipped→amber, fail→kırmızı, bayat running (zombie)→kırmızı, kayıt yok→unknown.
+- **Alert (opsiyonel):** `QUANT_ALERT_TELEGRAM=1` + `QUANT_TELEGRAM_BOT_TOKEN/_CHAT_ID`
+  set ise yalnız fail / ardışık-2.-skip'te kısa mesaj (best-effort, job'u düşürmez).
+
+Çevre değişkenleri: `QUANT_RUN_DIR` (kilit+log kökü; yerel default
+`~/Library/Application Support/quant-v2/`, container `/data/run`).
+
+### Zamanlayıcı artefaktları
+- **Yerel (macOS launchd):** örnek `deploy/launchd/tr.anilsahin.quant.prices.plist`
+  (TZ=Europe/Istanbul, hafta içi 18:30). Yükle:
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/tr.anilsahin.quant.prices.plist`.
+  Her iş için bir plist (klonla, Label + son cron-arg + `StartCalendarInterval` değiştir).
+- **Prod (Dokploy):** `deploy/crontab` (UTC, 9 satır). **Tercih: Dokploy "Schedules"** —
+  her satır bir zamanlanmış görev (`python -m app.cli cron run <job> --host dokploy`,
+  Service `backend`); ek servis/crond gerekmez. Alternatif (option A) container-içi
+  crond: `deploy/docker-compose.prod.yml` içindeki yorumlu `cron` servisini aç
+  (Dockerfile'a `cron` kur + `COPY deploy/crontab /etc/cron.d/quant`).
+
 ## Deploy (Dokploy)
 - Panel: **https://dokploy.anilsahin.tr** · compose `YYM1NRJpzWil0af2Ifk9w` ·
   env `g3Td1IlKR0f57SSbHzejY`. Kimlik bilgileri macOS keychain'de

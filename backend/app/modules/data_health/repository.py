@@ -115,7 +115,8 @@ async def count_price_discontinuities(lo: float = 0.5, hi: float = 2.0) -> int:
         ]}}},
         {"$count": "n"},
     ]
-    res = await _db()["prices"].aggregate(pipeline).to_list(1)
+    cursor = await _db()["prices"].aggregate(pipeline)
+    res = await cursor.to_list(1)
     return res[0]["n"] if res else 0
 
 

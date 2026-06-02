@@ -37,7 +37,7 @@ class JobRunView:
     job: str
     started_at: str | None
     finished_at: str | None
-    status: str             # "success" | "error" | "running"
+    status: str             # "ok" | "fail" | "skipped" | "running"
     rows: int | None
     error: str | None
 

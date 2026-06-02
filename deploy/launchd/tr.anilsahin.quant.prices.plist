@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS LaunchAgent — daily `prices` job (PLAN-CRON-MONITORING §6.4).
+  TZ = Europe/Istanbul (local time): weekday close at 18:30 IST.
+  Copy to ~/Library/LaunchAgents/ and:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/tr.anilsahin.quant.prices.plist
+    launchctl kickstart -k gui/$(id -u)/tr.anilsahin.quant.prices   # manual test
+    launchctl list | grep quant                                     # verify loaded
+  One plist per job; the wrapper's holiday/weekend guard is a second line of defence.
+  Other jobs: clone this file, change Label + the final cron-arg + StartCalendarInterval
+  (weekly = one Weekday dict; quarterly = add a <key>Month</key> array of 1,4,7,10).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>            <string>tr.anilsahin.quant.prices</string>
+  <key>WorkingDirectory</key> <string>/Users/ppp/quant-v2/backend</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/ppp/.local/bin/uv</string>
+    <string>run</string><string>python</string><string>-m</string>
+    <string>app.cli</string><string>cron</string><string>run</string>
+    <string>prices</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key><string>Europe/Istanbul</string>
+    <key>QUANT_MONGO_URI</key><string>mongodb://localhost:27017</string>
+    <key>QUANT_MONGO_DB</key><string>quant_v2</string>
+  </dict>
+  <!-- Weekdays Mon-Fri 18:30 IST. No weekend dicts; wrapper guard also covers holidays. -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+  <key>ThrottleInterval</key>   <integer>300</integer>
+  <key>RunAtLoad</key>          <false/>
+  <key>StandardOutPath</key>    <string>/Users/ppp/Library/Application Support/quant-v2/logs/prices.out.log</string>
+  <key>StandardErrorPath</key>  <string>/Users/ppp/Library/Application Support/quant-v2/logs/prices.err.log</string>
+</dict>
+</plist>

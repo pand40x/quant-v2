@@ -232,12 +232,21 @@ def check_cross_validation(cross: dict) -> Finding:
 
 
 def check_job_run(job: JobRunView | None, spec: SourceSpec, today: date) -> Finding:
+    """Interpret the latest cron run for this source's job.
+
+    JobRun vocab (modules/ops): ok | fail | skipped | running.
+      - ok      → GREEN if fresh (≤ threshold), AMBER if stale, RED if very stale.
+      - skipped → AMBER (intentional upstream skip — not a defect).
+      - fail    → RED (last run errored).
+      - running → RED only if stale (zombie past threshold); otherwise neutral UNKNOWN.
+      - no record / unreadable date → UNKNOWN (never fake GREEN, never crash).
+    """
     if spec.job is None:
         return Finding("job_run", Status.SKIPPED, "Cron işi yok (seed)")
     if job is None:
         return Finding(
             "job_run", Status.UNKNOWN,
-            "job_runs kaydı yok (cron modülü henüz yok)", metric=None,
+            "job_runs kaydı yok (hiç koşmadı)", metric=None,
         )
     # Threshold = source freshness amber bound (fallback 7d for output/None policy).
     thr = spec.freshness.amber_after_days if spec.freshness else 7
@@ -251,11 +260,20 @@ def check_job_run(job: JobRunView | None, spec: SourceSpec, today: date) -> Find
         except (ValueError, AttributeError):
             age = None
     detail = {"job": job.job, "status": job.status, "age_days": age, "threshold": thr}
-    if job.status == "error":
-        return Finding("job_run", Status.AMBER, "Son koşu hata verdi", metric=None, detail=detail)
-    if job.status == "running" and age is not None and age > thr:
-        return Finding("job_run", Status.RED, "Koşu çok uzun süredir açık", metric=None, detail=detail)
-    if job.status == "success":
+    if job.status == "fail":
+        return Finding("job_run", Status.RED, "Son koşu başarısız", metric=None, detail=detail)
+    if job.status == "skipped":
+        return Finding(
+            "job_run", Status.AMBER, "Son koşu atlandı (upstream)", metric=None, detail=detail
+        )
+    if job.status == "running":
+        if age is not None and age > thr:
+            return Finding(
+                "job_run", Status.RED, "Koşu çok uzun süredir açık (zombie)",
+                metric=None, detail=detail,
+            )
+        return Finding("job_run", Status.UNKNOWN, "Koşu sürüyor", metric=None, detail=detail)
+    if job.status == "ok":
         if age is None:
             return Finding("job_run", Status.UNKNOWN, "Koşu tarihi okunamadı", detail=detail)
         if age <= thr:

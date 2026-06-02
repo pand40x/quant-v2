@@ -118,5 +118,85 @@ def calibrate_extended():
     typer.echo(f"DONE: {out['decision']['rationale']}")
 
 
+# --------------------------------------------------------------------------- #
+# cron sub-app — the single stamped + locked + retried job runner.            #
+# --------------------------------------------------------------------------- #
+cron_app = typer.Typer(no_args_is_help=True, help="Cron wrapper: stamped+locked job runner.")
+app.add_typer(cron_app, name="cron")
+
+
+@cron_app.command("run")
+def cron_run(
+    job: str,
+    date: str = typer.Option(None, help="YYYY-MM-DD as-of day; default today's trading day"),
+    force: bool = typer.Option(False, help="Skip the holiday/weekend guard (manual backfill)"),
+    host: str = typer.Option("local", help="local | dokploy — stamped on the run"),
+):
+    """Run one job through the wrapper (job_runs stamp + lock + retry + timeout)."""
+    from app.modules.ops.runner import run_job
+
+    raise typer.Exit(asyncio.run(run_job(job, as_of_date=date, host=host, force=force)))
+
+
+@cron_app.command("list")
+def cron_list():
+    """Print every job with its last status + color (terminal health check)."""
+    from app.core.db import init_db
+    from app.modules.ops import repository as repo
+    from app.modules.ops.jobs import JOBS
+
+    _COLOR = {"ok": "green", "fail": "red", "skipped": "yellow", "running": "blue"}
+
+    async def _run():
+        await init_db()
+        rows = []
+        for name, spec in JOBS.items():
+            last = await repo.last_run(spec.health_key)
+            succ = await repo.last_success(spec.health_key)
+            if last is None:
+                rows.append((name, "—", "unknown", "—", "—"))
+                continue
+            color = _COLOR.get(last.status, "white")
+            last_ts = last.started_at.strftime("%Y-%m-%d %H:%M") if last.started_at else "—"
+            succ_ts = succ.started_at.strftime("%Y-%m-%d %H:%M") if succ else "—"
+            rows.append((name, last.status, color, last_ts, succ_ts))
+        return rows
+
+    rows = asyncio.run(_run())
+    typer.echo(f"{'JOB':<18}{'STATUS':<10}{'COLOR':<9}{'LAST RUN':<18}{'LAST OK':<18}")
+    for name, status, color, last_ts, succ_ts in rows:
+        line = f"{name:<18}{status:<10}{color:<9}{last_ts:<18}{succ_ts:<18}"
+        typer.secho(line, fg=color if color in ("green", "red", "yellow", "blue") else None)
+
+
+@cron_app.command("status")
+def cron_status(job: str, n: int = typer.Option(10, "-n", help="how many recent runs")):
+    """Show the last N runs of one job (debug)."""
+    from app.core.db import init_db
+    from app.modules.ops import repository as repo
+    from app.modules.ops.jobs import JOBS
+
+    spec = JOBS.get(job)
+    if spec is None:
+        typer.echo(f"unknown job {job!r}; known: {', '.join(sorted(JOBS))}")
+        raise typer.Exit(1)
+
+    async def _run():
+        await init_db()
+        return await repo.recent_runs(spec.health_key, n)
+
+    runs = asyncio.run(_run())
+    if not runs:
+        typer.echo(f"{job}: no runs yet")
+        return
+    typer.echo(f"{'STARTED':<22}{'STATUS':<9}{'ROWS':<7}{'DUR':<8}{'ATT':<5}ERROR")
+    for r in runs:
+        ts = r.started_at.strftime("%Y-%m-%d %H:%M:%S") if r.started_at else "—"
+        dur = f"{r.duration_s:.0f}s" if r.duration_s is not None else "—"
+        rows = str(r.rows) if r.rows is not None else "—"
+        err = (r.error or "")[:60]
+        typer.echo(f"{ts:<22}{r.status:<9}{rows:<7}{dur:<8}{r.attempts:<5}{err}")
+
+
 if __name__ == "__main__":
     app()

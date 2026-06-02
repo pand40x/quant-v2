@@ -9,13 +9,14 @@ from app.modules.backtest.models import BacktestRun, CalibrationRun
 from app.modules.fundamentals.models import AnalystData, Fundamentals
 from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
 from app.modules.market_data.models import PriceBar
+from app.modules.ops.models import JobRun
 from app.modules.signals.models import Signal
 from app.modules.universe.models import BankRatio, IndexMembership, SectorMap
 
 DOCUMENT_MODELS = [
     PriceBar, Signal, SectorMap, IndexMembership, BankRatio,
     BacktestRun, CalibrationRun, Fundamentals, AnalystData,
-    ForeignRatioSnapshot, CapitalEvent, IsyFinancials,
+    ForeignRatioSnapshot, CapitalEvent, IsyFinancials, JobRun,
 ]
 
 _client: AsyncMongoClient | None = None

@@ -36,5 +36,32 @@ services:
       - traefik.http.routers.quant.tls.certresolver=letsencrypt
       - traefik.http.services.quant.loadbalancer.server.port=80
 
+  # --- Cron (PLAN-CRON-MONITORING §6.5 option A) -----------------------------
+  # PREFERRED in prod is option B: Dokploy "Schedules" — one scheduled job per
+  # entry in deploy/crontab, Command `python -m app.cli cron run <job> --host
+  # dokploy`, Service `backend`. That needs NO extra service (Dokploy triggers
+  # the existing container) and the run history shows in both Dokploy + job_runs.
+  #
+  # Option A (self-hosted crond) is the block below. To enable: install cron in
+  # backend/Dockerfile (`apt-get install -y cron`), `COPY deploy/crontab
+  # /etc/cron.d/quant && chmod 0644 /etc/cron.d/quant`, then uncomment:
+  #
+  # cron:
+  #   build: { context: .., dockerfile: backend/Dockerfile }
+  #   working_dir: /app/backend
+  #   command: ["cron", "-f"]
+  #   restart: unless-stopped
+  #   environment:
+  #     QUANT_MONGO_URI: mongodb://mongo:27017
+  #     QUANT_MONGO_DB: quant_v2
+  #     TZ: UTC
+  #     QUANT_RUN_DIR: /data/run
+  #     QUANT_ALERT_TELEGRAM: "1"
+  #     QUANT_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  #     QUANT_TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+  #   volumes: [ run_data:/data/run ]   # locks + rotating per-job logs persist
+  #   depends_on: [ mongo ]
+
 volumes:
   mongo_data:
+  # run_data:   # uncomment together with the cron service above
