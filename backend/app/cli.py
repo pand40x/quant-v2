@@ -67,5 +67,15 @@ def calibrate():
     typer.echo(f"DONE: {out['decision']['rationale']}")
 
 
+@app.command("calibrate-extended")
+def calibrate_extended():
+    """Phase-3 experiment: 8-factor vs 11-factor (adds vol_filter, low_risk_momentum,
+    quality_value_momentum) weight calibration, train/test + walk-forward."""
+    from app.modules.backtest.calibration import run_calibration_extended
+
+    out = asyncio.run(run_calibration_extended())
+    typer.echo(f"DONE: {out['decision']['rationale']}")
+
+
 if __name__ == "__main__":
     app()

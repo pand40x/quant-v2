@@ -36,6 +36,8 @@ class CalibrationRun(Document):
     """Weight-calibration result: default vs optimized, train/test + walk-forward."""
 
     created_at: datetime
+    # Distinguishes the production 8-factor run from the Phase-3 11-factor experiment.
+    experiment: str = "8factor"
     full_period: str
     train_period: str
     test_period: str

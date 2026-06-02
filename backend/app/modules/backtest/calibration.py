@@ -22,12 +22,37 @@ from app.core.config import settings
 from app.core.db import init_db
 from app.modules.backtest.engine import _price_at, _rebalance_dates
 from app.modules.backtest.metrics import beta_alpha, metrics_from_monthly
+from app.modules.fundamentals.repository import load_fundamentals_view
 from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 
 ALGO_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos)
 DEFAULT_W = np.array([MOMENTUM_BREAKOUT.weights[a] for a in ALGO_IDS], dtype=float)
+
+# --- Extended scoring set (Phase-3 experiment) -------------------------------
+# The 8 production scoring algos + 3 currently-observability candidates.
+# vol_filter & low_risk_momentum are price-only; quality_value_momentum needs
+# release-date-safe fundamentals (attached per rebalance frame, see
+# precompute_frames_extended). Seed weights are small so the default-equivalent
+# 8-factor allocation is barely perturbed before re-normalization.
+EXTENDED_ADDED: list[str] = ["vol_filter", "low_risk_momentum", "quality_value_momentum"]
+EXTENDED_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos) + EXTENDED_ADDED
+EXTENDED_SEED_W = 0.03  # per added factor, before re-normalization
+
+
+def _extended_default_w() -> np.ndarray:
+    """Production 8-factor weights with the 3 added factors at small seed weights,
+    then re-normalized over all 11. This is candidate (b) in the experiment."""
+    w = np.array(
+        [MOMENTUM_BREAKOUT.weights[a] for a in MOMENTUM_BREAKOUT.scoring_algos]
+        + [EXTENDED_SEED_W] * len(EXTENDED_ADDED),
+        dtype=float,
+    )
+    return w / w.sum()
+
+
+EXTENDED_DEFAULT_W = _extended_default_w()
 
 
 @dataclass(slots=True)
@@ -42,7 +67,15 @@ class Frame:
     bench_ret: float
 
 
-async def precompute_frames(years: float | None = None) -> list[Frame]:
+async def _precompute(
+    algo_ids: list[str], years: float | None, with_fundamentals: bool
+) -> list[Frame]:
+    """Shared frame builder. `scores` columns follow `algo_ids` order.
+
+    If `with_fundamentals`, attach release-date-safe fundamentals per rebalance
+    (Fundamentals.release_date <= t) so fundamentals-driven algos
+    (quality_value_momentum) produce point-in-time historical scores. Analyst
+    data is intentionally NOT passed (snapshot-only → would be look-ahead)."""
     panel, sector_of, candidates = await load_full_panel()
     bench = panel[BENCHMARK]
     end = bench.index.max()
@@ -56,7 +89,8 @@ async def precompute_frames(years: float | None = None) -> list[Frame]:
     frames: list[Frame] = []
     for i in range(len(rebal) - 1):
         t, t_next = rebal[i], rebal[i + 1]
-        scored = run_at(panel, sector_of, candidates, t)
+        fmap = await load_fundamentals_view(t.to_pydatetime()) if with_fundamentals else None
+        scored = run_at(panel, sector_of, candidates, t, fundamentals_map=fmap)
         if not scored:
             continue
         regime = scored[0].regime or "UNKNOWN"
@@ -67,7 +101,7 @@ async def precompute_frames(years: float | None = None) -> list[Frame]:
             exit_ = _price_at(df, t_next) if df is not None else None
             if not (entry and exit_ and entry > 0):
                 continue
-            rows.append([ss.scores.get(a, np.nan) for a in ALGO_IDS])
+            rows.append([ss.scores.get(a, np.nan) for a in algo_ids])
             atr.append(ss.features.get("atr_pct", np.nan))
             secs.append(ss.sector or "?")
             syms.append(ss.symbol)
@@ -86,6 +120,17 @@ async def precompute_frames(years: float | None = None) -> list[Frame]:
             )
         )
     return frames
+
+
+async def precompute_frames(years: float | None = None) -> list[Frame]:
+    """8-factor production frames (price-only; columns = ALGO_IDS)."""
+    return await _precompute(ALGO_IDS, years, with_fundamentals=False)
+
+
+async def precompute_frames_extended(years: float | None = None) -> list[Frame]:
+    """11-factor frames (columns = EXTENDED_IDS). Attaches release-date-safe
+    fundamentals per frame so quality_value_momentum scores point-in-time."""
+    return await _precompute(EXTENDED_IDS, years, with_fundamentals=True)
 
 
 def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> tuple[list[float], list[float]]:
@@ -151,11 +196,15 @@ def _sharpe(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> float:
 
 
 def optimize(
-    frames: list[Frame], n_random: int = 4000, cap_weight: float = 0.35, seed: int = 7
+    frames: list[Frame], n_random: int = 4000, cap_weight: float = 0.35, seed: int = 7,
+    default_w: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float]:
     """Random simplex search (deterministic seed) + coordinate-ascent refine.
-    Objective: TRAIN Sharpe. Caps any single weight to avoid degenerate solutions."""
-    k = len(ALGO_IDS)
+    Objective: TRAIN Sharpe. Caps any single weight to avoid degenerate solutions.
+    `k` is inferred from the frame score matrix so this works for any factor set."""
+    k = frames[0].scores.shape[1] if frames else len(ALGO_IDS)
+    if default_w is None:
+        default_w = DEFAULT_W
     top_n, cap = settings.backtest_top_n, settings.backtest_sector_cap
     rng = np.random.default_rng(seed)
 
@@ -164,13 +213,13 @@ def optimize(
         s = w.sum()
         return w / s if s > 0 else np.ones(k) / k
 
-    candidates = [DEFAULT_W.copy(), np.ones(k) / k]
+    candidates = [default_w.copy(), np.ones(k) / k]
     scales = np.array([0.3, 0.7, 1.5, 3.0])
     for _ in range(n_random):
         alpha = np.ones(k) * scales[rng.integers(len(scales))]
         candidates.append(norm(rng.dirichlet(alpha)))
 
-    best_w = DEFAULT_W.copy()
+    best_w = default_w.copy()
     best_s = _sharpe(frames, best_w, top_n, cap)
     for w in candidates:
         s = _sharpe(frames, w, top_n, cap)
@@ -204,17 +253,17 @@ def optimize(
 CORE_N = 4  # first 4 ids are the core (momentum_12_1, trend_leaders, fifty_two_week, sector_rotation_short)
 
 
-def _enforce_structure(w: np.ndarray, core_floor: float, cap: float) -> np.ndarray:
+def _enforce_structure(w: np.ndarray, core_floor: float, cap: float, core_n: int = CORE_N) -> np.ndarray:
     w = np.clip(w, 0.0, cap)
     if w.sum() == 0:
         w = np.ones(len(w))
     w = w / w.sum()
-    core = w[:CORE_N].sum()
+    core = w[:core_n].sum()
     if core < core_floor:
-        w[:CORE_N] = w[:CORE_N] * (core_floor / core) if core > 0 else core_floor / CORE_N
-        sleeve = w[CORE_N:].sum()
+        w[:core_n] = w[:core_n] * (core_floor / core) if core > 0 else core_floor / core_n
+        sleeve = w[core_n:].sum()
         target = 1.0 - core_floor
-        w[CORE_N:] = w[CORE_N:] * (target / sleeve) if sleeve > 0 else target / (len(w) - CORE_N)
+        w[core_n:] = w[core_n:] * (target / sleeve) if sleeve > 0 else target / (len(w) - core_n)
     return w / w.sum()
 
 
@@ -235,18 +284,22 @@ def _consistency_sharpe(frames: list[Frame], w: np.ndarray, blocks: int = 4) -> 
 def optimize_robust(
     frames: list[Frame], core_floor: float = 0.55, cap_weight: float = 0.30,
     n_random: int = 4000, seed: int = 23,
+    default_w: np.ndarray | None = None, core_n: int = CORE_N,
 ) -> tuple[np.ndarray, float]:
     """Constrained, consistency-objective optimizer: core factors keep >= core_floor,
-    each weight <= cap, objective = mean per-block Sharpe (regime robustness)."""
-    k = len(ALGO_IDS)
+    each weight <= cap, objective = mean per-block Sharpe (regime robustness).
+    `k` is inferred from the frame score matrix so this works for any factor set."""
+    k = frames[0].scores.shape[1] if frames else len(ALGO_IDS)
+    if default_w is None:
+        default_w = DEFAULT_W
     rng = np.random.default_rng(seed)
     scales = np.array([0.5, 1.0, 2.0])
-    cands = [_enforce_structure(DEFAULT_W.copy(), core_floor, cap_weight)]
+    cands = [_enforce_structure(default_w.copy(), core_floor, cap_weight, core_n)]
     for _ in range(n_random):
         alpha = np.ones(k) * scales[rng.integers(len(scales))]
-        cands.append(_enforce_structure(rng.dirichlet(alpha), core_floor, cap_weight))
+        cands.append(_enforce_structure(rng.dirichlet(alpha), core_floor, cap_weight, core_n))
 
-    best_w = _enforce_structure(DEFAULT_W.copy(), core_floor, cap_weight)
+    best_w = _enforce_structure(default_w.copy(), core_floor, cap_weight, core_n)
     best_s = _consistency_sharpe(frames, best_w)
     for w in cands:
         s = _consistency_sharpe(frames, w)
@@ -265,7 +318,7 @@ def optimize_robust(
                 w[j] -= step
                 if w[j] < 0:
                     continue
-                w = _enforce_structure(w, core_floor, cap_weight)
+                w = _enforce_structure(w, core_floor, cap_weight, core_n)
                 s = _consistency_sharpe(frames, w)
                 if s > best_s + 1e-9:
                     best_s, best_w, improved = s, w, True
@@ -287,8 +340,16 @@ def split(frames: list[Frame], train_frac: float = 0.6) -> tuple[list[Frame], li
     return frames[:n], frames[n:]
 
 
-def walk_forward(frames: list[Frame], folds: int = 3) -> list[dict]:
-    """Rolling optimize→test. Each fold optimizes on data before the test block."""
+def walk_forward(
+    frames: list[Frame], folds: int = 3,
+    default_w: np.ndarray | None = None, algo_ids: list[str] | None = None,
+) -> list[dict]:
+    """Rolling optimize→test. Each fold optimizes on data before the test block.
+    `default_w`/`algo_ids` default to the 8-factor production set."""
+    if default_w is None:
+        default_w = DEFAULT_W
+    if algo_ids is None:
+        algo_ids = ALGO_IDS
     out = []
     n = len(frames)
     test_size = n // (folds + 1)
@@ -299,20 +360,22 @@ def walk_forward(frames: list[Frame], folds: int = 3) -> list[dict]:
         test = frames[test_start:test_end]
         if len(train) < 6 or len(test) < 3:
             continue
-        w, _ = optimize(train, n_random=1500, seed=11 + f)
+        w, _ = optimize(train, n_random=1500, seed=11 + f, default_w=default_w)
         out.append({
             "fold": f + 1,
             "train_period": f"{train[0].date.date()}→{train[-1].date.date()}",
             "test_period": f"{test[0].date.date()}→{test[-1].date.date()}",
-            "default_test": evaluate(test, DEFAULT_W),
+            "default_test": evaluate(test, default_w),
             "calibrated_test": evaluate(test, w),
-            "weights": {a: round(float(x), 4) for a, x in zip(ALGO_IDS, w, strict=True)},
+            "weights": {a: round(float(x), 4) for a, x in zip(algo_ids, w, strict=True)},
         })
     return out
 
 
-def weights_dict(w: np.ndarray) -> dict[str, float]:
-    return {a: round(float(x), 4) for a, x in zip(ALGO_IDS, w, strict=True)}
+def weights_dict(w: np.ndarray, algo_ids: list[str] | None = None) -> dict[str, float]:
+    if algo_ids is None:
+        algo_ids = ALGO_IDS
+    return {a: round(float(x), 4) for a, x in zip(algo_ids, w, strict=True)}
 
 
 SHARPE_MARGIN = 0.10  # adopt non-default only if it beats default test Sharpe by this
@@ -370,10 +433,110 @@ async def run_calibration() -> dict:
 
     await CalibrationRun(
         created_at=datetime.now(UTC),
+        experiment="8factor",
         full_period=result["full_period"],
         train_period=result["train_period"],
         test_period=result["test_period"],
         n_frames=result["n_frames"],
+        weights=result["weights"],
+        train_metrics=result["train_metrics"],
+        test_metrics=result["test_metrics"],
+        walk_forward=result["walk_forward"],
+        decision=result["decision"],
+    ).insert()
+    return result
+
+
+async def run_calibration_extended() -> dict:
+    """Phase-3 experiment: does adding vol_filter, low_risk_momentum, and
+    quality_value_momentum to the production scoring set improve OOS performance
+    after weight calibration?
+
+    Compares four things out-of-sample (TEST):
+      (a) production 8-factor default        (8-factor frames)
+      (b) 11-factor seed (3 added small + renorm)
+      (c) 11-factor free-optimized
+      (d) 11-factor robust-constrained
+    Adopt the 11-factor config ONLY IF a calibrated 11-factor variant beats the
+    8-factor default on TEST Sharpe by >= SHARPE_MARGIN (anti-overfit discipline).
+    """
+    await init_db()
+    # 8-factor frames (price-only) for the production baseline.
+    base_frames = await precompute_frames()
+    # 11-factor frames with release-date-safe fundamentals for the candidates.
+    ext_frames = await precompute_frames_extended()
+
+    base_train, base_test = split(base_frames, 0.6)
+    ext_train, ext_test = split(ext_frames, 0.6)
+
+    # 11-factor optimized variants (k inferred from frames; seeded from EXTENDED_DEFAULT_W).
+    w_free, _ = optimize(ext_train, default_w=EXTENDED_DEFAULT_W)
+    w_robust, _ = optimize_robust(ext_train, default_w=EXTENDED_DEFAULT_W)
+
+    # (a) baseline lives on 8-factor frames; (b)-(d) live on 11-factor frames.
+    base_eval = {"train": evaluate(base_train, DEFAULT_W), "test": evaluate(base_test, DEFAULT_W)}
+    ext_candidates = {
+        "ext_seed": EXTENDED_DEFAULT_W,
+        "ext_free": w_free,
+        "ext_robust": w_robust,
+    }
+    train_metrics = {"default_8f": base_eval["train"]}
+    test_metrics = {"default_8f": base_eval["test"]}
+    for name, w in ext_candidates.items():
+        train_metrics[name] = evaluate(ext_train, w)
+        test_metrics[name] = evaluate(ext_test, w)
+
+    # Decision: does any 11-factor variant beat the 8-factor default on TEST Sharpe
+    # by the adoption margin?
+    base_test_sharpe = test_metrics["default_8f"]["sharpe"]
+    ranked_ext = sorted(ext_candidates, key=lambda n: -test_metrics[n]["sharpe"])
+    best_ext = ranked_ext[0]
+    best_ext_sharpe = test_metrics[best_ext]["sharpe"]
+    adopt = best_ext_sharpe >= base_test_sharpe + SHARPE_MARGIN
+    chosen = best_ext if adopt else "default_8f"
+
+    weights_out = {"default_8f": weights_dict(DEFAULT_W)}
+    for name, w in ext_candidates.items():
+        weights_out[name] = weights_dict(w, EXTENDED_IDS)
+
+    result = {
+        "experiment": "11factor",
+        "added_factors": EXTENDED_ADDED,
+        "n_frames_8f": len(base_frames),
+        "n_frames_11f": len(ext_frames),
+        "full_period": f"{ext_frames[0].date.date()}→{ext_frames[-1].date.date()}",
+        "train_period": f"{ext_train[0].date.date()}→{ext_train[-1].date.date()}",
+        "test_period": f"{ext_test[0].date.date()}→{ext_test[-1].date.date()}",
+        "weights": weights_out,
+        "train_metrics": train_metrics,
+        "test_metrics": test_metrics,
+        "walk_forward": walk_forward(
+            ext_frames, folds=3, default_w=EXTENDED_DEFAULT_W, algo_ids=EXTENDED_IDS
+        ),
+        "decision": {
+            "chosen": chosen,
+            "adopt_11factor": adopt,
+            "best_11factor_variant": best_ext,
+            "chosen_weights": weights_out[chosen],
+            "rationale": (
+                f"best 11-factor variant '{best_ext}' OOS Sharpe ({best_ext_sharpe:.2f}) "
+                f"{'beats' if adopt else 'does NOT beat'} 8-factor default "
+                f"({base_test_sharpe:.2f}) by margin {SHARPE_MARGIN} → keep {chosen}"
+            ),
+        },
+    }
+
+    from datetime import datetime
+
+    from app.modules.backtest.models import CalibrationRun
+
+    await CalibrationRun(
+        created_at=datetime.now(UTC),
+        experiment="11factor",
+        full_period=result["full_period"],
+        train_period=result["train_period"],
+        test_period=result["test_period"],
+        n_frames=result["n_frames_11f"],
         weights=result["weights"],
         train_metrics=result["train_metrics"],
         test_metrics=result["test_metrics"],
