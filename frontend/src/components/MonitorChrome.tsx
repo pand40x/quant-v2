@@ -15,7 +15,7 @@ import { Link } from '@tanstack/react-router'
 import { Moon, RefreshCw, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { fetchHealth } from '@/lib/api'
+import { fetchHealth, fetchPicksTrack } from '@/lib/api'
 import { PRODUCT_NAV_ITEMS } from '@/lib/productSurfaces'
 import { useTheme } from '@/lib/monitor-ui'
 import { cn } from '@/lib/format'
@@ -38,8 +38,8 @@ export function GlobalTopBar() {
           <h1 className="font-mono text-sm font-semibold tracking-wider">
             BIST Quant <span className="text-accent">Monitor</span>
           </h1>
-          <span className="hidden font-mono text-[10px] uppercase tracking-widest text-muted-foreground md:inline">
-            v0.1 · momentum_breakout
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            v2
           </span>
         </div>
 
@@ -63,6 +63,7 @@ export function GlobalTopBar() {
           <span className="hidden h-4 w-px bg-border md:block" />
 
           <HealthChip />
+          <MarketPulseChip />
           <StaleChip />
 
           <button
@@ -120,6 +121,70 @@ function HealthChip() {
     >
       <span className="h-1.5 w-1.5 rounded-full bg-pos" />
       {data.status}
+    </span>
+  )
+}
+
+function pulseSeverity(
+  score: number,
+  total: number,
+): { tone: string; chip: string; word: string } {
+  if (total === 0) {
+    return {
+      tone: 'text-muted-foreground',
+      chip: 'border-border bg-background/40 text-muted-foreground',
+      word: 'veri yok',
+    }
+  }
+  const ratio = score / total
+  if (ratio >= 0.6) {
+    return { tone: 'text-pos', chip: 'border-pos/35 bg-pos/10 text-pos', word: 'güçlü' }
+  }
+  if (ratio >= 0.35) {
+    return { tone: 'text-pos-soft', chip: 'border-pos/25 bg-pos-soft/15 text-pos', word: 'yapıcı' }
+  }
+  if (ratio >= 0.2) {
+    return { tone: 'text-warn', chip: 'border-warn/35 bg-warn/10 text-warn', word: 'temkinli' }
+  }
+  return { tone: 'text-neg', chip: 'border-neg/30 bg-neg/10 text-neg', word: 'defansif' }
+}
+
+function MarketPulseChip() {
+  const { data } = useQuery({
+    queryKey: ['monitor:track', 30, 'slim', 12],
+    queryFn: () => fetchPicksTrack(30, { slim: true, topN: 12 }),
+    staleTime: 60_000,
+  })
+
+  const snap = data?.latest_snapshot
+  if (!snap || snap.n_total === 0) {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded border border-border bg-background/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
+        title="MarketPulse: geniş evrende AL/GÜÇLÜ AL yoğunluğu. Snapshot bekleniyor."
+      >
+        MP <span className="tabular">—%</span>
+      </span>
+    )
+  }
+
+  const raw = snap.n_strong_buy + snap.n_buy * 0.5
+  const score = Math.round((raw / snap.n_total) * 100)
+  const sev = pulseSeverity(raw, snap.n_total)
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px]',
+        sev.chip,
+      )}
+      title={`MarketPulse: ${snap.n_total} sembollük evrende ${snap.n_strong_buy} GÜÇLÜ AL + ${snap.n_buy} AL. Skor sembol adedi değil, AL/GÜÇLÜ AL yoğunluğunun yüzde karşılığıdır.`}
+    >
+      <span className="uppercase tracking-widest text-muted-foreground/85">MP</span>
+      <span className={cn('font-semibold tabular', sev.tone)}>{score}%</span>
+      <span className="hidden uppercase tracking-widest text-muted-foreground/80 lg:inline">
+        {sev.word}
+      </span>
     </span>
   )
 }

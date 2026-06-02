@@ -135,55 +135,64 @@ function SymbolHeader({
       <PageHero glow={glow} className="shadow-[0_4px_16px_-12px_rgba(0,0,0,0.4)]">
         {/* TOP ROW — symbol + chips (label, sector, regime) + score + actions */}
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-2">
+          <div className="flex min-w-0 flex-1 items-start gap-2">
             {sev && (
-              <span aria-hidden className="text-xl leading-none">
+              <span aria-hidden className="mt-1 text-xl leading-none">
                 {sev.emoji}
               </span>
             )}
-            <h1 className="font-mono text-2xl font-bold tracking-wider text-foreground">
-              {symbol}
-            </h1>
-            {sev && (
-              <span
-                className={cn(
-                  'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-widest',
-                  sev.chip,
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+                <h1 className="shrink-0 font-mono text-2xl font-bold tracking-wider text-foreground">
+                  {symbol}
+                </h1>
+                {sev && (
+                  <span
+                    className={cn(
+                      'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-widest',
+                      sev.chip,
+                    )}
+                  >
+                    {sev.tr}
+                  </span>
                 )}
-              >
-                {sev.tr}
-              </span>
-            )}
-            {signal?.sector && (
-              <span className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-                {signal.sector}
-              </span>
-            )}
-            {regimeDesc && (
-              <span
-                className={cn(
-                  'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider',
-                  regimeDesc.chip,
+                {signal?.sector && (
+                  <span className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {signal.sector}
+                  </span>
                 )}
-                title={regimeDesc.hint}
-              >
-                {regimeDesc.word}
-              </span>
-            )}
-            {signal?.health && <SignalHealthBadge health={signal.health} />}
-            {(signal || quoteQ.data) && (
-              <div className="ml-2 flex items-baseline gap-2 font-mono">
-                <span className="text-lg font-semibold tabular text-foreground">
-                  ₺{formatNumber(livePrice, 2)}
-                </span>
-                <span
-                  className={cn('text-xs tabular', returnTone(liveChange))}
-                  title={returnTooltip(liveChange, isLive ? 'canlı 1g getiri' : '1g getiri')}
-                >
-                  {isLive ? 'canlı' : 'bugün'} {formatReturnDisplay(liveChange)}
-                </span>
+                {regimeDesc && (
+                  <span
+                    className={cn(
+                      'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider',
+                      regimeDesc.chip,
+                    )}
+                    title={regimeDesc.hint}
+                  >
+                    {regimeDesc.word}
+                  </span>
+                )}
+                {signal?.health && <SignalHealthBadge health={signal.health} />}
+                {(signal || quoteQ.data) && (
+                  <div className="ml-2 flex items-baseline gap-2 font-mono">
+                    <span className="text-lg font-semibold tabular text-foreground">
+                      ₺{formatNumber(livePrice, 2)}
+                    </span>
+                    <span
+                      className={cn('text-xs tabular', returnTone(liveChange))}
+                      title={returnTooltip(liveChange, isLive ? 'canlı 1g getiri' : '1g getiri')}
+                    >
+                      {isLive ? 'canlı' : 'bugün'} {formatReturnDisplay(liveChange)}
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
+              {signal?.company_name && (
+                <p className="mt-0.5 max-w-[420px] truncate font-mono text-[11px] leading-snug text-muted-foreground">
+                  {signal.company_name}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex items-start gap-4">

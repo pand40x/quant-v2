@@ -60,5 +60,7 @@ def test_insufficient_data_is_unknown():
 def test_health_label_thresholds():
     assert health_label(None) == "unknown"
     assert health_label(80.0) == "green"
+    assert health_label(70.0) == "neutral"
     assert health_label(50.0) == "neutral"
-    assert health_label(20.0) == "red"
+    assert health_label(35.0) == "neutral"
+    assert health_label(34.9) == "red"

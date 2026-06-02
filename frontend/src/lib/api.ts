@@ -6,6 +6,7 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8
 // returns) fall back to null — cosmetic only on the pick cards.
 interface V2Signal {
   symbol: string
+  company_name?: string | null
   combined_score: number
   label: Label
   last_price: number | null
@@ -25,20 +26,25 @@ interface V2Signal {
 
 function mapV2Health(h: V2Signal['health']): SignalHealth | null {
   if (!h) return null
-  const label: HealthLabel =
-    h.label === 'green'
-      ? 'strong'
-      : h.label === 'amber'
-        ? 'caution'
-        : h.label === 'red'
-          ? 'deteriorating'
-          : 'unknown'
+  const label: HealthLabel = (() => {
+    if (typeof h.score === 'number') {
+      if (h.score >= 80) return 'strong'
+      if (h.score >= 60) return 'healthy'
+      if (h.score >= 35) return 'caution'
+      return 'deteriorating'
+    }
+    if (h.label === 'green') return 'strong'
+    if (h.label === 'red') return 'deteriorating'
+    if (h.label === 'amber' || h.label === 'neutral') return 'caution'
+    return 'unknown'
+  })()
   return { score: h.score, label, components: h.components ?? {} }
 }
 
 function mapV2Signal(s: V2Signal): SignalRow {
   return {
     symbol: s.symbol,
+    company_name: s.company_name ?? null,
     combined_score: s.combined_score,
     label: s.label,
     last_price: s.last_price ?? 0,
@@ -83,7 +89,7 @@ export async function fetchHealth(): Promise<HealthResponse> {
 
 export type Label = 'STRONG_BUY' | 'BUY' | 'HOLD' | 'AVOID'
 export type Regime = 'BULL' | 'BEAR' | 'PANIC' | 'UNKNOWN'
-export type HealthLabel = 'strong' | 'caution' | 'deteriorating' | 'unknown'
+export type HealthLabel = 'strong' | 'healthy' | 'caution' | 'deteriorating' | 'unknown'
 
 export interface SignalHealth {
   score: number | null
@@ -91,12 +97,16 @@ export interface SignalHealth {
   components: {
     rel_strength_60d?: number | null
     momentum_20d?: number | null
+    trend_quality?: number | null
+    drawdown_resilience?: number | null
     volume_ratio?: number | null
+    low_volatility?: number | null
   }
 }
 
 export interface SignalRow {
   symbol: string
+  company_name?: string | null
   combined_score: number
   label: Label
   last_price: number
@@ -160,7 +170,8 @@ export type StrategyId = 'momentum_breakout'
 export const DEFAULT_STRATEGY_ID: StrategyId = 'momentum_breakout'
 
 export async function fetchPicks(limit = 10, _strategyId: StrategyId = DEFAULT_STRATEGY_ID): Promise<PicksResponse> {
-  const r = await fetch(`${API_BASE}/api/picks`)
+  const params = new URLSearchParams({ limit: String(limit), include_supplemental: 'true' })
+  const r = await fetch(`${API_BASE}/api/picks?${params.toString()}`)
   if (!r.ok) throw new Error(`Picks fetch failed: ${r.status}`)
   const d = (await r.json()) as { date: string | null; picks: V2Signal[] }
   const picks = (d.picks ?? []).slice(0, limit).map(mapV2Signal)
@@ -174,7 +185,12 @@ export async function fetchScanner(opts: {
   watchlistOnly?: boolean
   strategyId?: StrategyId
 } = {}): Promise<ScannerResponse> {
-  const r = await fetch(`${API_BASE}/api/scanner`)
+  const params = new URLSearchParams()
+  if (opts.minScore !== undefined) params.set('min_score', String(opts.minScore))
+  if (opts.label) params.set('label', opts.label)
+  if (opts.limit !== undefined) params.set('limit', String(opts.limit))
+  const qs = params.toString()
+  const r = await fetch(`${API_BASE}/api/scanner${qs ? `?${qs}` : ''}`)
   if (!r.ok) throw new Error(`Scanner fetch failed: ${r.status}`)
   const d = (await r.json()) as { date: string | null; signals: V2Signal[] }
   let rows = (d.signals ?? []).map(mapV2Signal)
@@ -184,8 +200,9 @@ export async function fetchScanner(opts: {
   return { date: d.date, rows }
 }
 
-export async function fetchStockHistory(symbol: string, _days = 180): Promise<StockHistoryResponse> {
-  const r = await fetch(`${API_BASE}/api/stocks/${encodeURIComponent(symbol)}/history`)
+export async function fetchStockHistory(symbol: string, days = 180): Promise<StockHistoryResponse> {
+  const params = new URLSearchParams({ days: String(days) })
+  const r = await fetch(`${API_BASE}/api/stocks/${encodeURIComponent(symbol)}/history?${params.toString()}`)
   if (!r.ok) throw new Error(`Stock history fetch failed: ${r.status}`)
   const d = (await r.json()) as {
     symbol?: string
@@ -566,7 +583,7 @@ export async function fetchPicksTrack(
   opts: { slim?: boolean; cohort?: 'rolling' | 'latest'; topN?: number } = {},
 ): Promise<TrackResponse> {
   // v2 has no /api/picks/track. Synthesize the latest snapshot (which the
-  // MarketPulse gauge + label donut need) from the scanner label distribution.
+  // top-bar MarketPulse chip needs) from the scanner label distribution.
   // Historical tracking (picks/recommendations/equity) isn't available yet → empty.
   const r = await fetch(`${API_BASE}/api/scanner`)
   if (!r.ok) throw new Error(`Track fetch failed: ${r.status}`)

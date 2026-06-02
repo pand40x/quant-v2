@@ -29,6 +29,91 @@ describe('fetchPicks', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('include_supplemental=true'))
     expect(data.picks).toEqual([])
   })
+
+  it('maps v2 neutral health labels to caution with all component scores', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        date: '2026-05-15',
+        picks: [{
+          symbol: 'GARAN',
+          combined_score: 55,
+          label: 'BUY',
+          last_price: 100,
+          stop_loss: null,
+          take_profit: null,
+          sector: 'Banka',
+          regime: 'BULL',
+          health: {
+            score: 52,
+            label: 'neutral',
+            components: {
+              rel_strength_60d: 44,
+              momentum_20d: 61,
+              trend_quality: 58,
+              drawdown_resilience: 49,
+              volume_ratio: 72,
+              low_volatility: 37,
+            },
+          },
+        }],
+      }),
+    } as Response)
+
+    const data = await fetchPicks(10)
+
+    expect(data.picks[0].health?.label).toBe('caution')
+    expect(data.picks[0].health?.components.trend_quality).toBe(58)
+    expect(data.picks[0].health?.components.low_volatility).toBe(37)
+  })
+
+  it('maps health scores into four UI bands', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        date: '2026-05-15',
+        picks: [
+          { symbol: 'A', combined_score: 80, label: 'BUY', last_price: 1, stop_loss: null, take_profit: null, sector: null, regime: 'BULL', health: { score: 80, label: 'green', components: {} } },
+          { symbol: 'B', combined_score: 70, label: 'BUY', last_price: 1, stop_loss: null, take_profit: null, sector: null, regime: 'BULL', health: { score: 70, label: 'green', components: {} } },
+          { symbol: 'C', combined_score: 50, label: 'BUY', last_price: 1, stop_loss: null, take_profit: null, sector: null, regime: 'BULL', health: { score: 50, label: 'neutral', components: {} } },
+          { symbol: 'D', combined_score: 34, label: 'BUY', last_price: 1, stop_loss: null, take_profit: null, sector: null, regime: 'BULL', health: { score: 34, label: 'red', components: {} } },
+        ],
+      }),
+    } as Response)
+
+    const data = await fetchPicks(10)
+
+    expect(data.picks.map((p) => p.health?.label)).toEqual([
+      'strong',
+      'healthy',
+      'caution',
+      'deteriorating',
+    ])
+  })
+
+  it('preserves company_name from the backend for ticker tooltips', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        date: '2026-05-15',
+        picks: [{
+          symbol: 'GARAN',
+          company_name: 'Türkiye Garanti Bankası A.Ş.',
+          combined_score: 55,
+          label: 'BUY',
+          last_price: 100,
+          stop_loss: null,
+          take_profit: null,
+          sector: 'Banka',
+          regime: 'BULL',
+        }],
+      }),
+    } as Response)
+
+    const data = await fetchPicks(10)
+
+    expect(data.picks[0].company_name).toBe('Türkiye Garanti Bankası A.Ş.')
+  })
 })
 
 describe('fetchScanner', () => {

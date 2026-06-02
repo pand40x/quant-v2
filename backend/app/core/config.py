@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     recommendation_top_n: int = 8
 
     # Health composite gates.
-    health_green: float = 70.0
-    health_red: float = 30.0
+    health_green: float = 80.0
+    health_red: float = 35.0
 
     # ---- Backtest standard (single fixed timerange) ----
     backtest_years: int = 3

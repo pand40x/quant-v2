@@ -39,10 +39,21 @@ async def load_analyst_map() -> dict[str, dict]:
     rows = await AnalystData.find_all().to_list()
     return {
         r.symbol: {
+            "company_name": r.company_name,
+            "short_name": r.short_name,
             "target_mean": r.target_mean,
             "n_analysts": r.n_analysts,
             "rec_key": r.rec_key,
             "last_price": r.last_price,
         }
         for r in rows
+    }
+
+
+async def load_company_name_map() -> dict[str, str]:
+    rows = await AnalystData.find_all().to_list()
+    return {
+        r.symbol: name
+        for r in rows
+        if (name := (r.company_name or r.short_name))
     }

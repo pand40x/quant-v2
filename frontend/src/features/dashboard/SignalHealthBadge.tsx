@@ -8,19 +8,25 @@ const LABEL_CONFIG = {
     text: 'güçlü',
     classes: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400',
     dot: 'bg-emerald-400',
-    desc: 'Göreli güç, momentum ve hacim yapısı sağlam.',
+    desc: '6 bileşenli pozisyon sağlığı güçlü.',
+  },
+  healthy: {
+    text: 'sağlıklı',
+    classes: 'border-lime-500/45 bg-lime-500/10 text-lime-300',
+    dot: 'bg-lime-300',
+    desc: 'Pozisyon taşınabilir; yapı iyi ama güçlü bantta değil.',
   },
   caution: {
     text: 'dikkat',
     classes: 'border-amber-500/50 bg-amber-500/10 text-amber-400',
     dot: 'bg-amber-400',
-    desc: 'Bazı bileşenler zayıflama işareti veriyor.',
+    desc: 'Sağlık skoru orta bantta; bileşenleri kontrol et.',
   },
   deteriorating: {
     text: 'zayıf',
     classes: 'border-red-500/50 bg-red-500/10 text-red-400',
     dot: 'bg-red-400',
-    desc: 'Göreli güç, momentum veya hacim yapısı bozulmuş.',
+    desc: 'Pozisyon sağlığı zayıf; bozulma riski yüksek.',
   },
   unknown: {
     text: '?',
@@ -30,14 +36,17 @@ const LABEL_CONFIG = {
   },
 } as const
 
-function fmtPct(v: number | null | undefined) {
+function fmtScore(v: number | null | undefined) {
   if (v == null) return '—'
-  return (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'
+  return String(Math.round(v))
 }
 
-function fmtRatio(v: number | null | undefined) {
-  if (v == null) return '—'
-  return v.toFixed(2) + '×'
+function scoreTone(v: number | null | undefined) {
+  if (v == null) return 'text-muted-foreground'
+  if (v >= 80) return 'text-emerald-400'
+  if (v >= 60) return 'text-lime-300'
+  if (v < 35) return 'text-red-400'
+  return 'text-amber-400'
 }
 
 interface Props {
@@ -49,8 +58,16 @@ export default function SignalHealthBadge({ health }: Props) {
   const [pos, setPos] = useState({ top: 0, left: 0 })
   const btnRef = useRef<HTMLButtonElement>(null)
   const cfg = LABEL_CONFIG[health.label] ?? LABEL_CONFIG.unknown
-  const scoreStr = typeof health.score === 'number' ? `${Math.round(health.score)}/100` : null
+  const scoreStr = typeof health.score === 'number' ? String(Math.round(health.score)) : null
   const c = health.components
+  const rows = [
+    ['Göreli güç 60g', c.rel_strength_60d],
+    ['Momentum 20g', c.momentum_20d],
+    ['Trend kalitesi', c.trend_quality],
+    ['Düşüş dayanımı', c.drawdown_resilience],
+    ['Hacim katılımı', c.volume_ratio],
+    ['Düşük oynaklık', c.low_volatility],
+  ] as const
 
   function toggle(e: React.MouseEvent) {
     e.stopPropagation()
@@ -101,24 +118,12 @@ export default function SignalHealthBadge({ health }: Props) {
             Skor: <span className="text-foreground">{scoreStr ?? '—'}</span>
           </p>
           <div className="space-y-0.5">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Göreli güç 60g</span>
-              <span className={c.rel_strength_60d != null && c.rel_strength_60d >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                {fmtPct(c.rel_strength_60d)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Momentum 20g</span>
-              <span className={c.momentum_20d != null && c.momentum_20d >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                {fmtPct(c.momentum_20d)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Hacim oranı</span>
-              <span className={c.volume_ratio != null && c.volume_ratio >= 1 ? 'text-emerald-400' : 'text-amber-400'}>
-                {fmtRatio(c.volume_ratio)}
-              </span>
-            </div>
+            {rows.map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-3">
+                <span className="text-muted-foreground">{label}</span>
+                <span className={scoreTone(value)}>{fmtScore(value)}</span>
+              </div>
+            ))}
           </div>
         </div>,
         document.body,

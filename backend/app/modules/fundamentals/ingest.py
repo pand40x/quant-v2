@@ -64,9 +64,13 @@ def fetch_symbol(symbol: str, years: int = 3) -> tuple[list[dict], dict | None]:
     analyst = None
     tgt = info.get("targetMeanPrice")
     na = info.get("numberOfAnalystOpinions")
-    if tgt or na:
+    company_name = info.get("longName") or info.get("displayName") or info.get("shortName")
+    short_name = info.get("shortName") or info.get("displayName") or info.get("longName")
+    if tgt or na or company_name or short_name:
         analyst = {
             "symbol": symbol,
+            "company_name": str(company_name) if company_name else None,
+            "short_name": str(short_name) if short_name else None,
             "target_mean": float(tgt) if tgt else None,
             "n_analysts": int(na) if na else None,
             "rec_key": info.get("recommendationKey"),

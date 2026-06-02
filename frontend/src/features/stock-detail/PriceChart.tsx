@@ -1,6 +1,6 @@
 import {
   createChart,
-  CandlestickSeries,
+  AreaSeries,
   HistogramSeries,
   ColorType,
   type ISeriesApi,
@@ -13,7 +13,7 @@ import { useStockSignal } from '@/hooks/useStockDetail'
 import { getChartColors } from '@/lib/chartColors'
 import { cn } from '@/lib/format'
 
-type Bar = { time: number; open: number; high: number; low: number; close: number }
+type Bar = { time: number; value: number }
 type VolumeBar = { time: number; value: number; color: string }
 
 const TIME_RANGES: Array<{ key: string; label: string; days: number }> = [
@@ -36,7 +36,7 @@ export default function PriceChart({ symbol }: { symbol: string }) {
   const volumeContainerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ReturnType<typeof createChart> | null>(null)
   const volumeChartRef = useRef<ReturnType<typeof createChart> | null>(null)
-  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const seriesRef = useRef<ISeriesApi<'Area'> | null>(null)
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
 
   // Stop / take-profit / 52W-high price lines re-applied whenever signal
@@ -74,12 +74,12 @@ export default function PriceChart({ symbol }: { symbol: string }) {
     })
     chartRef.current = chart
 
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: colors.up,
-      downColor: colors.down,
-      borderVisible: false,
-      wickUpColor: colors.up,
-      wickDownColor: colors.down,
+    const series = chart.addSeries(AreaSeries, {
+      lineColor: colors.up,
+      topColor: colors.up.replace(')', ' / 0.18)'),
+      bottomColor: colors.up.replace(')', ' / 0.01)'),
+      lineWidth: 2,
+      priceLineVisible: false,
     })
     seriesRef.current = series
 
@@ -175,10 +175,7 @@ export default function PriceChart({ symbol }: { symbol: string }) {
     const colors = getChartColors()
     const candles: Bar[] = data.bars.map((b) => ({
       time: Math.floor(new Date(b.ts).getTime() / 1000),
-      open: b.open,
-      high: b.high,
-      low: b.low,
-      close: b.close,
+      value: b.close,
     }))
     const volumes: VolumeBar[] = data.bars.map((b) => ({
       time: Math.floor(new Date(b.ts).getTime() / 1000),

@@ -74,13 +74,13 @@ def _realized_vol(close: pd.Series, n: int = 120) -> float | None:
     return float(rets.std() * np.sqrt(252.0))
 
 
-def health_label(score: float | None, green: float = 70.0, red: float = 30.0) -> str:
-    """🟢 green (≥green) / 🟡 neutral / 🔴 red (≤red) / unknown."""
+def health_label(score: float | None, green: float = 80.0, red: float = 35.0) -> str:
+    """🟢 green (≥green) / 🟡 neutral / 🔴 red (<red) / unknown."""
     if score is None:
         return "unknown"
     if score >= green:
         return "green"
-    if score <= red:
+    if score < red:
         return "red"
     return "neutral"
 

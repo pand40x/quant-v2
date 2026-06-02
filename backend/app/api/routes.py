@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings
 from app.modules.backtest.repository import latest_calibration, latest_run
+from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import load_series
 from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.signals.models import Signal
@@ -26,6 +27,18 @@ async def _latest_signals() -> tuple[str | None, list[dict]]:
         return None, []
     rows = await signals_for_date(d)
     return pd.Timestamp(d).strftime("%Y-%m-%d"), rows
+
+
+def _with_company_names(rows: list[dict], names: dict[str, str]) -> list[dict]:
+    if not names:
+        return rows
+    out = []
+    for row in rows:
+        sym = row.get("symbol")
+        if sym in names and not row.get("company_name"):
+            row = {**row, "company_name": names[sym]}
+        out.append(row)
+    return out
 
 
 def _select_picks(rows: list[dict], top_n: int, cap: int) -> list[dict]:
@@ -46,6 +59,7 @@ def _select_picks(rows: list[dict], top_n: int, cap: int) -> list[dict]:
 @router.get("/picks")
 async def picks():
     date, rows = await _latest_signals()
+    rows = _with_company_names(rows, await load_company_name_map())
     picks = _select_picks(rows, settings.recommendation_top_n, settings.backtest_sector_cap)
     regime = rows[0]["regime"] if rows else None
     return {"date": date, "regime": regime, "top_n": settings.recommendation_top_n, "picks": picks}
@@ -54,6 +68,7 @@ async def picks():
 @router.get("/scanner")
 async def scanner():
     date, rows = await _latest_signals()
+    rows = _with_company_names(rows, await load_company_name_map())
     dist: dict[str, int] = {}
     for r in rows:
         dist[r["label"]] = dist.get(r["label"], 0) + 1

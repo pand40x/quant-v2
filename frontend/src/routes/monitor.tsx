@@ -13,7 +13,6 @@ import { ChevronDown } from 'lucide-react'
 
 import {
   fetchPicks,
-  fetchPicksTrack,
   fetchQuotes,
   fetchStockHistory,
   type SignalRow,
@@ -28,12 +27,10 @@ import { vetoInfo, vetoBadgeClasses } from '@/lib/vetos'
 import { AlgorithmIcon, algorithmColor } from '@/components/AlgorithmIcon'
 import {
   labelSeverity,
-  regimeDescriptor,
   formatReturnDisplay,
   returnTooltip,
   returnTone,
 } from '@/lib/monitor-ui'
-import { PageHero, PageHeroFooterItem, type HeroGlowTone } from '@/components/PageHero'
 
 export const Route = createFileRoute('/monitor')({
   component: MonitorPage,
@@ -463,60 +460,6 @@ function rowExplanation(
   }
 }
 
-function regimeSeverity(
-  score: number,
-  total: number,
-): { tone: string; chip: string; word: string; hint: string } {
-  if (total === 0) {
-    return {
-      tone: 'text-muted-foreground',
-      chip: 'border-border bg-muted/20 text-muted-foreground',
-      word: 'Veri yok',
-      hint: 'Snapshot henüz hazır değil.',
-    }
-  }
-  const ratio = score / total
-  if (ratio >= 0.6)
-    return {
-      tone: 'text-pos',
-      chip: 'border-pos/40 bg-pos/10 text-pos',
-      word: 'Güçlü',
-      hint: 'Pazar geniş tabanlı alım sinyali üretiyor (≥%60). Adaylara dikkat.',
-    }
-  if (ratio >= 0.35)
-    return {
-      tone: 'text-pos-soft',
-      chip: 'border-pos/30 bg-pos-soft/15 text-pos',
-      word: 'Yapıcı',
-      hint: 'Olumlu sinyal yoğunluğu (35-60%). Seçici uzun pozisyon mümkün.',
-    }
-  if (ratio >= 0.2)
-    return {
-      tone: 'text-warn',
-      chip: 'border-warn/40 bg-warn/10 text-warn',
-      word: 'Temkinli',
-      hint: 'Sınırlı sinyal yoğunluğu (20-35%). Risk azalt, kaliteye odaklan.',
-    }
-  return {
-    tone: 'text-neg',
-    chip: 'border-neg/30 bg-neg/10 text-neg',
-    word: 'Defansif',
-    hint: 'Alım sinyali yoğunluğu düşük (<20%). Pazar pasif — agresif giriş yapma.',
-  }
-}
-
-function formatComputeTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return d.toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Istanbul',
-  })
-}
-
 /* ───────────────────────────────────────────────────────────────────────────
    ROOT COMPONENT
    ─────────────────────────────────────────────────────────────────────────── */
@@ -526,13 +469,6 @@ export function MonitorPage() {
   // and 3-col layout (4 rows × 3 cards) too. Picks limit is purely a
   // display choice — the backend ranking algo doesn't change.
   const picksQ = useQuery({ queryKey: ['monitor:picks', 12], queryFn: () => fetchPicks(12) })
-  // slim=true: monitor sadece aggregate + latest_snapshot kullanır; backend
-  // 23K pick row'unu ve stop-loss audit'ini atlar, response 7.5MB → ~5KB.
-  // /track sayfası ayrı query key ile full payload alır.
-  const trackQ = useQuery({
-    queryKey: ['monitor:track', 30, 'slim', 12],
-    queryFn: () => fetchPicksTrack(30, { slim: true, topN: 12 }),
-  })
   const [selectedSym, setSelectedSym] = useState<string | null>(null)
 
   // Live(ish) quotes for the shown picks → overlay intraday price + 1g change
@@ -573,49 +509,11 @@ export function MonitorPage() {
     return m
   }, [primaryPicks, supplementalPicks])
 
-  // MarketPulse score: STRONG_BUY count weighted 1.0 + BUY weighted 0.5,
-  // normalized vs n_total of latest snapshot. Educational proxy — gives a
-  // single 0-100 "market opportunity density" number, mirroring how IPS
-  // collapses many factors into one headline.
-  const pulse = useMemo(() => {
-    const snap = trackQ.data?.latest_snapshot
-    if (!snap || snap.n_total === 0) {
-      return {
-        score: null as number | null,
-        tone: 'text-muted-foreground',
-        chip: 'border-border bg-muted/20 text-muted-foreground',
-        word: '—',
-        hint: 'Veri yok.',
-        formula: '',
-      }
-    }
-    const raw = snap.n_strong_buy * 1.0 + snap.n_buy * 0.5
-    const score = Math.round((raw / snap.n_total) * 100)
-    const sev = regimeSeverity(raw, snap.n_total)
-    const formula = `${snap.n_total} sembolde ${snap.n_strong_buy} GÜÇLÜ AL + ${snap.n_buy} AL · ağırlıklı = ${raw.toFixed(1)} / ${snap.n_total} = %${score}`
-    return {
-      score,
-      tone: sev.tone,
-      chip: sev.chip,
-      word: sev.word,
-      hint: sev.hint,
-      formula,
-    }
-  }, [trackQ.data])
-
-  const isLoading = picksQ.isLoading || trackQ.isLoading
+  const isLoading = picksQ.isLoading
 
   return (
     <div className="min-h-[calc(100vh-120px)] bg-background text-foreground transition-colors">
       <div className="mx-auto w-full max-w-[1640px] px-4 pb-12 pt-6 sm:px-6">
-        <div className="space-y-6">
-          <MonitorHeader
-            pulse={pulse}
-            snapshot={trackQ.data?.latest_snapshot ?? null}
-            computeAt={picksQ.data?.last_compute_at ?? null}
-          />
-        </div>
-
         {isLoading && <div className="mt-6"><LoadingCard /></div>}
         {!isLoading && primaryPicks.length === 0 && <div className="mt-6"><EmptyCard /></div>}
 
@@ -689,13 +587,6 @@ export function MonitorPage() {
               </aside>
             </div>
 
-            {/* Below the main grid — full-width sections */}
-            <div className="mt-6 space-y-6">
-              <LabelDistribution snapshot={trackQ.data?.latest_snapshot ?? null} />
-
-
-              <FooterStrip />
-            </div>
           </>
         )}
       </div>
@@ -721,523 +612,6 @@ function DetailEmptyState() {
         veya alt taraftaki <strong className="text-foreground/80">tarama tablosu</strong>
         satırlarından birini seç. Algo waterfall, observability skorları ve veto detayları burada açılır.
       </p>
-    </div>
-  )
-}
-
-/* ───────────────────────────────────────────────────────────────────────────
-   HEADER (MarketPulse + market snapshot + theme toggle)
-   ─────────────────────────────────────────────────────────────────────────── */
-
-interface HeaderProps {
-  pulse: {
-    score: number | null
-    tone: string
-    chip: string
-    word: string
-    hint: string
-    formula: string
-  }
-  snapshot: {
-    n_total: number
-    n_strong_buy: number
-    n_buy: number
-    n_hold: number
-    n_avoid: number
-  } | null
-  computeAt: string | null
-}
-
-function MonitorHeader({
-  pulse,
-  snapshot,
-  computeAt,
-}: HeaderProps) {
-  return (
-    <header className="space-y-4">
-      {/* HERO: MarketPulse (gradient + glow) + Label Distribution donut */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <MarketPulseHero pulse={pulse} snapshot={snapshot} computeAt={computeAt} />
-        <LabelDistributionCard snapshot={snapshot} />
-      </div>
-    </header>
-  )
-}
-
-/** MarketPulse hero — kompakt sol gauge + sağda editorial briefing.
- *  Gauge: küçük half-circle speedometer (200×120 viewBox) — accent visual,
- *  dominant değil. Sağ: eyebrow + 6xl skor + chip + hint. Editorial trader
- *  card hissi; gauge sentiment'i, sayı kesin değeri taşır. */
-function MarketPulseHero({
-  pulse,
-  snapshot,
-  computeAt,
-}: {
-  pulse: HeaderProps['pulse']
-  snapshot: HeaderProps['snapshot']
-  computeAt: HeaderProps['computeAt']
-}) {
-  const glow: HeroGlowTone =
-    pulse.score === null
-      ? 'neutral'
-      : pulse.score >= 35
-        ? 'pos'
-        : pulse.score >= 20
-          ? 'warn'
-          : 'neg'
-
-  return (
-    <PageHero
-      glow={glow}
-      footer={
-        <>
-          <PageHeroFooterItem>compute · {formatComputeTime(computeAt)} IST</PageHeroFooterItem>
-          <span className="text-border">|</span>
-          <span>universe BIST100 + 232 mid-cap · ~{snapshot?.n_total ?? '320'}</span>
-          <span className="text-border">|</span>
-          <span>labels 50/40/30</span>
-        </>
-      }
-    >
-      <div className="flex items-center gap-1">
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/85">
-          MarketPulse
-        </span>
-        <span
-          className="ml-1 inline-flex h-3.5 w-3.5 cursor-help items-center justify-center rounded-full border border-border/70 text-[9px] text-muted-foreground/70 hover:border-accent hover:text-accent"
-          title={pulse.formula + '\n\nEşikler: <20 Defansif · 20-35 Temkinli · 35-60 Yapıcı · ≥60 Güçlü'}
-        >
-          ?
-        </span>
-      </div>
-
-      <div className="mt-3 flex items-center gap-5">
-        {/* SOL: kompakt gauge — accent görsel, dominant değil */}
-        <SentimentGauge score={pulse.score} word={pulse.word} />
-
-        {/* SAĞ: editorial skor block + hint */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-end gap-3">
-            <span
-              className={cn(
-                'font-mono text-6xl font-bold leading-[0.85] tracking-tighter tabular',
-                pulse.tone,
-              )}
-            >
-              {pulse.score ?? '—'}
-            </span>
-            <div className="flex flex-col gap-1 pb-1">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground/75">
-                / 100
-              </span>
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.2em]',
-                  pulse.chip,
-                )}
-              >
-                {pulse.word}
-              </span>
-            </div>
-          </div>
-          <p className="mt-3 max-w-md font-mono text-xs leading-relaxed text-foreground/85">
-            {pulse.hint}
-          </p>
-        </div>
-      </div>
-    </PageHero>
-  )
-}
-
-/** Compact half-circle speedometer — 4 colored zones, animated needle.
- *  No internal score overlay (skor parent kompozisyonda live ediyor).
- *  Needle base UP-pointing (transform-origin pivot'ta), rotation: 0%→-90°
- *  (LEFT), 50%→0° (UP), 100%→+90° (RIGHT) — naturel saat ibresi yönü. */
-function SentimentGauge({ score, word }: { score: number | null; word: string }) {
-  // Kompakt viewBox — 200×120, sol kolon accent boyutu
-  const W = 200
-  const H = 120
-  const cx = W / 2
-  const cy = H - 12
-  const outerR = 88
-  const innerR = 62
-  const TAU = Math.PI
-
-  const zones = [
-    { from: 0,  to: 20,  color: 'hsl(var(--neg))',      label: 'DEFANSİF' },
-    { from: 20, to: 35,  color: 'hsl(var(--warn))',     label: 'TEMKİNLİ' },
-    { from: 35, to: 60,  color: 'hsl(var(--pos-soft))', label: 'YAPICI'   },
-    { from: 60, to: 100, color: 'hsl(var(--pos))',      label: 'GÜÇLÜ'    },
-  ]
-
-  const pctToAngle = (p: number) => TAU * (1 - p / 100)
-  const pointOnArc = (p: number, r: number) => {
-    const a = pctToAngle(p)
-    return { x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) }
-  }
-  const arcAnnulus = (fromPct: number, toPct: number) => {
-    const o1 = pointOnArc(fromPct, outerR)
-    const o2 = pointOnArc(toPct, outerR)
-    const i2 = pointOnArc(toPct, innerR)
-    const i1 = pointOnArc(fromPct, innerR)
-    return [
-      `M ${o1.x.toFixed(2)} ${o1.y.toFixed(2)}`,
-      `A ${outerR} ${outerR} 0 0 1 ${o2.x.toFixed(2)} ${o2.y.toFixed(2)}`,
-      `L ${i2.x.toFixed(2)} ${i2.y.toFixed(2)}`,
-      `A ${innerR} ${innerR} 0 0 0 ${i1.x.toFixed(2)} ${i1.y.toFixed(2)}`,
-      'Z',
-    ].join(' ')
-  }
-
-  const activeIdx =
-    score === null
-      ? -1
-      : score >= 60
-        ? 3
-        : score >= 35
-          ? 2
-          : score >= 20
-            ? 1
-            : 0
-
-  // FIX: needle base UP-pointing, naturel saat ibresi yönü.
-  // 0% → LEFT (-90°), 50% → UP (0°), 100% → RIGHT (+90°)
-  const needleRotDeg =
-    score === null ? 0 : -90 + Math.max(0, Math.min(100, score)) * 1.8
-
-  return (
-    <div className="relative shrink-0" style={{ width: W }}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="block w-full overflow-visible"
-        preserveAspectRatio="xMidYMid meet"
-        aria-label={`MarketPulse skoru ${score ?? 'belirsiz'} / 100, ${word}`}
-        role="img"
-      >
-        {/* Background track */}
-        <path d={arcAnnulus(0, 100)} fill="hsl(var(--border))" opacity={0.2} />
-
-        {/* 4 zones */}
-        {zones.map((z, i) => {
-          const isActive = i === activeIdx
-          return (
-            <path
-              key={z.label}
-              d={arcAnnulus(z.from, z.to)}
-              fill={z.color}
-              opacity={isActive ? 0.95 : 0.3}
-              style={{
-                transition: 'opacity 350ms cubic-bezier(0.16, 1, 0.3, 1)',
-                filter: isActive ? `drop-shadow(0 0 5px ${z.color})` : 'none',
-              }}
-            />
-          )
-        })}
-
-        {/* Threshold tick marks — kısa çizgiler outer arc'ın hemen dışında */}
-        {[20, 35, 60].map((p) => {
-          const a = pctToAngle(p)
-          const p1 = { x: cx + (outerR + 2) * Math.cos(a), y: cy - (outerR + 2) * Math.sin(a) }
-          const p2 = { x: cx + (outerR + 7) * Math.cos(a), y: cy - (outerR + 7) * Math.sin(a) }
-          return (
-            <line
-              key={p}
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              stroke="hsl(var(--muted-foreground))"
-              strokeWidth={1.2}
-              strokeLinecap="round"
-              opacity={0.5}
-            />
-          )
-        })}
-
-        {/* Needle — base UP-pointing, rotate per score */}
-        {score !== null && (
-          <g
-            style={{
-              transform: `rotate(${needleRotDeg}deg)`,
-              transformOrigin: `${cx}px ${cy}px`,
-              transition: 'transform 700ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-          >
-            {/* Shadow */}
-            <line
-              x1={cx}
-              y1={cy}
-              x2={cx}
-              y2={cy - outerR - 3}
-              stroke="hsl(var(--background))"
-              strokeWidth={4}
-              strokeLinecap="round"
-              opacity={0.8}
-            />
-            {/* Main needle */}
-            <line
-              x1={cx}
-              y1={cy}
-              x2={cx}
-              y2={cy - outerR - 3}
-              stroke="hsl(var(--foreground))"
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-            {/* Tip dot — tier-renkli pulse */}
-            <circle
-              cx={cx}
-              cy={cy - outerR - 3}
-              r={4}
-              fill={activeIdx >= 0 ? zones[activeIdx].color : 'hsl(var(--foreground))'}
-              className="animate-pulse"
-              style={{
-                filter: `drop-shadow(0 0 4px ${activeIdx >= 0 ? zones[activeIdx].color : 'hsl(var(--foreground))'})`,
-              }}
-            />
-          </g>
-        )}
-
-        {/* Pivot */}
-        <circle cx={cx} cy={cy} r={7} fill="hsl(var(--card))" stroke="hsl(var(--border))" strokeWidth={1.5} />
-        <circle cx={cx} cy={cy} r={3} fill="hsl(var(--foreground))" opacity={0.85} />
-      </svg>
-    </div>
-  )
-}
-
-/** Label distribution — Apple Activity Rings idiomu.
- *  4 concentric SVG ring (outer → inner = STRONG / BUY / HOLD / AVOID),
- *  her ring'in dolu kısmı o tier'ın toplam içindeki payını encode eder.
- *  Track halkası muted-gray, progress halkası tier-rengi. Merkez: toplam.
- *  Sağda 4 satır legend (tıklanabilir/focusable, cross-hover'lı). Hover'da
- *  active ring kalınlaşır + glow, inactive ring'ler 0.35 opaklığa düşer. */
-function LabelDistributionCard({
-  snapshot,
-}: {
-  snapshot: HeaderProps['snapshot']
-}) {
-  const [hovered, setHovered] = useState<Label | null>(null)
-
-  if (!snapshot || snapshot.n_total === 0) {
-    return (
-      <PageHero glow="neutral">
-        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/85">
-          Etiket Dağılımı
-        </div>
-        <p className="mt-4 font-mono text-xs text-muted-foreground">
-          Snapshot henüz hazır değil.
-        </p>
-      </PageHero>
-    )
-  }
-
-  const total = snapshot.n_total
-  // Ring sırası: dış → iç = en pozitif → en negatif. Renkler tasarım
-  // sistemindeki semantic token'lar (pos/pos-soft/warn/neg) — raw hex yok.
-  const rings: Array<{
-    label: Label
-    count: number
-    tr: string
-    stroke: string // CSS var ref — Apple Activity Rings tarzı saturated
-    text: string
-    dot: string
-    track: string
-  }> = [
-    { label: 'STRONG_BUY', count: snapshot.n_strong_buy, tr: 'GÜÇLÜ AL', stroke: 'hsl(var(--pos))',      text: 'text-pos',      dot: 'bg-pos',      track: 'hsl(var(--pos) / 0.12)' },
-    { label: 'BUY',        count: snapshot.n_buy,        tr: 'AL',       stroke: 'hsl(var(--pos-soft))', text: 'text-pos-soft', dot: 'bg-pos-soft', track: 'hsl(var(--pos-soft) / 0.12)' },
-    { label: 'HOLD',       count: snapshot.n_hold,       tr: 'TUT',      stroke: 'hsl(var(--warn))',     text: 'text-warn',     dot: 'bg-warn',     track: 'hsl(var(--warn) / 0.12)' },
-    { label: 'AVOID',      count: snapshot.n_avoid,      tr: 'UZAK DUR', stroke: 'hsl(var(--neg))',      text: 'text-neg',      dot: 'bg-neg',      track: 'hsl(var(--neg) / 0.12)' },
-  ]
-
-  return (
-    <PageHero glow="neutral">
-      {/* HEADER — eyebrow + dominant context */}
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/85">
-          Etiket Dağılımı
-        </span>
-        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground/65">
-          n = {total}
-        </span>
-      </div>
-
-      {/* BODY — rings (left) + legend (right) */}
-      <div className="mt-3 flex items-center gap-5">
-        <ActivityRings
-          rings={rings}
-          total={total}
-          hovered={hovered}
-          onHover={setHovered}
-        />
-
-        {/* LEGEND — tabular, focusable, cross-hover with rings */}
-        <ul
-          className="min-w-0 flex-1 space-y-1.5"
-          onMouseLeave={() => setHovered(null)}
-        >
-          {rings.map((r) => {
-            const pct = total > 0 ? (r.count / total) * 100 : 0
-            const isHover = hovered === r.label
-            const dimmed = hovered !== null && !isHover
-            return (
-              <li key={r.label}>
-                <button
-                  type="button"
-                  onMouseEnter={() => setHovered(r.label)}
-                  onFocus={() => setHovered(r.label)}
-                  onBlur={() => setHovered(null)}
-                  className={cn(
-                    'group flex w-full cursor-default items-center gap-2.5 rounded px-1.5 py-1 text-left font-mono transition-all duration-200 focus-visible:outline-none focus-visible:bg-foreground/[0.05]',
-                    isHover && 'bg-foreground/[0.04]',
-                    dimmed && 'opacity-50',
-                  )}
-                  title={`${r.tr} · ${r.count} sembol · %${pct.toFixed(1)}`}
-                >
-                  {/* Tier dot — same color as ring */}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'h-2 w-2 shrink-0 rounded-full transition-transform duration-200',
-                      r.dot,
-                      isHover && 'scale-150 ring-2 ring-foreground/15',
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate text-[10.5px] uppercase tracking-widest transition-colors',
-                      isHover ? r.text : 'text-foreground/80',
-                    )}
-                  >
-                    {r.tr}
-                  </span>
-                  <span
-                    className={cn(
-                      'shrink-0 font-bold tabular text-sm transition-colors leading-none',
-                      r.text,
-                    )}
-                  >
-                    {r.count}
-                  </span>
-                  <span className="w-9 shrink-0 text-right tabular text-[10px] text-muted-foreground/75">
-                    %{pct.toFixed(0)}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
-    </PageHero>
-  )
-}
-
-/** 4-ring Apple Activity Rings — concentric, her ring tier-renkli, dolu
- *  yüzde tier'ın toplam içindeki payı. Hover state ring kalınlaştırır + glow. */
-function ActivityRings({
-  rings,
-  total,
-  hovered,
-  onHover,
-}: {
-  rings: Array<{
-    label: Label
-    count: number
-    stroke: string
-    track: string
-  }>
-  total: number
-  hovered: Label | null
-  onHover: (l: Label | null) => void
-}) {
-  const size = 168
-  const cx = size / 2
-  const cy = size / 2
-  // Outer→inner radii. Ring kalınlığı 9px, ring arası 5px gap.
-  const radii = [72, 58, 44, 30]
-  const baseStroke = 9
-  const hoverStroke = 12
-  const TWO_PI = 2 * Math.PI
-
-  return (
-    <div
-      className="relative shrink-0"
-      style={{ width: size, height: size }}
-      onMouseLeave={() => onHover(null)}
-    >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        // Animation: rings render with -90° rotation (start from 12 o'clock)
-        style={{ transform: 'rotate(-90deg)' }}
-      >
-        {rings.map((r, i) => {
-          const radius = radii[i]
-          const isHover = hovered === r.label
-          const dimmed = hovered !== null && !isHover
-          const stroke = isHover ? hoverStroke : baseStroke
-          const circumference = TWO_PI * radius
-          const pct = total > 0 ? r.count / total : 0
-          const filled = circumference * pct
-          const remaining = circumference - filled
-          return (
-            <g key={r.label} opacity={dimmed ? 0.35 : 1} style={{ transition: 'opacity 200ms ease' }}>
-              {/* Track ring — full circle, tier-tinted background */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={radius}
-                fill="none"
-                stroke={r.track}
-                strokeWidth={stroke}
-              />
-              {/* Progress ring — pct'nin yüzdesi kadar dolu, round caps */}
-              {pct > 0 && (
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={radius}
-                  fill="none"
-                  stroke={r.stroke}
-                  strokeWidth={stroke}
-                  strokeLinecap="round"
-                  strokeDasharray={`${filled} ${remaining}`}
-                  style={{
-                    transition: 'stroke-width 200ms ease, filter 200ms ease',
-                    filter: isHover ? `drop-shadow(0 0 6px ${r.stroke})` : 'none',
-                    cursor: 'pointer',
-                  }}
-                  onMouseEnter={() => onHover(r.label)}
-                />
-              )}
-              {/* Hit area — invisible thick stroke for easier hover */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={radius}
-                fill="none"
-                stroke="transparent"
-                strokeWidth={16}
-                style={{ cursor: 'pointer', pointerEvents: 'auto' }}
-                onMouseEnter={() => onHover(r.label)}
-              />
-            </g>
-          )
-        })}
-      </svg>
-      {/* Center — total + sembol; hover'da focus tier'ın bilgisi */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-muted-foreground/75">
-          Toplam
-        </span>
-        <span className="mt-0.5 font-mono text-2xl font-bold leading-none tracking-tight tabular text-foreground">
-          {total}
-        </span>
-        <span className="mt-0.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground/70">
-          sembol
-        </span>
-      </div>
     </div>
   )
 }
@@ -1384,13 +758,17 @@ function SignalCard({
       )}
     >
       <div className="relative">
-        {/* IDENTITY — emoji + symbol + sector (inline) · big score right.
-            Eski "sector under symbol" + "/100 · label" subtitle silindi —
-            kart sıkışsın, gereksiz tekrar yok (renk zaten label'ı kodluyor). */}
+        {/* IDENTITY — score + symbol + sector; health lives on the right edge. */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span aria-hidden className="text-base leading-none">
-              {sev.emoji}
+            <span
+              className={cn(
+                'shrink-0 font-mono text-lg font-bold leading-none tabular tracking-tight',
+                sev.scoreText,
+              )}
+              title={`Birleşik skor: ${Math.round(pick.combined_score)}/100`}
+            >
+              {Math.round(pick.combined_score)}
             </span>
             <Link
               to="/stocks/$symbol"
@@ -1405,42 +783,61 @@ function SignalCard({
                 {pick.sector}
               </span>
             )}
-            {pick.health && <SignalHealthBadge health={pick.health} />}
           </div>
-          <div className={cn('shrink-0 font-mono text-3xl font-bold tabular leading-none tracking-tight', sev.scoreText)}>
-            {Math.round(pick.combined_score)}
+          <div className="flex min-h-6 shrink-0 items-start">
+            {pick.health && <SignalHealthBadge health={pick.health} />}
           </div>
         </div>
 
-        {/* PRICE + RETURNS — single tight row */}
-        <div className="mt-3 flex items-baseline justify-between gap-2 font-mono">
-          <div className="flex items-baseline gap-2">
+        {/* PRICE + RETURNS — price is primary; period returns sit in fixed badges. */}
+        <div className="mt-3 flex min-h-[38px] items-start justify-between gap-3 font-mono">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-base font-semibold tabular text-foreground">
               ₺{formatNumber(pick.last_price, 2)}
             </span>
             <span
-              className={cn('text-xs tabular', returnTone(pick.return_1d))}
-              title={returnTooltip(pick.return_1d, '1g getiri')}
+              className={cn(
+                'inline-flex h-5 w-fit min-w-[58px] items-center justify-center rounded border px-2 text-[11px] font-bold tabular leading-none shadow-[0_0_0_1px_rgba(0,0,0,0.18)_inset]',
+                pick.return_1d === null
+                  ? 'border-border/35 bg-muted/20'
+                  : pick.return_1d > 0
+                    ? 'border-pos/25 bg-pos/10'
+                    : pick.return_1d < 0
+                      ? 'border-neg/25 bg-neg/10'
+                      : 'border-border/35 bg-muted/20',
+                returnTone(pick.return_1d),
+              )}
+              title={returnTooltip(pick.return_1d, 'canlı 1g getiri')}
             >
-              {formatReturnDisplay(pick.return_1d, 0)}
+              1g {formatReturnDisplay(pick.return_1d, 0)}
             </span>
           </div>
-          <div className="flex items-baseline gap-2 leading-none">
-            {pick.return_5d !== null && (
+          <div className="grid min-h-5 shrink-0 grid-cols-[58px_62px] gap-1.5 leading-none">
+            {pick.return_5d !== null ? (
               <span
-                className={cn('text-[10px] tabular', returnTone(pick.return_5d))}
+                className={cn(
+                  'inline-flex h-5 min-w-[58px] items-center justify-center rounded border border-border/45 bg-muted/20 px-1.5 text-[10px] font-semibold tabular',
+                  returnTone(pick.return_5d),
+                )}
                 title={returnTooltip(pick.return_5d, '5g')}
               >
                 5g {formatReturnDisplay(pick.return_5d, 0)}
               </span>
+            ) : (
+              <span aria-hidden className="h-5 min-w-[58px]" />
             )}
-            {pick.return_1m !== null && (
+            {pick.return_1m !== null ? (
               <span
-                className={cn('text-[10px] tabular', returnTone(pick.return_1m))}
+                className={cn(
+                  'inline-flex h-5 min-w-[62px] items-center justify-center rounded border border-border/45 bg-muted/20 px-1.5 text-[10px] font-semibold tabular',
+                  returnTone(pick.return_1m),
+                )}
                 title={returnTooltip(pick.return_1m, '1ay')}
               >
                 1ay {formatReturnDisplay(pick.return_1m, 0)}
               </span>
+            ) : (
+              <span aria-hidden className="h-5 min-w-[62px]" />
             )}
           </div>
         </div>
@@ -1468,7 +865,7 @@ function SignalCard({
 
         {/* CONTEXT — narrative + algo pills + veto chips */}
         {narrative && (
-          <p className="mt-3 font-mono text-[10px] leading-snug text-muted-foreground line-clamp-2">
+          <p className="mt-2.5 rounded border border-border/40 bg-muted/20 px-2.5 py-2 font-mono text-[10px] leading-snug text-muted-foreground line-clamp-2">
             {narrative}
           </p>
         )}
@@ -1548,40 +945,33 @@ function CardDailyPriceBar({
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-muted-foreground/25 to-transparent"
       />
-      <div className="relative h-1.5 rounded-full bg-muted/30">
-        {/* center marker — prev close */}
-        <div
-          className="absolute inset-y-[-2px] w-px bg-muted-foreground/60"
-          style={{ left: '50%' }}
-          title={`önceki kapanış ₺${formatNumber(prev, 2)}`}
-        />
-        {/* day move fill */}
-        {return1d !== 0 && (
+      <div className="flex items-center gap-2 font-mono text-[10px] tabular">
+        <span className="shrink-0 text-foreground/75" title="Önceki kapanış">
+          ₺{formatNumber(prev, 2)}
+        </span>
+        <div className="relative h-1.5 min-w-0 flex-1 rounded-full bg-muted/30">
+          {/* center marker — prev close */}
           <div
-            className={cn('absolute h-full rounded-full', up ? 'bg-pos/50' : 'bg-neg/50')}
-            style={{ left: `${fillLeft}%`, width: `${fillFrac}%` }}
+            className="absolute inset-y-[-2px] w-px bg-muted-foreground/60"
+            style={{ left: '50%' }}
+            title={`Önceki kapanış ₺${formatNumber(prev, 2)}`}
           />
-        )}
-        {/* current marker */}
-        <div
-          className="absolute inset-y-[-3px] w-1 rounded-full bg-foreground ring-2 ring-card"
-          style={{ left: `calc(${markerLeft}% - 2px)` }}
-          title={`mevcut ₺${formatNumber(current, 2)}`}
-        />
-        {/* axis labels under bar */}
-      </div>
-      <div className="flex items-baseline justify-between font-mono text-[10px] tabular">
-        <span className="text-muted-foreground">
-          önceki <span className="text-foreground/80">₺{formatNumber(prev, 2)}</span>
-        </span>
-        <span
-          className={up ? 'text-pos' : return1d < 0 ? 'text-neg' : 'text-muted-foreground'}
-          title="±5% skala — daha büyük hareketler bar sınırında durur"
-        >
-          {formatReturnDisplay(return1d, 0)} bugün
-        </span>
-        <span className="text-muted-foreground">
-          şimdi <span className="text-foreground/85">₺{formatNumber(current, 2)}</span>
+          {/* day move fill */}
+          {return1d !== 0 && (
+            <div
+              className={cn('absolute h-full rounded-full', up ? 'bg-pos/50' : 'bg-neg/50')}
+              style={{ left: `${fillLeft}%`, width: `${fillFrac}%` }}
+            />
+          )}
+          {/* current marker */}
+          <div
+            className="absolute inset-y-[-3px] w-1 rounded-full bg-foreground ring-2 ring-card"
+            style={{ left: `calc(${markerLeft}% - 2px)` }}
+            title={`Mevcut ₺${formatNumber(current, 2)}`}
+          />
+        </div>
+        <span className="shrink-0 text-foreground/85" title="Mevcut fiyat">
+          ₺{formatNumber(current, 2)}
         </span>
       </div>
     </div>
@@ -1656,9 +1046,6 @@ function AlgoWaterfall({ pick }: { pick: SignalRow }) {
       }
     })
 
-  const sev = labelSeverity(pick.label)
-  const regimeDesc = regimeDescriptor(pick.regime)
-
   // Stop / take-profit derivations. Stop comes from the backend
   // (last_price − 2.5×ATR per `runner.py`); we surface the percent
   // distance + computed risk:reward so the user can sanity-check the
@@ -1676,164 +1063,10 @@ function AlgoWaterfall({ pick }: { pick: SignalRow }) {
       ? (pick.take_profit - pick.last_price) / (pick.last_price - pick.stop_loss)
       : null
 
-  const heroGlow =
-    pick.label === 'STRONG_BUY' || pick.label === 'BUY'
-      ? 'bg-pos/25'
-      : pick.label === 'HOLD'
-        ? 'bg-warn/20'
-        : 'bg-neg/20'
-
   return (
     <section className="motion-safe:animate-monitor-fade space-y-3">
-      {/* HERO HEADER — full versiyon (compact moda scroll'da geçer).
-          R:R compact'a taşınır, böylece trade setup gizlense bile
-          kritik karar bilgisi bir bakışta görünür. */}
-      {isCompact ? (
-        <div className="rounded-xl border border-border bg-card px-3 py-2 transition-all">
-          <Link
-            to="/stocks/$symbol"
-            params={{ symbol: pick.symbol }}
-            className="flex items-center justify-between gap-3"
-            title={`${pick.symbol} detay sayfasına git`}
-          >
-            <div className="flex min-w-0 items-baseline gap-2 font-mono">
-              <span className="text-sm leading-none">{sev.emoji}</span>
-              <span className="truncate text-sm font-bold tracking-wide text-foreground">
-                {pick.symbol}
-              </span>
-              <span className="text-xs tabular text-foreground/85">
-                ₺{formatNumber(pick.last_price, 2)}
-              </span>
-              {pick.return_1d !== null && (
-                <span
-                  className={cn('text-[11px] tabular', returnTone(pick.return_1d))}
-                  title={returnTooltip(pick.return_1d, '1g')}
-                >
-                  {formatReturnDisplay(pick.return_1d)}
-                </span>
-              )}
-              {riskReward !== null && (
-                <span
-                  className="text-[10px] tabular text-muted-foreground"
-                  title="risk:reward — trade setup'ı yukarı kaydırarak gör"
-                >
-                  R:R {riskReward.toFixed(1)}
-                </span>
-              )}
-            </div>
-            <div
-              className={cn(
-                'shrink-0 font-mono text-2xl font-bold leading-none tracking-tight tabular',
-                sev.scoreText,
-              )}
-            >
-              {Math.round(pick.combined_score)}
-            </div>
-          </Link>
-        </div>
-      ) : (
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-card via-card to-card/40 px-4 py-3 shadow-[0_4px_16px_-12px_rgba(0,0,0,0.4)]">
-        <div
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full blur-3xl opacity-50',
-            heroGlow,
-          )}
-        />
-        {/* 2-ROW HERO: row 1 = identity + price + 1g · row 2 = 5g/1ay/pay
-            (alt satırda hizalı, taşma kaynaklı tutarsızlık yok). */}
-        <Link
-          to="/stocks/$symbol"
-          params={{ symbol: pick.symbol }}
-          className="relative flex items-center justify-between gap-3 -m-1 p-1 rounded-lg transition-colors hover:bg-foreground/5"
-          title={`${pick.symbol} detay sayfasına git`}
-        >
-          <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono">
-            {/* Row 1 — identity + price + 1g */}
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <span aria-hidden className="text-base leading-none">
-                {sev.emoji}
-              </span>
-              <span className="text-base font-bold tracking-wide text-foreground">
-                {pick.symbol}
-              </span>
-              {pick.sector && (
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  {pick.sector}
-                </span>
-              )}
-              <span
-                className={cn(
-                  'rounded-full border px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wider',
-                  regimeDesc.chip,
-                )}
-                title={regimeDesc.hint}
-              >
-                {regimeDesc.word}
-              </span>
-              <span className="ml-1 text-sm font-semibold tabular text-foreground">
-                ₺{formatNumber(pick.last_price, 2)}
-              </span>
-              {pick.return_1d !== null && (
-                <span
-                  className={cn('text-[11px] tabular', returnTone(pick.return_1d))}
-                  title={returnTooltip(pick.return_1d, '1g')}
-                >
-                  {formatReturnDisplay(pick.return_1d)}
-                </span>
-              )}
-            </div>
-
-            {/* Row 2 — multi-horizon returns + pay (her zaman alt satır,
-                wrap-tutarsızlığı yok) */}
-            {(pick.return_5d !== null ||
-              pick.return_1m !== null ||
-              (pick.suggested_allocation_pct != null && pick.suggested_allocation_pct > 0)) && (
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] tabular">
-                {pick.return_5d !== null && (
-                  <span
-                    className={returnTone(pick.return_5d)}
-                    title={returnTooltip(pick.return_5d, '5g')}
-                  >
-                    <span className="text-muted-foreground">5g</span>{' '}
-                    {formatReturnDisplay(pick.return_5d)}
-                  </span>
-                )}
-                {pick.return_1m !== null && (
-                  <span
-                    className={returnTone(pick.return_1m)}
-                    title={returnTooltip(pick.return_1m, '1ay')}
-                  >
-                    <span className="text-muted-foreground">1ay</span>{' '}
-                    {formatReturnDisplay(pick.return_1m)}
-                  </span>
-                )}
-                {pick.suggested_allocation_pct != null &&
-                  pick.suggested_allocation_pct > 0 && (
-                    <span className="text-accent" title="Picks içi pay">
-                      <span className="text-muted-foreground">pay</span>{' '}
-                      {formatPct(pick.suggested_allocation_pct, false)}
-                    </span>
-                  )}
-              </div>
-            )}
-          </div>
-          <div
-            className={cn(
-              'shrink-0 font-mono text-5xl font-bold leading-none tracking-tight tabular',
-              sev.scoreText,
-            )}
-          >
-            {Math.round(pick.combined_score)}
-          </div>
-        </Link>
-      </div>
-      )}
-
       {/* TRADE SETUP — horizontal bar visualization (stop ● current ● hedef)
-          plus R:R + exit reason. Hero card with subtle accent. Compact'ta
-          gizlenir; R:R kompakt hero'ya taşındı, sayfayı yukarı kaydırınca
-          full bar geri gelir. */}
+          plus R:R + exit reason. Compact'ta gizlenir. */}
       {!isCompact && (pick.stop_loss !== null || pick.take_profit !== null) && (
         <div className="rounded-2xl border border-border bg-card p-4">
           <div className="mb-2 flex items-baseline justify-between">
@@ -2353,102 +1586,6 @@ function ObsRow({
 }
 
 /* ───────────────────────────────────────────────────────────────────────────
-   LABEL DISTRIBUTION + AGGREGATE
-   ─────────────────────────────────────────────────────────────────────────── */
-
-function LabelDistribution({
-  snapshot,
-}: {
-  snapshot: {
-    n_total: number
-    n_strong_buy: number
-    n_buy: number
-    n_hold: number
-    n_avoid: number
-  } | null
-}) {
-  const total = snapshot?.n_total ?? 0
-  const buckets = snapshot
-    ? [
-        { label: 'STRONG_BUY' as const, n: snapshot.n_strong_buy, tone: 'bg-pos' },
-        { label: 'BUY' as const, n: snapshot.n_buy, tone: 'bg-pos-soft' },
-        { label: 'HOLD' as const, n: snapshot.n_hold, tone: 'bg-warn' },
-        { label: 'AVOID' as const, n: snapshot.n_avoid, tone: 'bg-neg' },
-      ]
-    : []
-
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <SectionHeader title="Etiket Dağılımı" hint="bugünün taraması" />
-
-      {snapshot && total > 0 ? (
-        <div>
-          <div>
-            {/* Stacked bar */}
-            <div className="flex h-8 w-full overflow-hidden rounded border border-border">
-              {buckets.map((b) => (
-                <div
-                  key={b.label}
-                  className={cn('relative h-full', b.tone, 'transition-all')}
-                  style={{ width: `${(b.n / total) * 100}%` }}
-                  title={`${b.label}: ${b.n}`}
-                />
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-[11px] text-muted-foreground">
-              {buckets.map((b) => (
-                <div key={b.label} className="flex items-center gap-1.5">
-                  <span className={cn('h-2 w-2 rounded-full', b.tone)} />
-                  <span className="truncate">
-                    {b.label} · <span className="tabular text-foreground">{b.n}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 font-mono text-[11px] text-muted-foreground/80">
-              link: toplam taranan {total} sembol · STRONG_BUY/BUY oranı = MarketPulse'un girdisi
-            </p>
-          </div>
-
-        </div>
-      ) : (
-        <p className="font-mono text-xs text-muted-foreground">Snapshot verisi yok.</p>
-      )}
-    </section>
-  )
-}
-
-function FooterStrip() {
-  return (
-    <footer className="rounded-2xl border border-border/60 bg-card/40 px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
-      <div className="flex flex-wrap gap-x-5 gap-y-1">
-        <span>
-          strategy ·{' '}
-          <span className="text-foreground/80">momentum_breakout</span>
-        </span>
-        <span>
-          combiner ·{' '}
-          <span className="text-foreground/80">missing_as_zero</span>
-        </span>
-        <span>
-          weights ·{' '}
-          <span className="text-foreground/80">
-            core 87.5% (mom 30.5 + tr 22 + 52w 17.5 + srs 17.5) + rally sleeve 12.5%
-          </span>
-        </span>
-        <span>
-          labels ·{' '}
-          <span className="text-foreground/80">≥50 STRONG_BUY · ≥40 BUY · ≥30 HOLD</span>
-        </span>
-      </div>
-      <div className="mt-1 italic text-muted-foreground/90">
-        Eğitim amaçlıdır. Yatırım tavsiyesi değildir.
-      </div>
-    </footer>
-  )
-}
-
-/* ───────────────────────────────────────────────────────────────────────────
    SHARED PIECES
    ─────────────────────────────────────────────────────────────────────────── */
 
@@ -2694,7 +1831,9 @@ function buildScannerColumns(roleMap: Map<string, PickRole>) {
     }),
     scanCh.accessor('symbol', {
       header: 'Sembol',
-      cell: (info) => <SymbolLink symbol={info.getValue()} />,
+      cell: ({ row }) => (
+        <SymbolLink symbol={row.original.symbol} />
+      ),
     }),
     scanCh.accessor('label', {
       header: 'Karar',
