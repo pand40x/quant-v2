@@ -6,7 +6,7 @@ Her gün ~259 hisseyi tarar, 0-100 birleşik skor + 4 kademeli etiket
 standart 3 yıllık backtest ile kendini doğrular. **Modüler monolith.**
 
 ## Sonuç (son backtest, 2.94 yıl)
-Strateji **CAGR %84.0 / Sharpe 1.76**, BIST100 **%47.5 / 1.55** — **+%33.9 yıllık
+Strateji **CAGR %67.3 / Sharpe 1.73**, BIST100 **%47.5 / 1.55** — **+%27.7 yıllık
 alpha**. Ayrıntı: [docs/REPORT.md](docs/REPORT.md). *(TRY nominal — enflasyon notu
 raporda.)*
 

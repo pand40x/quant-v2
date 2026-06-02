@@ -1,5 +1,12 @@
 # BIST Quant Scanner — Backtest Raporu
 
+> **⚠️ GÜNCELLEME (2026-06):** Aşağıdaki ayrıntılı sayılar **ilk (Koza ticker-fix öncesi)**
+> koşudandır. Güncel standart koşu: **CAGR %67.3 · Sharpe 1.73 · Alpha ~%27.7/yıl** vs
+> BIST100 %47.5 / 1.55 (yine açık ara önde). Düşüşün tek nedeni: TRALT (yeniden adlandırılan
+> Koza Altın) evrene girince **2023-06** (en iyi ay) THYAO'yu top-8'den düşürdü ve o ay zayıf
+> kaldı → tek ay −21.8 puan; bu erken-dönem outlier bileşik zincirde ~17 puan CAGR'a yansıdı.
+> Determinik ve look-ahead-safe; canlı API/frontend bu güncel sayıyı gösterir.
+
 **Strateji:** `momentum_breakout` (8 faktörlü, `missing_as_zero` combiner)
 **Pencere:** 2023-05-26 → 2026-05-04 · **2.94 yıl** · 36 aylık rebalance
 **Evren:** BIST ~259 likit sembol (Tekstil/Teknoloji/Çimento/İlaç-Sağlık hariç, bankalar dahil)

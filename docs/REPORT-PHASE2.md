@@ -77,7 +77,8 @@ verileri sonraki oturumlarda sağlanacak).
 
 ## 4. Doğrulama & test
 - 20/20 unit test geçer (6 yeni: gözlem None-gating + banka exclusion).
-- ruff temiz. Backtest sayısı değişmedi (ağırlıklar aynı → CAGR %84 standart).
+- ruff temiz. Backtest ağırlıkları değişmedi; güncel standart koşu CAGR %67.3 / Sharpe 1.73
+  (ilk %84 ölçümü Koza ticker-fix öncesiydi; bkz. docs/REPORT.md güncelleme notu).
 - Yeni CLI: `calibrate`, `ingest-fundamentals`.
 
 ## 5. Tekrar üretim
