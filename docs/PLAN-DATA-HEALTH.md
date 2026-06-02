@@ -53,7 +53,7 @@ beslediği algo/faktörler, ingest CLI komutu, tazelik beklentisi ve eşikler.
 | `index_membership`| BIST-100 üyeliği (seed)| `index_membership`                          | `universe.resolve` point-in-time evren + likidite filtresi                                  | `bootstrap` (seed)                  | Statik (seed)           | —     | —     | —¹   |
 | `signals`        | Sinyaller (çıktı)      | `signals`                                    | API çıktısı / canlı tarama (pipeline'ın ürettiği)                                           | `compute-signals`                   | Günlük (işgünü)         | ≤4g   | ≤7g   | >7g  |
 | `backtest_runs`  | Backtest koşusu (çıktı)| `backtest_runs`                              | Backtest Raporu sayfası                                                                     | `backtest`                          | Manuel/haftalık         | ≤30g  | ≤90g  | >90g |
-| `calibration_runs`| Kalibrasyon (çıktı)   | `calibration_runs`                           | Validasyon sayfası                                                                          | `calibrate`                         | Manuel/seyrek           | (raporla, eşiksiz)      |||
+| `calibration_runs`| Kalibrasyon (çıktı)   | `calibration_runs`                           | Backtest sayfası güven bölümü                                                               | `calibrate`                         | Manuel/seyrek           | (raporla, eşiksiz)      |||
 
 > ¹ **Statik seed kaynakları** (sectors, index_membership): tazelik eşiği *yok*
 > (yaş anlamsız). Bunlar yalnızca **existence + coverage + schema** check'lerine

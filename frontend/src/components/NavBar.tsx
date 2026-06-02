@@ -4,7 +4,6 @@ import {
   Database,
   LineChart,
   Moon,
-  ShieldCheck,
   Sun,
   TrendingUp,
 } from "lucide-react";
@@ -63,10 +62,6 @@ export function NavBar() {
           <NavLink to="/monitor" className={navClass}>
             <Activity className="h-4 w-4" />
             Canlı Monitör
-          </NavLink>
-          <NavLink to="/validation" className={navClass}>
-            <ShieldCheck className="h-4 w-4" />
-            Validasyon
           </NavLink>
           <NavLink to="/veri-sagligi" className={navClass}>
             <Database className="h-4 w-4" />

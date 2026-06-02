@@ -41,7 +41,8 @@ ancak out-of-sample açık marjla (≥0.10 Sharpe) yenilirse değiştirilir.**
 **Bulgu:** serbest optimizasyon overfit eder (TRAIN Sharpe 2.80 → TEST 1.00);
 varsayılan literatür ağırlıkları OOS'ta en robust (TEST Sharpe 2.49). ~44 aylık
 gözlem 8 ağırlık için istatistiksel olarak zayıf. **Karar: ağırlıklar değiştirilmedi.**
-Sonuç `calibration_runs`'a yazılır, Validasyon sayfasında görselleşir.
+Sonuç `calibration_runs`'a yazılır, Backtest sayfasındaki "Bu sonuçlara neden
+güvenebilirim?" bölümünde (sade özet + katlanır teknik detay) görselleşir.
 
 ## Çalıştırma
 ```bash

@@ -121,10 +121,21 @@ export interface WalkForwardFold {
   weights: Record<string, number>;
 }
 
+export interface DeflatedSharpe {
+  per_period_sharpe: number;
+  n: number;
+  skew: number;
+  kurtosis: number;
+  n_trials: number;
+  psr: number;
+  dsr: number;
+}
+
 export interface CalibrationDecision {
   chosen: string;
   adopt_calibrated: boolean;
   chosen_weights: Record<string, number>;
+  deflated_sharpe?: DeflatedSharpe;
   rationale: string;
 }
 

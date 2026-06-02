@@ -13,6 +13,7 @@ import { MetricCard } from "../components/MetricCard";
 import { EquityChart } from "../components/EquityChart";
 import { SymbolChip } from "../components/SymbolChip";
 import { InfoTip } from "../components/InfoTip";
+import { TrustPanel } from "../components/TrustPanel";
 import { Spinner, ErrorState } from "../components/States";
 import { metricDesc } from "../lib/descriptions";
 import type { BacktestLatest } from "../lib/types";
@@ -84,6 +85,8 @@ export default function BacktestPage() {
           <RebalancesTable data={data} />
         </Card>
       </div>
+
+      <TrustPanel />
     </div>
   );
 }

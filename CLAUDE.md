@@ -55,10 +55,11 @@ algorithms, strategy, pipeline, backtest, signals, fundamentals, isyatirim, bank
 
 ## Kapsam
 **Var (Faz 1+2):** canlı sinyal motoru, standart 3yr backtest, **ağırlık kalibrasyonu/
-validasyonu** (train/test + walk-forward, `calibrate` CLI + Validasyon sayfası), 4 gözlem
+validasyonu** (train/test + walk-forward, `calibrate` CLI + Backtest sayfasındaki
+"Bu sonuçlara neden güvenebilirim?" bölümü), 4 gözlem
 algosu (low_risk_momentum, piotroski_fscore, analyst_consensus, quality_value_momentum)
-+ fundamentals/analist ingest, API, frontend (Backtest + Monitör + Hisse Detayı +
-Validasyon). **Sonraki:** banka/sigorta veri+algo, Telegram bildirim, çoklu strateji.
++ fundamentals/analist ingest, API, frontend (Backtest [+validasyon/güven bölümü] +
+Monitör + Hisse Detayı + Veri Sağlığı). **Sonraki:** banka/sigorta veri+algo, Telegram bildirim, çoklu strateji.
 
 ## Kalibrasyon (Faz 2-3 bulgusu)
 Ağırlıklar **kalibre edildi ama değiştirilmedi**: serbest optimizasyon overfit eder
