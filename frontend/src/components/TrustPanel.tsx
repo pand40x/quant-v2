@@ -6,6 +6,7 @@ import { algoLabel } from "../lib/features";
 import { metricDesc } from "../lib/descriptions";
 import { Card, CardHeader } from "./Card";
 import { InfoTip } from "./InfoTip";
+import { StatTile } from "./StatTile";
 import type { CalibrationLatest, Metrics } from "../lib/types";
 
 // Adoption double gate (mirror of backend calibration.py: SHARPE_MARGIN, DSR_MIN).
@@ -212,15 +213,16 @@ function GatePanel({ data }: { data: CalibrationLatest }) {
         subtitle="En iyi aday adayın TEST getirisinde; PSR'yi denenen ağırlık adayı sayısına göre deflate eder (seçim yanlılığı cezası)"
       />
       <div className="mt-1 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="PSR" value={num(ds.psr, 3)} hint="olasılıksal Sharpe (>0)" />
-        <Stat
+        <StatTile variant="inset" label="PSR" value={num(ds.psr, 3)} footer="olasılıksal Sharpe (>0)" />
+        <StatTile
+          variant="inset"
           label="DSR"
           value={num(ds.dsr, 3)}
-          hint={`≥${num(DSR_MIN, 2)} gerek`}
+          footer={`≥${num(DSR_MIN, 2)} gerek`}
           tone={dsrPass ? "ok" : "warn"}
         />
-        <Stat label="Deneme sayısı" value={int(ds.n_trials)} hint="aramanın genişliği" />
-        <Stat label="OOS gözlem" value={int(ds.n)} hint="test ay sayısı" />
+        <StatTile variant="inset" label="Deneme sayısı" value={int(ds.n_trials)} footer="aramanın genişliği" />
+        <StatTile variant="inset" label="OOS gözlem" value={int(ds.n)} footer="test ay sayısı" />
       </div>
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
         En iyi aday PSR <b>{num(ds.psr, 2)}</b> (tek başına güçlü) olsa da,{" "}
@@ -234,38 +236,6 @@ function GatePanel({ data }: { data: CalibrationLatest }) {
           : "Çift kapının biri kapalı → varsayılan ağırlıklar korundu."}
       </p>
     </Card>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "neutral" | "ok" | "warn";
-}) {
-  const valTone =
-    tone === "ok"
-      ? "text-emerald-600 dark:text-emerald-400"
-      : tone === "warn"
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-slate-900 dark:text-slate-100";
-  return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-        {label}
-      </div>
-      <div className={`mt-0.5 font-mono text-xl font-semibold tabular-nums ${valTone}`}>
-        {value}
-      </div>
-      {hint ? (
-        <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</div>
-      ) : null}
-    </div>
   );
 }
 

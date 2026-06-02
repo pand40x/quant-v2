@@ -1,13 +1,7 @@
-import { NavLink } from "react-router-dom";
-import {
-  Activity,
-  Database,
-  LineChart,
-  Moon,
-  Sun,
-  TrendingUp,
-} from "lucide-react";
+import { NavLink, Link } from "react-router-dom";
+import { Activity, Database, LineChart, Moon, Sun, TrendingUp } from "lucide-react";
 import { toggleTheme, useTheme } from "../lib/theme";
+import { StatusBar } from "./StatusBar";
 
 const linkBase =
   "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
@@ -40,7 +34,7 @@ export function NavBar() {
   return (
     <header className="sticky top-0 z-20 w-full border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
       <div className="flex w-full items-center justify-between gap-4 px-6 py-3">
-        <div className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3" aria-label="Ana sayfa">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
             <TrendingUp className="h-5 w-5" />
           </div>
@@ -48,29 +42,37 @@ export function NavBar() {
             <div className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
               BIST Quant Tarayıcı
             </div>
-            <div className="text-xs text-slate-400 dark:text-slate-500">
+            <div className="hidden text-xs text-slate-400 sm:block dark:text-slate-500">
               Momentum &amp; kırılım stratejisi
             </div>
           </div>
-        </div>
+        </Link>
 
         <nav className="flex items-center gap-1.5">
+          {/* Eylem — günlük karar */}
           <NavLink to="/" className={navClass} end>
-            <LineChart className="h-4 w-4" />
-            Backtest Raporu
+            <Activity className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Monitör</span>
           </NavLink>
-          <NavLink to="/monitor" className={navClass}>
-            <Activity className="h-4 w-4" />
-            Canlı Monitör
+
+          <span className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
+
+          {/* Kanıt + Operasyon */}
+          <NavLink to="/backtest" className={navClass}>
+            <LineChart className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Backtest</span>
           </NavLink>
           <NavLink to="/veri-sagligi" className={navClass}>
-            <Database className="h-4 w-4" />
-            Veri Sağlığı
+            <Database className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Veri Sağlığı</span>
           </NavLink>
+
           <span className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
           <ThemeToggle />
         </nav>
       </div>
+
+      <StatusBar />
     </header>
   );
 }

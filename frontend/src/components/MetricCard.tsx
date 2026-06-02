@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { InfoTip } from "./InfoTip";
+import { StatTile } from "./StatTile";
 
 interface MetricCardProps {
   label: string;
@@ -15,41 +15,32 @@ interface MetricCardProps {
   info?: string;
 }
 
+/** Thin wrapper over StatTile, kept for the benchmark+hint footer shape used on
+ *  the Backtest page. (Tile chrome lives in StatTile — single source of truth.) */
 export function MetricCard({
   label,
   value,
-  valueClass = "text-slate-900 dark:text-slate-100",
+  valueClass,
   benchmark,
   delta,
   hint,
   info,
 }: MetricCardProps) {
+  const footer =
+    benchmark || hint ? (
+      <>
+        {benchmark ? <div className="font-mono tabular-nums">{benchmark}</div> : null}
+        {hint ? <div className={benchmark ? "mt-1" : undefined}>{hint}</div> : null}
+      </>
+    ) : undefined;
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          {label}
-          {info ? <InfoTip text={info} /> : null}
-        </span>
-        {delta ? (
-          <span className="text-xs font-semibold">{delta}</span>
-        ) : null}
-      </div>
-      <div
-        className={`mt-2 font-mono text-3xl font-bold tabular-nums ${valueClass}`}
-      >
-        {value}
-      </div>
-      {benchmark ? (
-        <div className="mt-1.5 font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
-          {benchmark}
-        </div>
-      ) : null}
-      {hint ? (
-        <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-          {hint}
-        </div>
-      ) : null}
-    </div>
+    <StatTile
+      label={label}
+      value={value}
+      valueClass={valueClass}
+      delta={delta}
+      info={info}
+      footer={footer}
+    />
   );
 }

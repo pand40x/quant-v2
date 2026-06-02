@@ -4,7 +4,10 @@ import { ChevronDown, Database, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { healthMeta, pct, roleLabel, trDate, trDateTime } from "../lib/format";
 import { Card } from "../components/Card";
-import { Spinner, ErrorState } from "../components/States";
+import { PageHeader } from "../components/PageHeader";
+import { Table, THead, Th, Tr, Td } from "../components/Table";
+import { Skeleton } from "../components/Skeleton";
+import { ErrorState } from "../components/States";
 import type { Finding, HealthReport, ManifestGroup, SourceHealth } from "../lib/types";
 
 /** TR labels for check ids (missing_factor:<algo> handled separately). */
@@ -45,9 +48,15 @@ export default function DataHealthPage() {
     staleTime: 30_000,
   });
 
-  if (isLoading) return <Spinner label="Veri sağlığı yükleniyor…" />;
+  if (isLoading) return <DataHealthSkeleton />;
   if (isError || !data)
-    return <ErrorState error={error} label="Veri sağlığı raporu yüklenemedi" />;
+    return (
+      <ErrorState
+        error={error}
+        label="Veri sağlığı raporu yüklenemedi"
+        onRetry={() => refetch()}
+      />
+    );
 
   return (
     <div className="space-y-6">
@@ -79,29 +88,35 @@ function Header({
   refreshing: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-6 shadow-card dark:border-slate-800 dark:from-slate-900 dark:to-slate-950">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Veri Sağlığı
-        </h1>
-        <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-          Oluşturma: {trDateTime(data.generated_at)} · Skor evreni:{" "}
-          {data.scoring_universe_n} hisse
-        </p>
-        <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-          Genel durum = en kötü girdi kaynağı. Çıktı bayatlığı genel durumu en fazla
-          “Dikkat”e çeker, “Sorun” yapmaz. Tüm okumalar salt-okunur.
-        </p>
+    <PageHeader
+      title="Veri Sağlığı"
+      subtitle={`Oluşturma: ${trDateTime(data.generated_at)} · Skor evreni: ${data.scoring_universe_n} hisse`}
+      meta="Genel durum = en kötü girdi kaynağı. Çıktı bayatlığı genel durumu en fazla “Dikkat”e çeker, “Sorun” yapmaz. Tüm okumalar salt-okunur."
+      right={
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+          Yenile
+        </button>
+      }
+    />
+  );
+}
+
+function DataHealthSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-32 w-full rounded-2xl" />
+      <Skeleton className="h-20 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-56 w-full rounded-2xl" />
+        ))}
       </div>
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={refreshing}
-        className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-      >
-        <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-        Yenile
-      </button>
     </div>
   );
 }
@@ -290,34 +305,34 @@ function FindingPill({ f }: { f: Finding }) {
 
 function FindingTable({ findings }: { findings: Finding[] }) {
   return (
-    <div className="overflow-x-auto border-t border-slate-100 dark:border-slate-800">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-100 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-            <th className="px-4 py-2">Kontrol</th>
-            <th className="px-4 py-2">Durum</th>
-            <th className="px-4 py-2">Açıklama</th>
-            <th className="px-4 py-2 text-right">Ölçüm</th>
-          </tr>
-        </thead>
+    <div className="border-t border-slate-100 dark:border-slate-800">
+      <Table>
+        <THead>
+          <Th>Kontrol</Th>
+          <Th>Durum</Th>
+          <Th>Açıklama</Th>
+          <Th align="right">Ölçüm</Th>
+        </THead>
         <tbody>
           {findings.map((f) => (
-            <tr key={f.check_id} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
-              <td className="px-4 py-2 text-slate-600 dark:text-slate-300">{checkLabel(f.check_id)}</td>
-              <td className="px-4 py-2">
+            <Tr key={f.check_id}>
+              <Td className="text-slate-600 dark:text-slate-300">{checkLabel(f.check_id)}</Td>
+              <Td>
                 <span className="inline-flex items-center gap-1.5">
                   <StatusDot status={f.status} />
-                  <span className="text-slate-500 dark:text-slate-400">{healthMeta(f.status).tr}</span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {healthMeta(f.status).tr}
+                  </span>
                 </span>
-              </td>
-              <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{f.summary_tr}</td>
-              <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              </Td>
+              <Td className="text-slate-500 dark:text-slate-400">{f.summary_tr}</Td>
+              <Td align="right" mono className="text-slate-500 dark:text-slate-400">
                 {f.metric !== null ? f.metric.toLocaleString("tr-TR") : "—"}
-              </td>
-            </tr>
+              </Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

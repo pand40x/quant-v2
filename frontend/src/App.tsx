@@ -11,8 +11,11 @@ export default function App() {
       <NavBar />
       <main className="w-full flex-1 px-6 py-6">
         <Routes>
-          <Route path="/" element={<BacktestPage />} />
-          <Route path="/monitor" element={<MonitorPage />} />
+          <Route path="/" element={<MonitorPage />} />
+          <Route path="/backtest" element={<BacktestPage />} />
+          {/* legacy paths → redirect to the new home / location */}
+          <Route path="/monitor" element={<Navigate to="/" replace />} />
+          <Route path="/validation" element={<Navigate to="/backtest" replace />} />
           <Route path="/veri-sagligi" element={<DataHealthPage />} />
           <Route path="/stocks/:symbol" element={<StockDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

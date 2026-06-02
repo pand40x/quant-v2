@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ArrowDownUp, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import {
   pct,
@@ -13,8 +13,11 @@ import {
   scoreClass,
 } from "../lib/format";
 import { Card, CardHeader } from "../components/Card";
+import { PageHeader } from "../components/PageHeader";
 import { LabelChip } from "../components/LabelChip";
-import { Spinner, ErrorState } from "../components/States";
+import { Table, THead, Th, SortableTh, Tr, Td } from "../components/Table";
+import { Skeleton } from "../components/Skeleton";
+import { ErrorState, EmptyState } from "../components/States";
 import type { ScannerResponse, Signal } from "../lib/types";
 
 const LABEL_ORDER = ["STRONG_BUY", "BUY", "HOLD", "AVOID"];
@@ -24,12 +27,23 @@ export default function MonitorPage() {
   const scannerQ = useQuery({ queryKey: ["scanner"], queryFn: api.scanner });
   const sectorsQ = useQuery({ queryKey: ["sectors"], queryFn: api.sectors });
 
-  if (picksQ.isLoading || scannerQ.isLoading)
-    return <Spinner label="Canlı tarama yükleniyor…" />;
+  if (picksQ.isLoading || scannerQ.isLoading) return <MonitorSkeleton />;
   if (picksQ.isError || !picksQ.data)
-    return <ErrorState error={picksQ.error} label="Seçimler yüklenemedi" />;
+    return (
+      <ErrorState
+        error={picksQ.error}
+        label="Seçimler yüklenemedi"
+        onRetry={() => picksQ.refetch()}
+      />
+    );
   if (scannerQ.isError || !scannerQ.data)
-    return <ErrorState error={scannerQ.error} label="Tarama yüklenemedi" />;
+    return (
+      <ErrorState
+        error={scannerQ.error}
+        label="Tarama yüklenemedi"
+        onRetry={() => scannerQ.refetch()}
+      />
+    );
 
   const picks = picksQ.data;
   const scanner = scannerQ.data;
@@ -37,37 +51,40 @@ export default function MonitorPage() {
 
   return (
     <div className="space-y-6">
-      <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 ${rm.banner}`}
-      >
-        <div className="flex items-center gap-3">
-          <span className={`h-2.5 w-2.5 rounded-full ${rm.dot}`} />
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide opacity-70">
-              Piyasa Rejimi
-            </div>
-            <div className="text-lg font-bold">{rm.tr}</div>
+      <PageHeader
+        title="Canlı Monitör"
+        subtitle={`Bugünün taraması · ${trDate(scanner.date)}`}
+        meta={`${scanner.count} hisse tarandı · İlk ${picks.top_n} seçim`}
+        right={
+          <div className="flex flex-col items-end gap-1.5">
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold ${rm.banner}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${rm.dot}`} />
+              {rm.tr}
+            </span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">
+              Piyasa rejimi
+            </span>
           </div>
-        </div>
-        <div className="text-right text-sm">
-          <div className="font-semibold">{trDate(scanner.date)}</div>
-          <div className="opacity-70">
-            {scanner.count} hisse tarandı · İlk {picks.top_n} seçim
-          </div>
-        </div>
-      </div>
+        }
+      />
 
       <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            En İyi Seçimler
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {picks.picks.map((s) => (
-            <PickCard key={s.symbol} s={s} />
-          ))}
-        </div>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          En İyi Seçimler
+        </h2>
+        {picks.picks.length ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {picks.picks.map((s) => (
+              <PickCard key={s.symbol} s={s} />
+            ))}
+          </div>
+        ) : (
+          <Card>
+            <EmptyState label="Bugün seçim yok (rejim veya veto nedeniyle olabilir)." />
+          </Card>
+        )}
       </section>
 
       <LabelDistribution dist={scanner.label_distribution} />
@@ -84,13 +101,42 @@ export default function MonitorPage() {
         <Card>
           <CardHeader title="Sektör Görünümü" subtitle="Ortalama skora göre" />
           {sectorsQ.isLoading ? (
-            <Spinner label="Sektörler yükleniyor…" />
+            <div className="space-y-2.5 p-5">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-full" />
+              ))}
+            </div>
           ) : sectorsQ.isError || !sectorsQ.data ? (
-            <ErrorState error={sectorsQ.error} label="Sektörler yüklenemedi" />
+            <ErrorState
+              error={sectorsQ.error}
+              label="Sektörler yüklenemedi"
+              onRetry={() => sectorsQ.refetch()}
+            />
           ) : (
             <SectorsTable sectors={sectorsQ.data.sectors} />
           )}
         </Card>
+      </div>
+    </div>
+  );
+}
+
+function MonitorSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <div>
+        <Skeleton className="mb-3 h-4 w-32" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-44 w-full rounded-2xl" />
+          ))}
+        </div>
+      </div>
+      <Skeleton className="h-24 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
+        <Skeleton className="h-96 w-full rounded-2xl" />
+        <Skeleton className="h-96 w-full rounded-2xl" />
       </div>
     </div>
   );
@@ -135,32 +181,32 @@ function PickCard({ s }: { s: Signal }) {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center dark:border-slate-800">
-        <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            Pozisyon
-          </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
-            {pct(s.suggested_position_pct)}
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            Stop
-          </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-            {money(s.stop_loss)}
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            Hedef
-          </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-            {money(s.take_profit)}
-          </div>
-        </div>
+        <MiniStat label="Pozisyon" value={pct(s.suggested_position_pct)} />
+        <MiniStat label="Stop" value={money(s.stop_loss)} valueClass="text-rose-600 dark:text-rose-400" />
+        <MiniStat label="Hedef" value={money(s.take_profit)} valueClass="text-emerald-600 dark:text-emerald-400" />
       </div>
     </Link>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  valueClass = "text-slate-700 dark:text-slate-200",
+}: {
+  label: string;
+  value: string;
+  valueClass?: string;
+}) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        {label}
+      </div>
+      <div className={`font-mono text-xs font-semibold tabular-nums ${valueClass}`}>
+        {value}
+      </div>
+    </div>
   );
 }
 
@@ -272,71 +318,41 @@ function ScannerTable({ scanner }: { scanner: ScannerResponse }) {
       </div>
 
       <div className="max-h-[640px] overflow-auto">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-            <tr className="border-y border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-              <SortableTh
-                label="Sembol"
-                active={sortKey === "symbol"}
-                onClick={() => toggleSort("symbol")}
-              />
-              <th className="px-5 py-2.5 font-semibold">Sektör</th>
-              <SortableTh
-                label="Skor"
-                active={sortKey === "score"}
-                onClick={() => toggleSort("score")}
-                align="right"
-              />
-              <th className="px-5 py-2.5 font-semibold">Etiket</th>
-              <SortableTh
-                label="Son Fiyat"
-                active={sortKey === "price"}
-                onClick={() => toggleSort("price")}
-                align="right"
-              />
-              <SortableTh
-                label="Pozisyon %"
-                active={sortKey === "position"}
-                onClick={() => toggleSort("position")}
-                align="right"
-              />
-              <th className="px-5 py-2.5 font-semibold">Veto</th>
-            </tr>
-          </thead>
+        <Table>
+          <THead sticky>
+            <SortableTh label="Sembol" active={sortKey === "symbol"} onClick={() => toggleSort("symbol")} />
+            <Th>Sektör</Th>
+            <SortableTh label="Skor" active={sortKey === "score"} onClick={() => toggleSort("score")} align="right" />
+            <Th>Etiket</Th>
+            <SortableTh label="Son Fiyat" active={sortKey === "price"} onClick={() => toggleSort("price")} align="right" />
+            <SortableTh label="Pozisyon %" active={sortKey === "position"} onClick={() => toggleSort("position")} align="right" />
+            <Th>Veto</Th>
+          </THead>
           <tbody>
             {rows.map((s) => (
-              <tr
-                key={s.symbol}
-                className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
-              >
-                <td className="px-5 py-2.5">
+              <Tr key={s.symbol}>
+                <Td>
                   <Link
                     to={`/stocks/${s.symbol}`}
                     className="font-mono font-semibold text-slate-900 hover:text-sky-600 hover:underline dark:text-slate-100 dark:hover:text-sky-400"
                   >
                     {s.symbol}
                   </Link>
-                </td>
-                <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400">
-                  {s.sector ?? "—"}
-                </td>
-                <td
-                  className={`px-5 py-2.5 text-right font-mono font-semibold tabular-nums ${scoreClass(
-                    s.combined_score,
-                  )}`}
-                >
+                </Td>
+                <Td className="text-slate-500 dark:text-slate-400">{s.sector ?? "—"}</Td>
+                <Td align="right" mono className={`font-semibold ${scoreClass(s.combined_score)}`}>
                   {score(s.combined_score)}
-                </td>
-                <td className="px-5 py-2.5">
+                </Td>
+                <Td>
                   <LabelChip label={s.label} />
-                </td>
-                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                </Td>
+                <Td align="right" mono className="text-slate-700 dark:text-slate-200">
                   {money(s.last_price)}
-                </td>
-                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                </Td>
+                <Td align="right" mono className="text-slate-700 dark:text-slate-200">
                   {pct(s.suggested_position_pct)}
-                </td>
-                <td className="px-5 py-2.5">
+                </Td>
+                <Td>
                   {s.veto_reasons.length ? (
                     <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                       {s.veto_reasons.join(", ")}
@@ -344,42 +360,13 @@ function ScannerTable({ scanner }: { scanner: ScannerResponse }) {
                   ) : (
                     <span className="text-xs text-slate-300 dark:text-slate-600">—</span>
                   )}
-                </td>
-              </tr>
+                </Td>
+              </Tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
-  );
-}
-
-function SortableTh({
-  label,
-  active,
-  onClick,
-  align = "left",
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  align?: "left" | "right";
-}) {
-  return (
-    <th
-      className={`px-5 py-2.5 font-semibold ${align === "right" ? "text-right" : "text-left"}`}
-    >
-      <button
-        type="button"
-        onClick={onClick}
-        className={`inline-flex items-center gap-1 uppercase tracking-wide transition-colors hover:text-slate-700 dark:hover:text-slate-200 ${
-          active ? "text-slate-700 dark:text-slate-200" : ""
-        }`}
-      >
-        {label}
-        <ArrowDownUp className={`h-3 w-3 ${active ? "opacity-100" : "opacity-30"}`} />
-      </button>
-    </th>
   );
 }
 
@@ -391,52 +378,41 @@ function SectorsTable({
   const rows = [...sectors].sort((a, b) => b.avg_score - a.avg_score);
   const maxScore = Math.max(...rows.map((r) => r.avg_score), 1);
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-            <th className="px-5 py-2.5 font-semibold">Sektör</th>
-            <th className="px-5 py-2.5 font-semibold">Ortalama Skor</th>
-            <th className="px-5 py-2.5 text-right font-semibold">AL Sayısı</th>
-            <th className="px-5 py-2.5 text-right font-semibold">Toplam</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr
-              key={r.sector}
-              className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
-            >
-              <td className="px-5 py-2.5 font-medium text-slate-700 dark:text-slate-200">
-                {r.sector}
-              </td>
-              <td className="px-5 py-2.5">
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`w-12 shrink-0 font-mono text-sm font-semibold tabular-nums ${scoreClass(
-                      r.avg_score,
-                    )}`}
-                  >
-                    {score(r.avg_score)}
-                  </span>
-                  <div className="h-2 w-full max-w-[220px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                    <div
-                      className="h-full rounded-full bg-slate-700 dark:bg-slate-300"
-                      style={{ width: `${(r.avg_score / maxScore) * 100}%` }}
-                    />
-                  </div>
+    <Table>
+      <THead>
+        <Th>Sektör</Th>
+        <Th>Ortalama Skor</Th>
+        <Th align="right">AL Sayısı</Th>
+        <Th align="right">Toplam</Th>
+      </THead>
+      <tbody>
+        {rows.map((r) => (
+          <Tr key={r.sector}>
+            <Td className="font-medium text-slate-700 dark:text-slate-200">{r.sector}</Td>
+            <Td>
+              <div className="flex items-center gap-3">
+                <span
+                  className={`w-12 shrink-0 font-mono text-sm font-semibold tabular-nums ${scoreClass(r.avg_score)}`}
+                >
+                  {score(r.avg_score)}
+                </span>
+                <div className="h-2 w-full max-w-[220px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-slate-700 dark:bg-slate-300"
+                    style={{ width: `${(r.avg_score / maxScore) * 100}%` }}
+                  />
                 </div>
-              </td>
-              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                {r.buy}
-              </td>
-              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {r.count}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </div>
+            </Td>
+            <Td align="right" mono className="text-emerald-600 dark:text-emerald-400">
+              {r.buy}
+            </Td>
+            <Td align="right" mono className="text-slate-500 dark:text-slate-400">
+              {r.count}
+            </Td>
+          </Tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }

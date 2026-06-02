@@ -23,13 +23,29 @@ import { PriceChart } from "../components/PriceChart";
 import { ScoreBar, scoreAccent } from "../components/ScoreBar";
 import { ScoreWaterfall } from "../components/ScoreWaterfall";
 import { InfoTip } from "../components/InfoTip";
-import { Spinner, ErrorState } from "../components/States";
+import { ErrorState } from "../components/States";
+import { Skeleton } from "../components/Skeleton";
 import { vetoInfo } from "../lib/vetos";
 import type { Signal } from "../lib/types";
 
+function StockDetailSkeleton({ symbol }: { symbol: string }) {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-4 w-28" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-72 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Skeleton className="h-80 w-full rounded-2xl lg:col-span-2" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
+      </div>
+      <span className="sr-only">{symbol} yükleniyor</span>
+    </div>
+  );
+}
+
 export default function StockDetailPage() {
   const { symbol = "" } = useParams();
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["stock", symbol],
     queryFn: () => api.stockHistory(symbol),
     enabled: !!symbol,
@@ -40,9 +56,15 @@ export default function StockDetailPage() {
     staleTime: 60 * 60 * 1000,
   });
 
-  if (isLoading) return <Spinner label={`${symbol} yükleniyor…`} />;
+  if (isLoading) return <StockDetailSkeleton symbol={symbol} />;
   if (isError || !data)
-    return <ErrorState error={error} label={`${symbol} yüklenemedi`} />;
+    return (
+      <ErrorState
+        error={error}
+        label={`${symbol} yüklenemedi`}
+        onRetry={() => refetch()}
+      />
+    );
 
   const s = data.signal;
   const meta = labelMeta(s.label);
@@ -51,7 +73,7 @@ export default function StockDetailPage() {
   return (
     <div className="space-y-6">
       <Link
-        to="/monitor"
+        to="/"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
       >
         <ArrowLeft className="h-4 w-4" />

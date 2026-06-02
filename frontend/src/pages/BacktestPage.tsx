@@ -9,12 +9,15 @@ import {
   rebalanceVerdict,
 } from "../lib/format";
 import { Card, CardHeader } from "../components/Card";
+import { PageHeader } from "../components/PageHeader";
 import { MetricCard } from "../components/MetricCard";
 import { EquityChart } from "../components/EquityChart";
 import { SymbolChip } from "../components/SymbolChip";
 import { InfoTip } from "../components/InfoTip";
 import { TrustPanel } from "../components/TrustPanel";
-import { Spinner, ErrorState } from "../components/States";
+import { Table, THead, Th, Tr, Td } from "../components/Table";
+import { Skeleton } from "../components/Skeleton";
+import { ErrorState } from "../components/States";
 import { metricDesc } from "../lib/descriptions";
 import type { BacktestLatest } from "../lib/types";
 
@@ -23,21 +26,49 @@ function Delta({ value }: { value: number }) {
 }
 
 export default function BacktestPage() {
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["backtest"],
     queryFn: api.backtestLatest,
   });
 
-  if (isLoading) return <Spinner label="Backtest raporu yükleniyor…" />;
+  if (isLoading) return <BacktestSkeleton />;
   if (isError || !data)
-    return <ErrorState error={error} label="Backtest raporu yüklenemedi" />;
-
-  const m = data.metrics;
-  const b = data.benchmark_metrics;
+    return (
+      <ErrorState
+        error={error}
+        label="Backtest raporu yüklenemedi"
+        onRetry={() => refetch()}
+      />
+    );
 
   return (
     <div className="space-y-6">
-      <Hero data={data} />
+      <PageHeader
+        title="Backtest Raporu"
+        subtitle={
+          <>
+            {trDate(data.start)} → {trDate(data.end)} ·{" "}
+            <span className="font-medium text-slate-700 dark:text-slate-200">
+              {num(data.years, 2)} yıl
+            </span>{" "}
+            · İlk {data.top_n} hisse · {data.rebalance} rebalans
+          </>
+        }
+        meta={`${data.strategy_id} · TRY nominal · ${data.slippage_bps} bps slipaj · Oluşturma: ${trDate(data.created_at)}`}
+        right={
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              Final Sermaye
+            </div>
+            <div className="font-mono text-4xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              {num(data.metrics.final_equity)}×
+            </div>
+            <div className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
+              BIST100: {num(data.benchmark_metrics.final_equity)}×
+            </div>
+          </div>
+        }
+      />
 
       {/* Two-column hero: equity curve (wide, left) + metric stack (right) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
@@ -54,11 +85,11 @@ export default function BacktestPage() {
             <div className="font-mono text-sm tabular-nums text-slate-500 dark:text-slate-400">
               Son: Strateji{" "}
               <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {num(m.final_equity)}×
+                {num(data.metrics.final_equity)}×
               </span>{" "}
               · BIST100{" "}
               <span className="font-semibold text-slate-600 dark:text-slate-300">
-                {num(b.final_equity)}×
+                {num(data.benchmark_metrics.final_equity)}×
               </span>
             </div>
           </div>
@@ -70,10 +101,7 @@ export default function BacktestPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-1">
-          <CardHeader
-            title="Strateji vs BIST100"
-            subtitle="Tüm dönem metrikleri"
-          />
+          <CardHeader title="Strateji vs BIST100" subtitle="Tüm dönem metrikleri" />
           <ComparisonTable data={data} />
         </Card>
 
@@ -91,40 +119,21 @@ export default function BacktestPage() {
   );
 }
 
-function Hero({ data }: { data: BacktestLatest }) {
+function BacktestSkeleton() {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-6 shadow-card dark:border-slate-800 dark:from-slate-900 dark:to-slate-950">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            {data.strategy_id}
-          </span>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Backtest Raporu
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-            {trDate(data.start)} → {trDate(data.end)} ·{" "}
-            <span className="font-medium text-slate-700 dark:text-slate-200">
-              {num(data.years, 2)} yıl
-            </span>{" "}
-            · İlk {data.top_n} hisse · {data.rebalance} rebalans
-          </p>
-          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            TRY nominal getiriler · {data.slippage_bps} bps slipaj · Oluşturma:{" "}
-            {trDate(data.created_at)}
-          </p>
+    <div className="space-y-6">
+      <Skeleton className="h-32 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <Skeleton className="h-80 w-full rounded-2xl" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+          ))}
         </div>
-        <div className="text-right">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            Final Sermaye
-          </div>
-          <div className="font-mono text-4xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-            {num(data.metrics.final_equity)}×
-          </div>
-          <div className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
-            BIST100: {num(data.benchmark_metrics.final_equity)}×
-          </div>
-        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Skeleton className="h-96 w-full rounded-2xl xl:col-span-1" />
+        <Skeleton className="h-96 w-full rounded-2xl xl:col-span-2" />
       </div>
     </div>
   );
@@ -243,52 +252,43 @@ function ComparisonTable({ data }: { data: BacktestLatest }) {
   ];
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-            <th className="px-5 py-2.5 font-semibold">Metrik</th>
-            <th className="px-5 py-2.5 text-right font-semibold">Strateji</th>
-            <th className="px-5 py-2.5 text-right font-semibold">BIST100</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const wins =
-              r.s !== undefined && r.bm !== undefined
-                ? r.higherBetter
-                  ? r.s > r.bm
-                  : r.s < r.bm
-                : undefined;
-            return (
-              <tr
-                key={r.label}
-                className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
+    <Table>
+      <THead>
+        <Th>Metrik</Th>
+        <Th align="right">Strateji</Th>
+        <Th align="right">BIST100</Th>
+      </THead>
+      <tbody>
+        {rows.map((r) => {
+          const wins =
+            r.s !== undefined && r.bm !== undefined
+              ? r.higherBetter
+                ? r.s > r.bm
+                : r.s < r.bm
+              : undefined;
+          return (
+            <Tr key={r.label}>
+              <Td className="text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  {r.label}
+                  <InfoTip text={r.desc} />
+                </span>
+              </Td>
+              <Td
+                align="right"
+                mono
+                className={`font-semibold ${wins === true ? "text-emerald-600 dark:text-emerald-400" : "text-slate-900 dark:text-slate-100"}`}
               >
-                <td className="px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                  <span className="inline-flex items-center gap-1.5">
-                    {r.label}
-                    <InfoTip text={r.desc} />
-                  </span>
-                </td>
-                <td
-                  className={`px-5 py-2.5 text-right font-mono font-semibold tabular-nums ${
-                    wins === true
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-slate-900 dark:text-slate-100"
-                  }`}
-                >
-                  {r.fmt(r.s)}
-                </td>
-                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                  {r.bm === undefined ? "—" : r.fmt(r.bm)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                {r.fmt(r.s)}
+              </Td>
+              <Td align="right" mono className="text-slate-400 dark:text-slate-500">
+                {r.bm === undefined ? "—" : r.fmt(r.bm)}
+              </Td>
+            </Tr>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }
 
@@ -296,60 +296,47 @@ function RebalancesTable({ data }: { data: BacktestLatest }) {
   const rows = [...data.rebalances].reverse();
   return (
     <div className="max-h-[520px] overflow-auto">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-          <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-            <th className="px-5 py-2.5 font-semibold">Tarih</th>
-            <th className="px-5 py-2.5 font-semibold">Seçimler</th>
-            <th className="px-5 py-2.5 text-right font-semibold">Dönem Getiri</th>
-            <th className="px-5 py-2.5 text-right font-semibold">BIST100</th>
-            <th className="px-5 py-2.5 text-right font-semibold">Değerlendirme</th>
-          </tr>
-        </thead>
+      <Table>
+        <THead sticky>
+          <Th>Tarih</Th>
+          <Th>Seçimler</Th>
+          <Th align="right">Dönem Getiri</Th>
+          <Th align="right">BIST100</Th>
+          <Th align="right">Değerlendirme</Th>
+        </THead>
         <tbody>
           {rows.map((rb) => {
             const verdict = rebalanceVerdict(rb.ret, rb.benchmark_ret);
             return (
-              <tr
-                key={rb.date}
-                className="border-b border-slate-50 last:border-0 align-top hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
-              >
-                <td className="whitespace-nowrap px-5 py-3 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              <Tr key={rb.date} className="align-top">
+                <Td className="whitespace-nowrap py-3 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                   {trDate(rb.date)}
-                </td>
-                <td className="px-5 py-3">
+                </Td>
+                <Td className="py-3">
                   <div className="flex flex-wrap gap-1.5">
                     {rb.picks.map((p) => (
                       <SymbolChip key={p} symbol={p} />
                     ))}
                   </div>
-                </td>
-                <td
-                  className={`whitespace-nowrap px-5 py-3 text-right font-mono font-semibold tabular-nums ${signClass(
-                    rb.ret,
-                  )}`}
-                >
+                </Td>
+                <Td align="right" mono className={`whitespace-nowrap py-3 font-semibold ${signClass(rb.ret)}`}>
                   {signedPct(rb.ret)}
-                </td>
-                <td
-                  className={`whitespace-nowrap px-5 py-3 text-right font-mono tabular-nums ${signClass(
-                    rb.benchmark_ret,
-                  )}`}
-                >
+                </Td>
+                <Td align="right" mono className={`whitespace-nowrap py-3 ${signClass(rb.benchmark_ret)}`}>
                   {signedPct(rb.benchmark_ret)}
-                </td>
-                <td className="whitespace-nowrap px-5 py-3 text-right">
+                </Td>
+                <Td align="right" className="whitespace-nowrap py-3">
                   <span
                     className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${verdict.className}`}
                   >
                     {verdict.label}
                   </span>
-                </td>
-              </tr>
+                </Td>
+              </Tr>
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
