@@ -58,12 +58,22 @@ algosu (low_risk_momentum, piotroski_fscore, analyst_consensus, quality_value_mo
 + fundamentals/analist ingest, API, frontend (Backtest + Monitör + Hisse Detayı +
 Validasyon). **Sonraki:** banka/sigorta veri+algo, Telegram bildirim, çoklu strateji.
 
-## Kalibrasyon (Faz 2 bulgusu)
+## Kalibrasyon (Faz 2-3 bulgusu)
 Ağırlıklar **kalibre edildi ama değiştirilmedi**: serbest optimizasyon overfit eder
 (TRAIN↑↑, TEST↓); varsayılan literatür ağırlıkları out-of-sample en robust. Ağırlık
-ancak OOS'ta açık marjla kazanırsa benimsenir (`calibration.py`, `calibration_runs`
-koleksiyonu). ~44 aylık gözlem 8 ağırlık için istatistiksel olarak zayıf — daha çok
-veri gerekir. Detay: docs/REPORT-PHASE2.md.
+ancak OOS'ta açık marjla kazanırsa benimsenir (`calibration.py`, `calibration_runs`).
+**Faz 3 deneyi:** vol_filter + low_risk_momentum + quality_value_momentum'u scoring'e
+eklemek (11-faktör) de OOS'ta default'u geçmedi → benimsenmedi, gözlemde kaldılar
+(`calibrate-extended` CLI, `experiment="11factor"`). ~44 aylık gözlem 8-11 ağırlık için
+istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-experiment.md.
+
+## Frontend tema & araştırma
+- **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
+  inline script index.html'de, lightweight-charts tema-duyarlı). Light hâlâ varsayılan.
+- Veri genişletme araştırmaları: docs/research/{isyatirim-data, bank-insurance-data}.md
+  (İş Yatırım endpoint'leri + yabancı-akış faktörü; TBB/BDDK/KAP/TSB banka-sigorta planı).
+- Standart backtest güncel: **CAGR %67.3** (ilk %84 Koza-fix öncesiydi; TRALT evrene
+  girince 2023-06 outlier'ı düştü — docs/REPORT.md notu).
 
 ## "Yapma" listesi
 - ❌ Algoritmada `score=0` döndürme — `None`.
