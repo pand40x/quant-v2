@@ -18,8 +18,8 @@ uv run python -m app.cli calibrate                # ağırlık kalibrasyonu (tra
 uv run uvicorn app.api.app:app --port 8011        # API
 uv run pytest                                      # DB'siz unit testler (92)
 
-# Frontend (Node 22+, light theme, full-width)
-cd frontend && npm install && npm run dev          # VITE_API_BASE=http://localhost:8011
+# Frontend (Node 22+, ported "Trader-Pro" terminal — dark default + light toggle)
+cd frontend && npm install && npm run dev          # VITE_API_BASE_URL=http://localhost:8011 (default)
 ```
 MongoDB: `mongodb://localhost:27017`, DB `quant_v2`. Mevcut docker container
 `bist-quant-scanner-mongo` (mongo:7) port 27017.
@@ -45,11 +45,12 @@ algorithms, strategy, pipeline, backtest, signals, fundamentals, isyatirim, bank
 ## Teknik notlar
 - **Beanie 2.x** motor'ü bıraktı → `pymongo.AsyncMongoClient` +
   `Document.get_pymongo_collection()`. `init_beanie`'ye pymongo client'ı geçilir.
-- Frontend prod: `npm run build` = `tsc -b && vite build`; `tsc -b` kullanılmayan
-  değişkende (TS6133) patlar. Prod smoke için her zaman tam `npm run build`.
-- Frontend **React 18'e pinli** (`react@^18.3.1`); Vite scaffold 19'a kaçar — sabit tut.
-  `lucide-react@0.456.0` pinli (latest bayat fork'a düşüyordu). Sayılar tr-TR locale
-  (virgüllü ondalık). Tema light, full-width — dark mode geri getirme.
+- Frontend = eski `bist-quant-scanner`'dan **port edilen "Trader-Pro" terminali**
+  (tanstack-router dosya-tabanlı + react-table + shadcn/cva + sonner; React 18). Prod:
+  `npm run build` = `tsc -b && vite build`. `lib/api.ts` bir **adapter**: v2 backend
+  uçlarını (picks/scanner/history/algorithms/health/track-snapshot/quotes) bu app'in
+  beklediği şekillere map'ler. Sayılar tr-TR locale. **Dark varsayılan + light toggle —
+  ikisi de birinci sınıf** (HSL token sistemi, `data-theme`).
 - `bank_quality_veto` + banka/sigorta gözlem algoları kapalı (point-in-time veri yok;
   sonraki oturumlarda sağlanacak). `fundamentals.ingest.EXCLUDED_SECTORS` bunu uygular.
 
@@ -111,8 +112,14 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
 ## Frontend tema & araştırma
-- **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
-  inline script index.html'de, lightweight-charts tema-duyarlı). Light hâlâ varsayılan.
+- **Trader-Pro terminal** (port): MarketPulse gauge + etiket donut + Signal Tower
+  master-detail (sticky sidebar: trade-setup slider + waterfall) + algo-ikon çipleri.
+  Signal Tower kartları **canlı fiyat** (batch `/api/quotes` günlük sinyalin üzerine
+  bindirilir → fiyat + 1g intraday) + 1g/5g/1ay değişim bandı + günlük bar. **Dark
+  varsayılan + light toggle** (her ikisi de tam kalibre). Nav v2-destekli sayfalara
+  uzlaştırıldı: Monitör + Backtest + Veri Sağlığı (Advisor/Portföy/Lab/Doğrulama/Track
+  kaldırıldı). Sağlık skoru artık **6-bileşenli `modules/health` motoru** (rel-strength,
+  momentum, işaretli-trend-R², düşüş direnci, hacim, düşük-vol; eski 3-eşit-ortalamanın yerine).
 - Veri genişletme araştırmaları **uygulandı** (docs/REPORT-ISYATIRIM.md): `modules/isyatirim`
   (MaliTablo financials anonim, yabancı-oranı snapshot + sermaye olayları session'lı) → yeni
   gözlem faktörleri `foreign_flow`, `dilution_flag`; `bank_quality` (banka, seed 7 + TBB parser
