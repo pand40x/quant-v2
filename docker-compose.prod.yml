@@ -1,14 +1,16 @@
-# Production stack for Dokploy (dokploy.anilsahin.tr).
-# Source: GitHub pand40x/quant-v2 @ main · composePath ./deploy/docker-compose.prod.yml.
+# Production stack for Dokploy (dokploy.anilsahin.tr) — lives at the repo root so the
+# build contexts are unambiguous (matches the proven bist-scanner layout).
+# Source: GitHub pand40x/quant-v2 @ main · composePath ./docker-compose.prod.yml.
 # GitHub push -> autoDeploy. The domain quant.anilsahin.tr is managed by Dokploy
 # (domainType=compose, serviceName=frontend, container port 8080, Let's Encrypt) — so
 # there are deliberately NO traefik labels here; Dokploy injects routing + dokploy-network.
 # Cron runs via Dokploy Schedules that exec `cron run <job>` inside the `backend` service
 # (PLAN-CRON-MONITORING §6.5 option B) — no separate cron container needed.
+# No container_name on purpose: Dokploy names containers uniquely per project, which
+# avoids cross-deploy collisions; the nginx proxy targets the `backend` service name.
 services:
   mongo:
     image: mongo:7
-    container_name: quant-v2-mongo
     restart: unless-stopped
     networks: [ internal ]
     volumes:
@@ -16,9 +18,8 @@ services:
 
   backend:
     build:
-      context: ..
+      context: .
       dockerfile: backend/Dockerfile
-    container_name: quant-v2-backend
     restart: unless-stopped
     environment:
       QUANT_MONGO_URI: mongodb://mongo:27017
@@ -35,11 +36,10 @@ services:
 
   frontend:
     build:
-      context: ../frontend
+      context: ./frontend
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ""           # same-origin; nginx proxies /api + /health -> backend:8000
-    container_name: quant-v2-frontend
     restart: unless-stopped
     networks: [ internal, dokploy-network ]
     depends_on: [ backend ]
