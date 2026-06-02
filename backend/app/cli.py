@@ -67,6 +67,19 @@ def ingest_isyatirim():
     typer.echo(f"DONE: {out}")
 
 
+@app.command("backfill-foreign")
+def backfill_foreign():
+    """Approximate near-term foreign-ratio backfill from chg_1w/chg_1m (thin seed)."""
+    from app.core.db import init_db
+    from app.modules.isyatirim.ingest import backfill_foreign_partial
+
+    async def _run():
+        await init_db()
+        return await backfill_foreign_partial()
+
+    typer.echo(f"DONE: {asyncio.run(_run())}")
+
+
 @app.command("ingest-bank-ratios")
 def ingest_bank_ratios():
     """Download + parse TBB per-bank quarterly ratios (SYR/NPL/ROE/NIM/cost)."""

@@ -59,6 +59,38 @@ async def ingest_foreign_snapshot(at: datetime | None = None) -> dict:
     return {"date": str(at.date()), "symbols": len(ops)}
 
 
+async def backfill_foreign_partial() -> dict:
+    """Approximate near-term backfill: from the latest snapshot's chg_1w/chg_1m, reconstruct
+    the foreign ratio ~1 week and ~1 month ago (ratio_past = ratio_now - change). Seeds a
+    thin level history (3 points) until daily snapshots accumulate; for real long history
+    see the deferred PDF-archive/MKK work (memory: project-open-foreign-backfill)."""
+    col = ForeignRatioSnapshot.get_pymongo_collection()
+    latest = await col.find_one({}, sort=[("date", -1)])
+    if not latest:
+        return {"written": 0}
+    base = latest["date"]
+    rows = await col.find({"date": base}).to_list(length=None)
+    d1w, d1m = base - timedelta(days=7), base - timedelta(days=30)
+    ops, n = [], 0
+    for r in rows:
+        fr = r.get("foreign_ratio")
+        if fr is None:
+            continue
+        for d, chg in ((d1w, r.get("chg_1w")), (d1m, r.get("chg_1m"))):
+            if chg is None:
+                continue
+            # $setOnInsert: never overwrite a real (already-captured) snapshot
+            ops.append(UpdateOne(
+                {"symbol": r["symbol"], "date": d},
+                {"$setOnInsert": {"symbol": r["symbol"], "date": d,
+                                  "foreign_ratio": round(fr - chg, 4), "chg_1w": None, "chg_1m": None}},
+                upsert=True))
+            n += 1
+    if ops:
+        await col.bulk_write(ops, ordered=False)
+    return {"base_date": str(base.date()), "reconstructed_points": n}
+
+
 # ---- Capital events / dividends (per symbol) ----
 _KIND = {"01": "bedelli", "02": "bedelsiz", "03": "bedelli_bedelsiz", "04": "temettu", "09": "temettu_hisse"}
 

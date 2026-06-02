@@ -79,6 +79,10 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
   PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
   link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.
+- **Yabancı oran tarihçesi:** kaynaklar cari-değer veriyor; gerçek tarihçe yok (İşY HisseTekil'de
+  yabancı alanı yok, MKK JS portal). Geçici: `backfill-foreign` (chg_1w/1m'den ~1h/1ay nokta
+  rekonstrüksiyonu, ince) + günlük snapshot ileri-biriktirme. Gerçek backfill ertelendi
+  (memory: project-open-foreign-backfill — İşY PDF arşivi / MKK e-data). foreign_flow şimdilik gözlem.
 - Standart backtest güncel: **CAGR %67.3** (ilk %84 Koza-fix öncesiydi; TRALT evrene
   girince 2023-06 outlier'ı düştü — docs/REPORT.md notu).
 
