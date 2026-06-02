@@ -125,22 +125,34 @@ async def ingest_financials(symbols: list[str], n_years: int = 4) -> dict:
     for i, sym in enumerate(symbols, 1):
         try:
             rows = await asyncio.to_thread(source.fetch_mali_tablo, sym, periods, "XI_29")
-            by_field = {ITEM_MAP[r["itemCode"]]: r for r in rows if r.get("itemCode") in ITEM_MAP}
+            by_code = {r.get("itemCode"): r for r in rows}
             ops = []
             for idx, y in enumerate(years):
                 vkey = f"value{idx + 1}"
-                doc = {"symbol": sym, "fiscal_year": y,
-                       "period_end": datetime(y, 12, 31, tzinfo=UTC),
-                       "available_at": datetime(y, 12, 31, tzinfo=UTC) + timedelta(days=DISCLOSURE_DELAY_DAYS),
-                       "financial_group": "XI_29"}
-                has = False
-                for field, r in by_field.items():
-                    v = source.parse_tr_number(r.get(vkey))
-                    doc[field] = v
-                    has = has or v is not None
-                if doc.get("current_liabilities") is not None and doc.get("long_term_debt") is not None:
-                    doc["total_liabilities"] = doc["current_liabilities"] + doc["long_term_debt"]
-                if has:
+
+                def g(code, _v=vkey, _bc=by_code):
+                    r = _bc.get(code)
+                    return source.parse_tr_number(r.get(_v)) if r else None
+
+                # net_income: PARENT share (3Z, "Ana Ortaklık Payları"); fallback total (3L)
+                ni = g("3Z")
+                if ni is None:
+                    ni = g("3L")
+                doc = {
+                    "symbol": sym, "fiscal_year": y,
+                    "period_end": datetime(y, 12, 31, tzinfo=UTC),
+                    "available_at": datetime(y, 12, 31, tzinfo=UTC) + timedelta(days=DISCLOSURE_DELAY_DAYS),
+                    "financial_group": "XI_29",
+                    "net_income": ni, "total_revenue": g("3C"), "gross_profit": g("3D"),
+                    "total_assets": g("1BL"), "current_assets": g("1A"),
+                    "current_liabilities": g("2A"), "long_term_debt": g("2B"),
+                    "equity": g("2N"), "operating_cash_flow": g("4C"),
+                }
+                cl, ltd = doc["current_liabilities"], doc["long_term_debt"]
+                if cl is not None and ltd is not None:
+                    doc["total_liabilities"] = cl + ltd
+                if any(doc[f] is not None for f in
+                       ("net_income", "total_assets", "total_revenue", "operating_cash_flow")):
                     ops.append(UpdateOne({"symbol": sym, "fiscal_year": y}, {"$set": doc}, upsert=True))
             if ops:
                 await col.bulk_write(ops, ordered=False)

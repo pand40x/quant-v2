@@ -12,6 +12,7 @@ Until a TBB file is provided, bank_quality runs on the seed (data/seed/bank_rati
 """
 from __future__ import annotations
 
+import asyncio
 import glob
 from datetime import UTC, datetime, timedelta
 
@@ -110,9 +111,51 @@ async def ingest_tbb_file(path: str, period: str, period_end: datetime) -> int:
     return len(docs)
 
 
+async def ingest_isyatirim_bank_ratios() -> dict:
+    """Derive ROE/ROA per bank from İş Yatırım UFRS MaliTablo (latest annual).
+    Fills banks the TBB/seed lacks (e.g. ICBCT/SKBNK/TSKB) so bank_quality covers all banks.
+    UFRS codes: 3Z=net income, 2O=equity, 1Z=total assets."""
+    from app.modules.isyatirim.source import fetch_mali_tablo
+    from app.modules.universe.repository import all_sectors
+
+    sectors = await all_sectors()
+    banks = sorted([s for s, v in sectors.items() if v == "Banka"])
+    cur_year = datetime.now(UTC).year
+    periods = [(cur_year - 1 - k, 12) for k in range(4)]
+    y0 = periods[0][0]
+    col = BankRatio.get_pymongo_collection()
+    n = 0
+    for sym in banks:
+        try:
+            rows = await asyncio.to_thread(fetch_mali_tablo, sym, periods, "UFRS")
+            m = {r.get("itemCode"): r.get("value1") for r in rows}
+            ni, eq, ta = m.get("3Z"), m.get("2O"), m.get("1Z")
+            ni = float(ni) if ni not in (None, "") else None
+            eq = float(eq) if eq not in (None, "") else None
+            ta = float(ta) if ta not in (None, "") else None
+            roe = (ni / eq) if (ni is not None and eq) else None
+            roa = (ni / ta) if (ni is not None and ta) else None
+            if roe is None and roa is None:
+                continue
+            pe = datetime(y0, 12, 31, tzinfo=UTC)
+            await col.update_one(
+                {"symbol": sym, "period": f"{y0}Y-IY"},
+                {"$set": {"symbol": sym, "period": f"{y0}Y-IY", "roe": roe, "roa": roa,
+                          "period_end": pe, "available_at": pe + timedelta(days=DISCLOSURE_DELAY_DAYS),
+                          "source": "isyatirim"}},
+                upsert=True,
+            )
+            n += 1
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! {sym}: {e}")
+    print(f"  İş Yatırım UFRS bank ROE/ROA: {n}/{len(banks)} banka")
+    return {"isyatirim_banks": n}
+
+
 async def bootstrap_bank_ratios() -> dict:
-    """Ingest any TBB workbooks dropped in data/seed/ (named tbb_*_YYYYQn.xlsx)."""
+    """Ingest any TBB workbooks dropped in data/seed/ + İş Yatırım UFRS ROE/ROA fallback."""
     await init_db()
+    iy = await ingest_isyatirim_bank_ratios()
     files = sorted(glob.glob(str(SEED_DIR / "tbb_*.xlsx")))
     total = 0
     for f in files:
@@ -132,4 +175,4 @@ async def bootstrap_bank_ratios() -> dict:
         existing = await BankRatio.find_all().count()
         print("  No TBB .xlsx in data/seed/ (drop 'tbb_*_YYYYQn.xlsx' to expand).")
         print(f"  bank_quality currently runs on {existing} seed rows.")
-    return {"tbb_files": len(files), "rows": total}
+    return {"isyatirim_banks": iy["isyatirim_banks"], "tbb_files": len(files), "tbb_rows": total}

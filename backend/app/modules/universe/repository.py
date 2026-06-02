@@ -30,7 +30,7 @@ async def load_bank_ratios_map(at: datetime | None = None) -> dict[str, dict]:
         if cur is None or r.period > cur.period:  # period string sorts chronologically (YYYYQn)
             best[r.symbol] = r
     return {
-        s: {"car_ratio": r.car_ratio, "npl_ratio": r.npl_ratio, "roe": r.roe,
+        s: {"car_ratio": r.car_ratio, "npl_ratio": r.npl_ratio, "roe": r.roe, "roa": r.roa,
             "nim": r.nim, "cost_to_income": r.cost_to_income}
         for s, r in best.items()
     }

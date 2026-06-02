@@ -76,6 +76,20 @@ yfinance (n_analysts'li) VEYA İş Yatırım (target+öneri) satırını kabul e
 Kazanım dramatik değil ama veri **BIST-yerli ve öneri (ONERI) içeriyor**; ileride
 screener target(51) ile birleştirilebilir.
 
+## 5b. Açık kalanlar — KAPATILDI (2026-06)
+
+**(a) Banka kapsamı 7 → 10/10.** İş Yatırım **UFRS MaliTablo**'dan türetilen ROE/ROA
+(`3Z`=net kâr, `2O`=özkaynak, `1Z`=aktif) ile ICBCT/SKBNK/TSKB dolduruldu (TSKB ROE
+%24.9, SKBNK %15.6, ICBCT -%2.4). `bank_quality`'ye **ROA girdisi** eklendi; seed 7 banka
+CAR/NPL/NIM/cost'u (2026Q1) korur, İşY 3 eksiği ROE/ROA ile kapatır → **tüm bankalar
+skorlanır**. `modules/bank_data.ingest_isyatirim_bank_ratios`.
+
+**(b) İş Yatırım net_income ana-ortaklık satırına eşlendi + Piotroski'ye wire edildi.**
+net_income artık `3Z` ("Ana Ortaklık Payları", yoksa 3L) — holding sapması giderildi.
+`isyatirim_financials` `compute_all_signals`'ta yfinance üstüne **tercihli merge** ediliyor
+(BIST-yerli, parent NI, PIT available_at); Piotroski/QVM artık İş Yatırım'ı (varsa) okur,
+yoksa yfinance. (shares İşY'de yok → Piotroski #7 atlanır, ≥6 kriter korunur.)
+
 ## 6. Sonuç
 Entegre veri doğrulandı (bilanço %0 sapma; sınıflandırma tam+doğru; sanity geçti).
 İki gerçek aksiyon: (a) banka oran kapsamı 7→10 (TBB/seed), (b) İşY net_income'u wire

@@ -5,7 +5,11 @@ import pandas as pd
 
 from app.core.db import init_db
 from app.modules.fundamentals.repository import load_analyst_map, load_fundamentals_view
-from app.modules.isyatirim.repository import load_dilution_map, load_foreign_map
+from app.modules.isyatirim.repository import (
+    load_dilution_map,
+    load_foreign_map,
+    load_isy_financials_view,
+)
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.signals.repository import write_signals
 from app.modules.universe.repository import load_bank_ratios_map
@@ -19,7 +23,9 @@ async def compute_all_signals(date: str | None = None) -> dict:
     else:
         at = max((df.index.max() for df in panel.values()), default=pd.Timestamp.utcnow())
     at_dt = pd.Timestamp(at).to_pydatetime()
-    funds = await load_fundamentals_view(at_dt)
+    funds = await load_fundamentals_view(at_dt)  # yfinance
+    isy_funds = await load_isy_financials_view(at_dt)  # İş Yatırım (BIST-native, parent NI, PIT)
+    funds = {**funds, **isy_funds}  # İş Yatırım preferred where available
     analysts = await load_analyst_map()
     foreign = await load_foreign_map()  # live snapshot (latest)
     dilution = await load_dilution_map(at_dt)

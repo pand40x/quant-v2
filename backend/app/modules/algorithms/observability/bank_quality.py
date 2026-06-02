@@ -17,8 +17,9 @@ class BankQuality(Algorithm):
         if ctx.sector != "Banka" or not ctx.bank_ratios:
             return self._none()
         r = ctx.bank_ratios
-        car, npl, roe, nim, ci = (
-            r.get("car_ratio"), r.get("npl_ratio"), r.get("roe"), r.get("nim"), r.get("cost_to_income"),
+        car, npl, roe, nim, ci, roa = (
+            r.get("car_ratio"), r.get("npl_ratio"), r.get("roe"), r.get("nim"),
+            r.get("cost_to_income"), r.get("roa"),
         )
         parts, feats = [], {}
         if car is not None:
@@ -30,6 +31,9 @@ class BankQuality(Algorithm):
         if roe is not None:
             parts.append(score_high(roe, 0.10, 0.45))
             feats["roe"] = float(roe)
+        if roa is not None:
+            parts.append(score_high(roa, 0.0, 0.04))
+            feats["roa"] = float(roa)
         if nim is not None:
             parts.append(score_high(nim, 0.02, 0.07))
             feats["nim"] = float(nim)
