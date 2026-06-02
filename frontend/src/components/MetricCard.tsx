@@ -18,16 +18,16 @@ interface MetricCardProps {
 export function MetricCard({
   label,
   value,
-  valueClass = "text-slate-900",
+  valueClass = "text-slate-900 dark:text-slate-100",
   benchmark,
   delta,
   hint,
   info,
 }: MetricCardProps) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           {label}
           {info ? <InfoTip text={info} /> : null}
         </span>
@@ -41,11 +41,15 @@ export function MetricCard({
         {value}
       </div>
       {benchmark ? (
-        <div className="mt-1.5 font-mono text-xs tabular-nums text-slate-400">
+        <div className="mt-1.5 font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
           {benchmark}
         </div>
       ) : null}
-      {hint ? <div className="mt-1 text-xs text-slate-400">{hint}</div> : null}
+      {hint ? (
+        <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+          {hint}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -18,7 +18,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="w-full border-t border-slate-200 px-6 py-4 text-xs text-slate-400">
+      <footer className="w-full border-t border-slate-200 px-6 py-4 text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
         BIST Quant Tarayıcı · Veriler bilgilendirme amaçlıdır, yatırım tavsiyesi
         değildir.
       </footer>

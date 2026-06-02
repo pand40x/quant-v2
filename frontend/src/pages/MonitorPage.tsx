@@ -59,7 +59,7 @@ export default function MonitorPage() {
 
       <section>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             En İyi Seçimler
           </h2>
         </div>
@@ -72,24 +72,26 @@ export default function MonitorPage() {
 
       <LabelDistribution dist={scanner.label_distribution} />
 
-      <Card>
-        <CardHeader
-          title="Tarayıcı"
-          subtitle={`${scanner.count} hisse · skora göre sıralı`}
-        />
-        <ScannerTable scanner={scanner} />
-      </Card>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
+        <Card>
+          <CardHeader
+            title="Tarayıcı"
+            subtitle={`${scanner.count} hisse · skora göre sıralı`}
+          />
+          <ScannerTable scanner={scanner} />
+        </Card>
 
-      <Card>
-        <CardHeader title="Sektör Görünümü" subtitle="Ortalama skora göre" />
-        {sectorsQ.isLoading ? (
-          <Spinner label="Sektörler yükleniyor…" />
-        ) : sectorsQ.isError || !sectorsQ.data ? (
-          <ErrorState error={sectorsQ.error} label="Sektörler yüklenemedi" />
-        ) : (
-          <SectorsTable sectors={sectorsQ.data.sectors} />
-        )}
-      </Card>
+        <Card>
+          <CardHeader title="Sektör Görünümü" subtitle="Ortalama skora göre" />
+          {sectorsQ.isLoading ? (
+            <Spinner label="Sektörler yükleniyor…" />
+          ) : sectorsQ.isError || !sectorsQ.data ? (
+            <ErrorState error={sectorsQ.error} label="Sektörler yüklenemedi" />
+          ) : (
+            <SectorsTable sectors={sectorsQ.data.sectors} />
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
@@ -99,55 +101,61 @@ function PickCard({ s }: { s: Signal }) {
   return (
     <Link
       to={`/stocks/${s.symbol}`}
-      className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover"
+      className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex items-start justify-between">
         <div>
-          <div className="font-mono text-lg font-bold tracking-tight text-slate-900 group-hover:underline">
+          <div className="font-mono text-lg font-bold tracking-tight text-slate-900 group-hover:underline dark:text-slate-100">
             {s.symbol}
           </div>
-          <div className="text-xs text-slate-400">{s.sector ?? "—"}</div>
+          <div className="text-xs text-slate-400 dark:text-slate-500">
+            {s.sector ?? "—"}
+          </div>
         </div>
         <LabelChip label={s.label} />
       </div>
 
       <div className="mt-3 flex items-end justify-between">
         <div>
-          <div className="text-xs font-medium text-slate-400">Skor</div>
+          <div className="text-xs font-medium text-slate-400 dark:text-slate-500">
+            Skor
+          </div>
           <div className={`font-mono text-3xl font-bold tabular-nums ${meta.text}`}>
             {score(s.combined_score)}
           </div>
         </div>
         <div className="text-right">
-          <div className="text-xs font-medium text-slate-400">Son Fiyat</div>
-          <div className="font-mono text-sm font-semibold tabular-nums text-slate-700">
+          <div className="text-xs font-medium text-slate-400 dark:text-slate-500">
+            Son Fiyat
+          </div>
+          <div className="font-mono text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
             {money(s.last_price)}
           </div>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center">
+      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center dark:border-slate-800">
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400">
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Pozisyon
           </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-slate-700">
+          <div className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
             {pct(s.suggested_position_pct)}
           </div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400">
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Stop
           </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-rose-600">
+          <div className="font-mono text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-400">
             {money(s.stop_loss)}
           </div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-slate-400">
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Hedef
           </div>
-          <div className="font-mono text-xs font-semibold tabular-nums text-emerald-600">
+          <div className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
             {money(s.take_profit)}
           </div>
         </div>
@@ -160,10 +168,10 @@ function LabelDistribution({ dist }: { dist: Record<string, number> }) {
   const total = Object.values(dist).reduce((a, b) => a + b, 0) || 1;
   return (
     <Card className="p-5">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
         Etiket Dağılımı
       </h2>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         {LABEL_ORDER.map((lbl) => {
           const n = dist[lbl] ?? 0;
           if (!n) return null;
@@ -255,16 +263,18 @@ function ScannerTable({ scanner }: { scanner: ScannerResponse }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Sembol ara…"
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:bg-white"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-500 dark:focus:border-slate-500 dark:focus:bg-slate-800"
           />
         </div>
-        <span className="text-xs text-slate-400">{rows.length} sonuç</span>
+        <span className="text-xs text-slate-400 dark:text-slate-500">
+          {rows.length} sonuç
+        </span>
       </div>
 
       <div className="max-h-[640px] overflow-auto">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-white">
-            <tr className="border-y border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
+            <tr className="border-y border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
               <SortableTh
                 label="Sembol"
                 active={sortKey === "symbol"}
@@ -297,17 +307,19 @@ function ScannerTable({ scanner }: { scanner: ScannerResponse }) {
             {rows.map((s) => (
               <tr
                 key={s.symbol}
-                className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60"
+                className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
               >
                 <td className="px-5 py-2.5">
                   <Link
                     to={`/stocks/${s.symbol}`}
-                    className="font-mono font-semibold text-slate-900 hover:text-sky-600 hover:underline"
+                    className="font-mono font-semibold text-slate-900 hover:text-sky-600 hover:underline dark:text-slate-100 dark:hover:text-sky-400"
                   >
                     {s.symbol}
                   </Link>
                 </td>
-                <td className="px-5 py-2.5 text-slate-500">{s.sector ?? "—"}</td>
+                <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400">
+                  {s.sector ?? "—"}
+                </td>
                 <td
                   className={`px-5 py-2.5 text-right font-mono font-semibold tabular-nums ${scoreClass(
                     s.combined_score,
@@ -318,19 +330,19 @@ function ScannerTable({ scanner }: { scanner: ScannerResponse }) {
                 <td className="px-5 py-2.5">
                   <LabelChip label={s.label} />
                 </td>
-                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
                   {money(s.last_price)}
                 </td>
-                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
                   {pct(s.suggested_position_pct)}
                 </td>
                 <td className="px-5 py-2.5">
                   {s.veto_reasons.length ? (
-                    <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600">
+                    <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                       {s.veto_reasons.join(", ")}
                     </span>
                   ) : (
-                    <span className="text-xs text-slate-300">—</span>
+                    <span className="text-xs text-slate-300 dark:text-slate-600">—</span>
                   )}
                 </td>
               </tr>
@@ -360,8 +372,8 @@ function SortableTh({
       <button
         type="button"
         onClick={onClick}
-        className={`inline-flex items-center gap-1 uppercase tracking-wide transition-colors hover:text-slate-700 ${
-          active ? "text-slate-700" : ""
+        className={`inline-flex items-center gap-1 uppercase tracking-wide transition-colors hover:text-slate-700 dark:hover:text-slate-200 ${
+          active ? "text-slate-700 dark:text-slate-200" : ""
         }`}
       >
         {label}
@@ -382,7 +394,7 @@ function SectorsTable({
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
             <th className="px-5 py-2.5 font-semibold">Sektör</th>
             <th className="px-5 py-2.5 font-semibold">Ortalama Skor</th>
             <th className="px-5 py-2.5 text-right font-semibold">AL Sayısı</th>
@@ -393,9 +405,9 @@ function SectorsTable({
           {rows.map((r) => (
             <tr
               key={r.sector}
-              className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60"
+              className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
             >
-              <td className="px-5 py-2.5 font-medium text-slate-700">
+              <td className="px-5 py-2.5 font-medium text-slate-700 dark:text-slate-200">
                 {r.sector}
               </td>
               <td className="px-5 py-2.5">
@@ -407,18 +419,18 @@ function SectorsTable({
                   >
                     {score(r.avg_score)}
                   </span>
-                  <div className="h-2 w-full max-w-[220px] overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-2 w-full max-w-[220px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
-                      className="h-full rounded-full bg-slate-700"
+                      className="h-full rounded-full bg-slate-700 dark:bg-slate-300"
                       style={{ width: `${(r.avg_score / maxScore) * 100}%` }}
                     />
                   </div>
                 </div>
               </td>
-              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-emerald-600">
+              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                 {r.buy}
               </td>
-              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-500">
+              <td className="px-5 py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {r.count}
               </td>
             </tr>

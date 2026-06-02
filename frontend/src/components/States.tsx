@@ -2,7 +2,7 @@ import { Loader2, AlertTriangle } from "lucide-react";
 
 export function Spinner({ label = "Yükleniyor…" }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-3 py-24 text-slate-500">
+    <div className="flex items-center justify-center gap-3 py-24 text-slate-500 dark:text-slate-400">
       <Loader2 className="h-5 w-5 animate-spin" />
       <span className="text-sm">{label}</span>
     </div>

@@ -1,8 +1,8 @@
 /** A horizontal 0-100 score bar with a colored fill. */
 export function ScoreBar({
   value,
-  accent = "bg-slate-900",
-  trackClass = "bg-slate-100",
+  accent = "bg-slate-900 dark:bg-slate-100",
+  trackClass = "bg-slate-100 dark:bg-slate-800",
 }: {
   value: number;
   accent?: string;

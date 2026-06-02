@@ -7,6 +7,8 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { HistoryPoint } from "../lib/types";
+import { chartTheme } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 function toTime(date: string): UTCTimestamp {
   return (Date.parse(date) / 1000) as UTCTimestamp;
@@ -20,36 +22,38 @@ export function PriceChart({
   height?: number;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const theme = useTheme();
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const t = chartTheme(theme);
 
     const chart: IChartApi = createChart(el, {
       layout: {
-        background: { type: ColorType.Solid, color: "#ffffff" },
-        textColor: "#475569",
+        background: { type: ColorType.Solid, color: t.background },
+        textColor: t.text,
         fontFamily: "Inter, system-ui, sans-serif",
         attributionLogo: false,
       },
       width: el.clientWidth,
       height,
       grid: {
-        vertLines: { color: "#f1f5f9" },
-        horzLines: { color: "#f1f5f9" },
+        vertLines: { color: t.grid },
+        horzLines: { color: t.grid },
       },
-      rightPriceScale: { borderColor: "#e2e8f0" },
-      timeScale: { borderColor: "#e2e8f0" },
+      rightPriceScale: { borderColor: t.border },
+      timeScale: { borderColor: t.border },
       crosshair: {
-        vertLine: { color: "#94a3b8", labelBackgroundColor: "#0f172a" },
-        horzLine: { color: "#94a3b8", labelBackgroundColor: "#0f172a" },
+        vertLine: { color: t.crosshair, labelBackgroundColor: t.crosshairLabel },
+        horzLine: { color: t.crosshair, labelBackgroundColor: t.crosshairLabel },
       },
     });
 
     const series: ISeriesApi<"Area"> = chart.addAreaSeries({
-      lineColor: "#0ea5e9",
-      topColor: "rgba(14, 165, 233, 0.22)",
-      bottomColor: "rgba(14, 165, 233, 0.02)",
+      lineColor: t.areaLine,
+      topColor: t.areaTop,
+      bottomColor: t.areaBottom,
       lineWidth: 2,
       priceLineVisible: false,
     });
@@ -69,7 +73,7 @@ export function PriceChart({
       ro.disconnect();
       chart.remove();
     };
-  }, [data, height]);
+  }, [data, height, theme]);
 
   return <div ref={containerRef} className="w-full" />;
 }

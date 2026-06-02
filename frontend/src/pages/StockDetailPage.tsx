@@ -51,7 +51,7 @@ export default function StockDetailPage() {
     <div className="space-y-6">
       <Link
         to="/monitor"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
       >
         <ArrowLeft className="h-4 w-4" />
         Monitöre dön
@@ -61,7 +61,7 @@ export default function StockDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="font-mono text-3xl font-bold tracking-tight text-slate-900">
+              <h1 className="font-mono text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {data.symbol}
               </h1>
               <LabelChip label={s.label} />
@@ -72,21 +72,21 @@ export default function StockDetailPage() {
                 {rm.tr}
               </span>
             </div>
-            <p className="mt-1.5 text-sm text-slate-500">
+            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
               {s.sector ?? "—"} · {trDate(s.date)}
             </p>
           </div>
           <div className="flex items-end gap-8">
             <div className="text-right">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                 Son Fiyat
               </div>
-              <div className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+              <div className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {money(s.last_price)}
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                 Skor
               </div>
               <div
@@ -99,7 +99,7 @@ export default function StockDetailPage() {
         </div>
 
         {s.veto_reasons.length ? (
-          <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span className="font-medium">Veto:</span>
             {s.veto_reasons.join(", ")}
@@ -108,13 +108,13 @@ export default function StockDetailPage() {
       </Card>
 
       <Card className="p-5">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Fiyat Grafiği
         </h2>
         {data.history.length ? (
           <PriceChart data={data.history} />
         ) : (
-          <p className="py-12 text-center text-sm text-slate-400">
+          <p className="py-12 text-center text-sm text-slate-400 dark:text-slate-500">
             Fiyat geçmişi bulunamadı.
           </p>
         )}
@@ -125,7 +125,7 @@ export default function StockDetailPage() {
           {algoData ? (
             <ScoreWaterfall signal={s} algorithms={algoData.algorithms} />
           ) : (
-            <p className="px-5 py-8 text-center text-sm text-slate-400">
+            <p className="px-5 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
               Skorlar yükleniyor…
             </p>
           )}
@@ -157,23 +157,23 @@ function TradeSetup({ s }: { s: Signal }) {
   return (
     <Card>
       <CardHeader title="İşlem Kurulumu" />
-      <div className="grid grid-cols-2 gap-px overflow-hidden bg-slate-100">
-        <SetupCell label="Stop Loss" value={money(stop)} valueClass="text-rose-600" />
-        <SetupCell label="Giriş (Son)" value={money(entry)} valueClass="text-slate-900" />
+      <div className="grid grid-cols-2 gap-px overflow-hidden bg-slate-100 dark:bg-slate-800">
+        <SetupCell label="Stop Loss" value={money(stop)} valueClass="text-rose-600 dark:text-rose-400" />
+        <SetupCell label="Giriş (Son)" value={money(entry)} valueClass="text-slate-900 dark:text-slate-100" />
         <SetupCell
           label="Hedef (TP)"
           value={money(target)}
-          valueClass="text-emerald-600"
+          valueClass="text-emerald-600 dark:text-emerald-400"
         />
         <SetupCell
           label="Pozisyon %"
           value={pct(s.suggested_position_pct)}
-          valueClass="text-slate-900"
+          valueClass="text-slate-900 dark:text-slate-100"
         />
       </div>
       <div className="flex items-center justify-between px-5 py-3 text-sm">
-        <span className="text-slate-500">Risk : Getiri</span>
-        <span className="font-mono font-semibold tabular-nums text-slate-900">
+        <span className="text-slate-500 dark:text-slate-400">Risk : Getiri</span>
+        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
           {rr != null ? `1 : ${num(rr)}` : "—"}
         </span>
       </div>
@@ -191,8 +191,8 @@ function SetupCell({
   valueClass: string;
 }) {
   return (
-    <div className="bg-white px-5 py-3">
-      <div className="text-xs font-medium text-slate-400">{label}</div>
+    <div className="bg-white px-5 py-3 dark:bg-slate-900">
+      <div className="text-xs font-medium text-slate-400 dark:text-slate-500">{label}</div>
       <div className={`mt-0.5 font-mono text-lg font-bold tabular-nums ${valueClass}`}>
         {value}
       </div>
@@ -205,10 +205,10 @@ function HealthCard({ s }: { s: Signal }) {
   if (!h) return null;
   const tone =
     h.label === "green"
-      ? "text-emerald-600"
+      ? "text-emerald-600 dark:text-emerald-400"
       : h.label === "red"
-        ? "text-rose-600"
-        : "text-amber-600";
+        ? "text-rose-600 dark:text-rose-400"
+        : "text-amber-600 dark:text-amber-400";
   const comps: { key: string; label: string; value: number }[] = [
     {
       key: "rel_strength_60d",
@@ -242,15 +242,15 @@ function HealthCard({ s }: { s: Signal }) {
         }
       />
       <div className="space-y-3 px-5 py-4">
-        <p className="text-xs leading-snug text-slate-400">{HEALTH_DESC}</p>
+        <p className="text-xs leading-snug text-slate-400 dark:text-slate-500">{HEALTH_DESC}</p>
         {comps.map((c) => (
           <div key={c.key} className="flex items-center gap-3">
-            <div className="flex w-40 shrink-0 items-center gap-1 text-sm text-slate-600">
+            <div className="flex w-40 shrink-0 items-center gap-1 text-sm text-slate-600 dark:text-slate-300">
               {c.label}
               <InfoTip text={HEALTH_COMPONENT_DESC[c.key] ?? ""} />
             </div>
             <ScoreBar value={c.value} accent={scoreAccent(c.value)} />
-            <div className="w-12 shrink-0 text-right font-mono text-sm font-semibold tabular-nums text-slate-700">
+            <div className="w-12 shrink-0 text-right font-mono text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
               {score(c.value)}
             </div>
           </div>
@@ -268,20 +268,20 @@ function FeatureGrid({ features }: { features: Record<string, number> }) {
   const keys = [...ordered, ...rest];
   if (!keys.length) {
     return (
-      <p className="px-5 py-8 text-center text-sm text-slate-400">
+      <p className="px-5 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
         Özellik verisi yok.
       </p>
     );
   }
   return (
-    <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 dark:bg-slate-800">
       {keys.map((k) => (
-        <div key={k} className="bg-white px-4 py-3">
-          <div className="flex items-center gap-1 text-xs font-medium text-slate-400">
+        <div key={k} className="bg-white px-4 py-3 dark:bg-slate-900">
+          <div className="flex items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500">
             {featureLabel(k)}
             <InfoTip text={featureDesc(k)} />
           </div>
-          <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-800">
+          <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-800 dark:text-slate-200">
             {num(features[k])}
           </div>
         </div>

@@ -26,6 +26,15 @@ body {
   color: #0f172a;
 }
 
+html.dark body {
+  background-color: #020617;
+  color: #e2e8f0;
+}
+
+html.dark *::-webkit-scrollbar-thumb {
+  background-color: #475569;
+}
+
 /* Subtle scrollbars for the airy fintech look */
 *::-webkit-scrollbar {
   height: 10px;
