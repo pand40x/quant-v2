@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pymongo
+from beanie import Document
+from pydantic import Field
+
+
+class BacktestRun(Document):
+    """A standardized backtest result (single fixed 3yr timerange)."""
+
+    strategy_id: str = "momentum_breakout"
+    created_at: datetime
+    start: datetime
+    end: datetime
+    years: float
+    rebalance: str = "monthly"
+    top_n: int
+    slippage_bps: float
+
+    # Headline metrics (strategy vs XU100 benchmark).
+    metrics: dict[str, float] = Field(default_factory=dict)
+    benchmark_metrics: dict[str, float] = Field(default_factory=dict)
+
+    # Time series for charting.
+    equity_curve: list[dict] = Field(default_factory=list)  # [{date, strategy, benchmark}]
+    rebalances: list[dict] = Field(default_factory=list)  # [{date, picks:[...], ret}]
+
+    class Settings:
+        name = "backtest_runs"
+        indexes = [pymongo.IndexModel([("created_at", -1)])]
+
+
+class CalibrationRun(Document):
+    """Weight-calibration result: default vs optimized, train/test + walk-forward."""
+
+    created_at: datetime
+    full_period: str
+    train_period: str
+    test_period: str
+    n_frames: int
+    weights: dict = Field(default_factory=dict)  # {candidate: {algo: w}}
+    train_metrics: dict = Field(default_factory=dict)
+    test_metrics: dict = Field(default_factory=dict)
+    walk_forward: list[dict] = Field(default_factory=list)
+    decision: dict = Field(default_factory=dict)
+
+    class Settings:
+        name = "calibration_runs"
+        indexes = [pymongo.IndexModel([("created_at", -1)])]

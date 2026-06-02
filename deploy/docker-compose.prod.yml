@@ -1,0 +1,40 @@
+# Production stack for Dokploy (dokploy.anilsahin.tr).
+# Dokploy compose id: YYM1NRJpzWil0af2Ifk9w  · environment: g3Td1IlKR0f57SSbHzejY
+# GitHub main push -> autoDeploy. Traefik terminates TLS; set DOMAIN in Dokploy env.
+# Build context is the repo root (compose file lives in deploy/).
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      QUANT_MONGO_URI: mongodb://mongo:27017
+      QUANT_MONGO_DB: quant_v2
+    depends_on:
+      - mongo
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE: ""   # same-origin; nginx proxies /api -> backend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.quant.rule=Host(`${DOMAIN:-quant.anilsahin.tr}`)
+      - traefik.http.routers.quant.entrypoints=websecure
+      - traefik.http.routers.quant.tls.certresolver=letsencrypt
+      - traefik.http.services.quant.loadbalancer.server.port=80
+
+volumes:
+  mongo_data:

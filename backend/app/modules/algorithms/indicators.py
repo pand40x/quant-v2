@@ -1,0 +1,109 @@
+"""Shared, pure indicator primitives. No I/O. Reused across all algorithms."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+def score_high(v: float, lo: float, hi: float) -> float:
+    """Linear map lo->0, hi->100, clamped to [0,100]. Higher input = better."""
+    if hi == lo:
+        return 0.0
+    return float(np.clip((v - lo) / (hi - lo) * 100.0, 0.0, 100.0))
+
+
+def score_low(v: float, lo: float, hi: float) -> float:
+    """Inverse of score_high. Lower input = better."""
+    return 100.0 - score_high(v, lo, hi)
+
+
+def ema(series: pd.Series, span: int) -> pd.Series:
+    return series.ewm(span=span, adjust=False).mean()
+
+
+def rsi(series: pd.Series, period: int = 14) -> float:
+    delta = series.diff().dropna()
+    if len(delta) < period:
+        return float("nan")
+    gain = delta.clip(lower=0.0)
+    loss = -delta.clip(upper=0.0)
+    avg_gain = gain.ewm(alpha=1 / period, adjust=False).mean().iloc[-1]
+    avg_loss = loss.ewm(alpha=1 / period, adjust=False).mean().iloc[-1]
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return float(100.0 - 100.0 / (1.0 + rs))
+
+
+def atr(df: pd.DataFrame, period: int = 14) -> float:
+    """Wilder ATR on the most recent bar."""
+    high, low, close = df["high"], df["low"], df["close"]
+    prev_close = close.shift(1)
+    tr = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
+    ).max(axis=1)
+    if len(tr.dropna()) < period:
+        return float("nan")
+    return float(tr.ewm(alpha=1 / period, adjust=False).mean().iloc[-1])
+
+
+def adx(df: pd.DataFrame, period: int = 14) -> float:
+    high, low, close = df["high"], df["low"], df["close"]
+    up = high.diff()
+    down = -low.diff()
+    plus_dm = ((up > down) & (up > 0)) * up
+    minus_dm = ((down > up) & (down > 0)) * down
+    prev_close = close.shift(1)
+    tr = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
+    ).max(axis=1)
+    atr_s = tr.ewm(alpha=1 / period, adjust=False).mean()
+    plus_di = 100 * plus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr_s
+    minus_di = 100 * minus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr_s
+    dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
+    adx_s = dx.ewm(alpha=1 / period, adjust=False).mean()
+    val = adx_s.iloc[-1]
+    return float(val) if pd.notna(val) else float("nan")
+
+
+def relative_strength(stock: pd.Series, bench: pd.Series, window: int) -> float:
+    """1.0 = moved exactly with the index over `window`. >1 = outperformed."""
+    s = stock.dropna()
+    b = bench.dropna()
+    if len(s) <= window or len(b) <= window:
+        return float("nan")
+    sr = s.iloc[-1] / s.iloc[-1 - window]
+    br = b.iloc[-1] / b.iloc[-1 - window]
+    if br == 0:
+        return float("nan")
+    return float(sr / br)
+
+
+def r2_log_price(series: pd.Series, window: int) -> float:
+    s = np.log(series.dropna().tail(window).values)
+    if len(s) < window:
+        return float("nan")
+    x = np.arange(len(s))
+    corr = np.corrcoef(x, s)[0, 1]
+    return float(corr**2)
+
+
+def max_drawdown(series: pd.Series) -> float:
+    s = series.dropna()
+    if s.empty:
+        return float("nan")
+    roll_max = s.cummax()
+    dd = (s / roll_max) - 1.0
+    return float(dd.min())
+
+
+def pct_return(series: pd.Series, window: int) -> float:
+    s = series.dropna()
+    if len(s) <= window:
+        return float("nan")
+    return float(s.iloc[-1] / s.iloc[-1 - window] - 1.0)
+
+
+def monthly_resample(adj_close: pd.Series) -> pd.Series:
+    """Business month-end series for momentum factors."""
+    return adj_close.resample("BME").last().dropna()

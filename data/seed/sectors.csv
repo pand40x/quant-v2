@@ -1,0 +1,332 @@
+symbol,sector,subsector
+AEFES,Gıda,İçecek / Bira
+AGESA,Sigorta,Hayat / Emeklilik
+AGHOL,Holding,Konglomera
+AGROT,Holding,Konglomera
+AHGAZ,Enerji,Doğalgaz
+AKBNK,Banka,Mevduat Bankaları
+AKCNS,Çimento,Çimento Üretimi
+AKENR,Enerji,Elektrik Üretimi
+AKFGY,GYO,Gayrimenkul Yatırım Ortaklığı
+AKFYE,Enerji,Yenilenebilir Enerji
+AKGRT,Sigorta,Sigorta
+AKMGY,GYO,AVM/Perakende
+AKSA,Kimya,Akrilik Elyaf
+AKSEN,Enerji,Elektrik Üretimi
+AKSGY,GYO,Diversifiye
+ALARK,Holding,Taahhüt / Enerji
+ALBRK,Banka,Katılım Bankası
+ALCAR,Otomotiv Yan Sanayi,Alüminyum Jant
+ALCTL,Teknoloji,Telekom Donanım
+ALFAS,Enerji,Güneş
+ALKIM,Kimya,Kimyasal Üretim
+ANGEN,İlaç / Sağlık,Tıbbi Cihaz
+ANHYT,Sigorta,Hayat
+ANSGR,Sigorta,Sigorta
+ARASE,Enerji,Bağımsız Üretici
+ARCLK,Beyaz Eşya,Dayanıklı Tüketim
+ARENA,Teknoloji,Bilgisayar Dağıtım
+ARSAN,İnşaat,Müteahhitlik
+ARZUM,Teknoloji,Tüketici Elektroniği
+ASELS,Savunma,Elektronik / Savunma
+ASUZU,Otomotiv,Üretici
+ATAGY,GYO,Diversifiye
+ATEKS,Tekstil,Üretim
+AVGYO,GYO,Özel Amaçlı
+AVHOL,Finans,Portföy Yönetimi
+AYDEM,Enerji,Yenilenebilir
+AYEN,Enerji,Yenilenebilir
+AYES,Metal Ana,Çelik
+AYGAZ,Enerji,LPG / Gaz Dağıtım
+BAGFS,Kimya,Gübre
+BAKAB,Sanayi,Ambalaj
+BANVT,Gıda,Tavukçuluk / Et
+BERA,Holding,Konglomera
+BFREN,Otomotiv Yan Sanayi,Yedek Parça
+BIENY,Çimento,Yapı Malzemeleri
+BIMAS,Perakende,Marketler
+BIOEN,Enerji,Yenilenebilir
+BIZIM,Gıda,Toptan Gıda
+BJKAS,Medya,Eğlence
+BLCYT,Tekstil,Üretim
+BMSCH,Metal Ana,Çelik
+BMSTL,Metal Ana,Çelik
+BORLS,Finans,Kiralama
+BOSSA,Tekstil,Üretim
+BRISA,Otomotiv Yan Sanayi,Yedek Parça
+BRKO,Tekstil,Üretim
+BRSAN,Metal Ana,Boru / Çelik
+BRYAT,Metal Ana,Çelik
+BTCIM,Çimento,Yapı Malzemeleri
+BUCIM,Çimento,Çimento Üretimi
+BURCE,Sanayi,Özel Makine
+BURVA,Metal Ana,Metal İşleme
+CCOLA,Gıda,İçecek
+CEMAS,Metal Ana,Metal İşleme
+CEMTS,Metal Ana,Çelik
+CIMSA,Çimento,Çimento Üretimi
+CLEBI,Ulaşım,Yer Hizmetleri
+CONSE,Enerji,Yenilenebilir
+CRFSA,Perakende,Gıda Marketi
+CUSAN,Çimento,Yapı Malzemeleri
+CWENE,Enerji,Güneş
+DAGI,Tekstil,Giyim
+DAPGM,İnşaat,Konut Geliştirici
+DESA,Tekstil,Ayakkabı
+DEVA,İlaç / Sağlık,İlaç Üretimi
+DGGYO,GYO,Diversifiye
+DGNMO,Beyaz Eşya,Ev Aletleri
+DITAS,Otomotiv Yan Sanayi,Yedek Parça
+DMRGD,Gıda,Paketli Gıda
+DOAS,Otomotiv,Distribütörlük
+DOCO,Ulaşım,Havalimanı
+DOHOL,Holding,Medya / Otomotiv
+DOKTA,Metal Ana,Çelik
+EBEBK,Perakende,Özel Mağaza
+ECILC,İlaç / Sağlık,İlaç / Holding
+ECZYT,Holding,Konglomera
+EDIP,GYO,Diversifiye
+EGEEN,Otomotiv Yan Sanayi,Yedek Parça
+EGGUB,Ulaşım,Denizyolu
+EGPRO,Çimento,Yapı Malzemeleri
+EGSER,Çimento,Yapı Malzemeleri
+EKGYO,GYO,Gayrimenkul Yatırım Ortaklığı
+EKIZ,Tüketim,Hijyen/Kişisel
+ELITE,Gıda,İçecek
+EMKEL,Sanayi,Elektrik Ekipmanı
+ENERY,Enerji,Doğalgaz
+ENJSA,Enerji,Elektrik Dağıtım
+ENKAI,İnşaat,Müteahhitlik
+ERBOS,Metal Ana,Metal İşleme
+EREGL,Metal Ana,Demir Çelik
+ESCOM,Teknoloji,BT Hizmetleri
+ESEN,Enerji,Yenilenebilir
+EUREN,Çimento,Yapı Malzemeleri
+FENER,Medya,Eğlence
+FONET,İlaç / Sağlık,Sağlık Bilişim
+FORMT,Çimento,Yapı Malzemeleri
+FORTE,Teknoloji,Uygulama Yazılımı
+FRIGO,Gıda,Paketli Gıda
+FROTO,Otomotiv,Hafif Ticari Araç
+GARAN,Banka,Mevduat Bankaları
+GARFA,Finans,Faktoring/Finansman
+GEDIK,Finans,Yatırım Bankacılığı
+GENIL,İlaç / Sağlık,Jenerik İlaç
+GENTS,Beyaz Eşya,Ev Aletleri
+GEREL,Sanayi,Elektrik Ekipmanı
+GESAN,İnşaat,Müteahhitlik
+GIPTA,Perakende,Özel Mağaza
+GLYHO,Holding,Liman / Enerji
+GOLTS,Çimento,Çimento Üretimi
+GOODY,Otomotiv Yan Sanayi,Yedek Parça
+GOZDE,Holding,Yatırım Holding
+GRSEL,Ulaşım,Demiryolu
+GSDHO,Ulaşım,Denizyolu
+GUBRF,Kimya,Gübre
+GWIND,Enerji,Yenilenebilir
+HALKB,Banka,Mevduat Bankaları
+HATEK,Tekstil,Üretim
+HEKTS,Kimya,Tarım İlacı
+HKTM,Sanayi,Özel Makine
+HLGYO,GYO,Diversifiye
+HUBVC,Finans,Portföy Yönetimi
+ICBCT,Banka,Mevduat Bankaları
+IDGYO,GYO,Konut
+IHLAS,Holding,Konglomera
+IHYAY,Medya,Yayıncılık
+IMASM,Sanayi,Özel Makine
+INDES,Teknoloji,Bilişim Distribütörü
+INFO,Finans,Yatırım Bankacılığı
+INVEO,Teknoloji,Holding / Yatırım
+ISBIR,Beyaz Eşya,Ev Aletleri
+ISCTR,Banka,Mevduat Bankaları
+ISFIN,Finans,Faktoring/Finansman
+ISGSY,Finans,Yatırım Ortaklığı
+ISGYO,GYO,Gayrimenkul Yatırım Ortaklığı
+ISMEN,Finans,Yatırım Bankacılığı
+ISYAT,Finans,Portföy Yönetimi
+IZENR,Enerji,Bağımsız Üretici
+IZINV,Holding,Konglomera
+IZMDC,Metal Ana,Demir Çelik
+JANTS,Otomotiv Yan Sanayi,Çelik Jant
+KAREL,Teknoloji,Telekom Ekipmanı
+KARSN,Otomotiv,Otobüs / Hafif Ticari
+KARTN,Sanayi,Ambalaj
+KATMR,Sanayi,İş Makinesi
+KCAER,Çimento,Refrakter / Çimento
+KCHOL,Holding,Konglomera
+KENT,Gıda,Şekerleme
+KFEIN,Teknoloji,Uygulama Yazılımı
+KIMMR,Perakende,Mağazacılık
+KLGYO,GYO,Gayrimenkul Yatırım Ortaklığı
+KLKIM,Kimya,Özel Kimya
+KLMSN,Sanayi,Özel Makine
+KMPUR,Kimya,Özel Kimya
+KNFRT,Gıda,Paketli Gıda
+KONKA,Sanayi,Kağıt
+KONTR,Holding,Konglomera
+KORDS,Metal Ana,Çelik Halat / Kord
+TRMET,Madencilik,Altın
+TRALT,Madencilik,Altın
+KRDMA,Metal Ana,Çelik
+KRDMB,Metal Ana,Çelik
+KRDMD,Metal Ana,Demir Çelik
+KRGYO,GYO,Konut
+KRONT,Teknoloji,Altyapı Yazılımı
+KRSTL,Gıda,İçecek
+KRTEK,Tekstil,Üretim
+KRVGD,Gıda,Dondurulmuş Gıda
+KSTUR,Turizm,Konaklama
+KTLEV,Finans,Faktoring/Finansman
+KUTPO,Beyaz Eşya,Ev Aletleri
+KZBGY,GYO,Otel
+LIDER,Finans,Kiralama
+LIDFA,Finans,Faktoring/Finansman
+LINK,Teknoloji,Uygulama Yazılımı
+LKMNH,İlaç / Sağlık,Hastane
+LMKDC,Çimento,Yapı Malzemeleri
+LOGO,Teknoloji,Yazılım
+LUKSK,Tekstil,Üretim
+MAALT,Turizm,Konaklama
+MAGEN,Enerji,Yenilenebilir
+MAKIM,Sanayi,Özel Makine
+MANAS,Sanayi,Elektrik Ekipmanı
+MARTI,Turizm,Konaklama
+MAVI,Perakende,Tekstil / Mağazacılık
+MEDTR,İlaç / Sağlık,Tıbbi Cihaz
+MEGAP,Kimya,Özel Kimya
+MEPET,Enerji,Rafineri/Dağıtım
+MERCN,Kimya,Özel Kimya
+MERIT,Turizm,Otel/Casino
+METRO,Finans,Portföy Yönetimi
+MGROS,Perakende,Marketler
+MIATK,Teknoloji,BT Hizmetleri
+MMCAS,Ulaşım,Lojistik
+MNDRS,Tekstil,Üretim
+MPARK,İlaç / Sağlık,Hastane Zinciri
+NATEN,Enerji,Yenilenebilir
+NETAS,Teknoloji,Telekom Ekipmanı
+NTGAZ,Enerji,Dağıtım/Boru Hattı
+NTHOL,Holding,Konglomera
+NUGYO,GYO,Diversifiye
+NUHCM,Çimento,Yapı Malzemeleri
+OBASE,Teknoloji,Uygulama Yazılımı
+ODAS,Enerji,Elektrik Üretimi
+OFSYM,Gıda,Paketli Gıda
+ONCSM,İlaç / Sağlık,Tıbbi Cihaz
+ORGE,İnşaat,Müteahhitlik
+ORMA,Sanayi,Orman Ürünleri
+OTKAR,Otomotiv,Otobüs / Askeri Araç
+OYAKC,Çimento,Çimento Üretimi
+OYLUM,Gıda,Şekerleme
+OZGYO,GYO,Konut
+OZKGY,GYO,Gayrimenkul Yatırım Ortaklığı
+OZRDN,Sanayi,Ambalaj
+PAGYO,GYO,AVM/Perakende
+PAMEL,Enerji,Yenilenebilir
+PAPIL,Teknoloji,Kimlik / Güvenlik Yazılımı
+PARSN,Otomotiv Yan Sanayi,Yedek Parça
+PASEU,Ulaşım,Lojistik
+PATEK,Teknoloji,BT Hizmetleri
+PCILT,Medya,Reklam
+PEKGY,GYO,Diversifiye
+PENTA,Teknoloji,Bilgisayar Dağıtım
+PETKM,Kimya,Petrokimya
+PETUN,Gıda,Paketli Gıda
+PGSUS,Ulaşım,Hava Yolları
+PINSU,Gıda,İçecek
+PKART,Sanayi,Ofis Ekipmanı
+PKENT,Turizm,Otel/Casino
+PNLSN,Çimento,Yapı Malzemeleri
+PNSUT,Gıda,Paketli Gıda
+POLHO,Kimya,Özel Kimya
+POLTK,Kimya,Özel Kimya
+PRDGS,Finans,Portföy Yönetimi
+PRKAB,Sanayi,Elektrik Ekipmanı
+PRKME,Madencilik,Termal Kömür
+PRZMA,Hizmet,İş Hizmetleri
+PSGYO,GYO,Diversifiye
+QUAGR,Çimento,Yapı Malzemeleri
+RALYH,İnşaat,Müteahhitlik
+RAYSG,Sigorta,Diversifiye
+REEDR,Teknoloji,Tüketici Elektroniği
+RTALB,İlaç / Sağlık,Biyoteknoloji
+RUBNS,Tekstil,Üretim
+RYGYO,GYO,Sanayi
+SAFKR,Otomotiv Yan Sanayi,Yedek Parça
+SAHOL,Holding,Konglomera
+SAMAT,Hizmet,İş Hizmetleri
+SANEL,Sanayi,Elektrik Ekipmanı
+SANFM,Tüketim,Hijyen/Kişisel
+SANKO,Tekstil,Üretim
+SARKY,Metal Ana,Bakır
+SASA,Kimya,Polyester
+SAYAS,İnşaat,Müteahhitlik
+SEKFK,Finans,Faktoring/Finansman
+SELEC,İlaç / Sağlık,İlaç Dağıtım
+SELVA,Gıda,Paketli Gıda
+SEYKM,İlaç / Sağlık,Tıbbi Malzeme
+SILVR,Beyaz Eşya,Ev Aletleri
+SISE,Cam / Sanayi,Cam Üretimi
+SKBNK,Banka,Mevduat Bankaları
+SKTAS,Tekstil,Üretim
+SMART,Teknoloji,Altyapı Yazılımı
+SMRTG,Enerji,Güneş
+SNGYO,GYO,Konut
+SNICA,Beyaz Eşya,Ev Aletleri
+SOKM,Perakende,Marketler
+SONME,Tekstil,Üretim
+SUNTK,Tekstil,Giyim
+SUWEN,Tekstil,Giyim
+TATEN,Enerji,Yenilenebilir
+TATGD,Gıda,Paketli Gıda
+TAVHL,Ulaşım,Havalimanı İşletme
+TCELL,Telekom,Mobil Operatör
+TDGYO,GYO,Diversifiye
+TEZOL,Sanayi,Kağıt
+TGSAS,Holding,Sanayi Dağıtım
+THYAO,Ulaşım,Hava Yolları
+TKFEN,İnşaat,Mühendislik
+TKNSA,Perakende,Özel Mağaza
+TMSN,Sanayi,İş Makinesi
+TNZTP,İlaç / Sağlık,Hastane
+TOASO,Otomotiv,Hafif Ticari Araç
+TRCAS,Enerji,Bağımsız Üretici
+TRGYO,GYO,Gayrimenkul Yatırım Ortaklığı
+TRILC,İlaç / Sağlık,Jenerik İlaç
+TSGYO,GYO,Ofis
+TSKB,Banka,Kalkınma / Yatırım Bankası
+TSPOR,Medya,Eğlence
+TTKOM,Telekom,Sabit Hat
+TTRAK,Otomotiv,Traktör
+TUCLK,Metal Ana,Metal İşleme
+TUKAS,Gıda,Konserve / İşlenmiş Gıda
+TUPRS,Enerji,Petrol Rafinerisi
+TURSG,Sigorta,Sigorta
+ULAS,Turizm,Konaklama
+ULKER,Gıda,Bisküvi / Çikolata
+ULUSE,Sanayi,Elektrik Ekipmanı
+ULUUN,Gıda,Paketli Gıda
+UNLU,Finans,Yatırım Bankacılığı
+USAK,Çimento,Yapı Malzemeleri
+VAKBN,Banka,Mevduat Bankaları
+VAKKO,Tekstil,Giyim
+VBTYZ,Teknoloji,BT Hizmetleri
+VERUS,Kimya,Özel Kimya
+VESBE,Beyaz Eşya,Beyaz Eşya
+VESTL,Beyaz Eşya,Elektronik / Tüketim
+VKFYO,Finans,Portföy Yönetimi
+VKING,Tüketim,Hijyen/Kişisel
+VRGYO,GYO,Diversifiye
+YATAS,Beyaz Eşya,Ev Aletleri
+YAYLA,İnşaat,Müteahhitlik
+YESIL,Finans,Portföy Yönetimi
+YGGYO,GYO,AVM/Perakende
+YIGIT,Sanayi,Elektrik Ekipmanı
+YKBNK,Banka,Mevduat Bankaları
+YKSLN,Metal Ana,Çelik
+YYAPI,İnşaat,Müteahhitlik
+YYLGD,Gıda,Paketli Gıda
+ZEDUR,Holding,Konglomera
+ZOREN,Enerji,Elektrik Üretimi
+ZRGYO,GYO,Diversifiye

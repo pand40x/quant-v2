@@ -1,0 +1,127 @@
+"""Standardized backtest — ONE fixed timerange (3 years), monthly rebalance.
+
+Discipline:
+- Look-ahead safe: at each rebalance date `t`, signals use only bars with ts <= t;
+  realized return is measured t -> next rebalance.
+- Deterministic: picks come from the engine's (-combined, symbol) ordering.
+- Honest cost: stock commission = 0, slippage = 10 bps per side (round trip per name).
+- Equal-weight top-8 sector-aware picks; cash if a month has no buyable names.
+Benchmark: XU100 buy-and-hold over the same window.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pandas as pd
+
+from app.core.config import settings
+from app.core.db import init_db
+from app.modules.backtest.metrics import beta_alpha, metrics_from_monthly
+from app.modules.backtest.models import BacktestRun
+from app.modules.backtest.repository import save_run
+from app.modules.market_data.repository import BENCHMARK
+from app.modules.pipeline.engine import load_full_panel, run_at
+from app.modules.pipeline.selection import select_sector_aware
+
+
+def _price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
+    w = df[df.index <= at]
+    return float(w["adj_close"].iloc[-1]) if not w.empty else None
+
+
+def _rebalance_dates(calendar: pd.DatetimeIndex, start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
+    cal = calendar[(calendar >= start) & (calendar <= end)]
+    if len(cal) == 0:
+        return []
+    df = pd.DataFrame(index=cal)
+    df["ym"] = df.index.to_period("M")
+    firsts = df.groupby("ym").apply(lambda g: g.index.min())
+    return list(pd.DatetimeIndex(firsts.values))
+
+
+async def run_standard_backtest() -> dict:
+    await init_db()
+    panel, sector_of, candidates = await load_full_panel()
+    bench = panel[BENCHMARK]
+
+    end = bench.index.max()
+    start = end - pd.DateOffset(years=settings.backtest_years)
+    rebal = _rebalance_dates(bench.index, start, end)
+    if len(rebal) < 4:
+        raise RuntimeError("not enough history for the standard backtest")
+
+    round_trip_cost = 2 * settings.backtest_slippage_bps / 10_000.0
+    top_n, cap = settings.backtest_top_n, settings.backtest_sector_cap
+
+    equity, bench_equity = 1.0, 1.0
+    port_monthly: list[float] = []
+    bench_monthly: list[float] = []
+    curve: list[dict] = []
+    rebalances: list[dict] = []
+
+    curve.append({"date": str(rebal[0].date()), "strategy": 1.0, "benchmark": 1.0})
+
+    for i in range(len(rebal) - 1):
+        t, t_next = rebal[i], rebal[i + 1]
+        scored = run_at(panel, sector_of, candidates, t)
+        picks = select_sector_aware(scored, top_n, cap)
+
+        rets = []
+        for p in picks:
+            df = panel.get(p.symbol)
+            if df is None:
+                continue
+            entry = _price_at(df, t)
+            exit_ = _price_at(df, t_next)
+            if entry and exit_ and entry > 0:
+                rets.append(exit_ / entry - 1.0 - round_trip_cost)
+        period_ret = sum(rets) / len(rets) if rets else 0.0  # equal weight, else cash
+
+        b_entry, b_exit = _price_at(bench, t), _price_at(bench, t_next)
+        b_ret = (b_exit / b_entry - 1.0) if b_entry and b_exit else 0.0
+
+        equity *= 1.0 + period_ret
+        bench_equity *= 1.0 + b_ret
+        port_monthly.append(period_ret)
+        bench_monthly.append(b_ret)
+        curve.append({
+            "date": str(t_next.date()),
+            "strategy": round(equity, 4),
+            "benchmark": round(bench_equity, 4),
+        })
+        rebalances.append({
+            "date": str(t.date()),
+            "picks": [p.symbol for p in picks],
+            "labels": [p.label for p in picks],
+            "ret": round(period_ret, 4),
+            "benchmark_ret": round(b_ret, 4),
+        })
+
+    years = (rebal[-1] - rebal[0]).days / 365.25
+    metrics = metrics_from_monthly(port_monthly, years)
+    bmetrics = metrics_from_monthly(bench_monthly, years)
+    metrics.update(beta_alpha(port_monthly, bench_monthly))
+    metrics["excess_cagr"] = round(metrics["cagr"] - bmetrics["cagr"], 4)
+
+    run = BacktestRun(
+        strategy_id="momentum_breakout",
+        created_at=datetime.now(UTC),
+        start=rebal[0].to_pydatetime(),
+        end=rebal[-1].to_pydatetime(),
+        years=round(years, 2),
+        rebalance="monthly",
+        top_n=top_n,
+        slippage_bps=settings.backtest_slippage_bps,
+        metrics=metrics,
+        benchmark_metrics=bmetrics,
+        equity_curve=curve,
+        rebalances=rebalances,
+    )
+    run_id = await save_run(run)
+    return {
+        "run_id": run_id,
+        "window": f"{rebal[0].date()} → {rebal[-1].date()} ({round(years,2)}y)",
+        "rebalances": len(rebalances),
+        "strategy": metrics,
+        "benchmark": bmetrics,
+    }

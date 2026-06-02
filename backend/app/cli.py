@@ -1,0 +1,71 @@
+"""Typer CLI — ingestion, signal compute, backtest."""
+from __future__ import annotations
+
+import asyncio
+
+import typer
+
+app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+
+@app.command()
+def bootstrap(period: str = "5y"):
+    """Seed universe + ingest yfinance prices + build synthetic sector indices."""
+    from app.modules.market_data.ingest import bootstrap as _bootstrap
+
+    out = asyncio.run(_bootstrap(period))
+    typer.echo(f"DONE: {out}")
+
+
+@app.command("ingest-prices")
+def ingest_prices(period: str = "5y"):
+    from app.core.db import init_db
+    from app.modules.market_data.ingest import ingest_prices as _ip
+    from app.modules.market_data.repository import BENCHMARK, FX
+    from app.modules.universe.seed import scoring_universe
+
+    async def _run():
+        await init_db()
+        syms = await scoring_universe()
+        return await _ip(syms + [BENCHMARK, FX], period)
+
+    typer.echo(asyncio.run(_run()))
+
+
+@app.command("compute-signals")
+def compute_signals(date: str = typer.Option(None, help="YYYY-MM-DD; default latest")):
+    from app.modules.signals.compute import compute_all_signals
+
+    out = asyncio.run(compute_all_signals(date))
+    typer.echo(f"DONE: {out}")
+
+
+@app.command()
+def backtest():
+    """Run the standardized 3-year backtest over the BIST universe."""
+    from app.modules.backtest.engine import run_standard_backtest
+
+    out = asyncio.run(run_standard_backtest())
+    typer.echo(f"DONE: backtest run {out}")
+
+
+@app.command("ingest-fundamentals")
+def ingest_fundamentals():
+    """Ingest yfinance fundamentals + analyst data (banks/insurance excluded)."""
+    from app.modules.fundamentals.ingest import bootstrap_fundamentals
+
+    out = asyncio.run(bootstrap_fundamentals())
+    typer.echo(f"DONE: {out}")
+
+
+@app.command()
+def calibrate():
+    """Calibrate algorithm weights (train/test + walk-forward, anti-overfit)."""
+    from app.modules.backtest.calibration import run_calibration
+
+    out = asyncio.run(run_calibration())
+    typer.echo(f"DONE: {out['decision']['rationale']}")
+
+
+if __name__ == "__main__":
+    app()

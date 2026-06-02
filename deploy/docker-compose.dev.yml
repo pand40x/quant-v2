@@ -1,0 +1,12 @@
+# Local development stack: Mongo only. Run backend + frontend on the host with hot reload.
+services:
+  mongo:
+    image: mongo:7
+    container_name: quant-v2-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - quant_v2_mongo:/data/db
+
+volumes:
+  quant_v2_mongo:

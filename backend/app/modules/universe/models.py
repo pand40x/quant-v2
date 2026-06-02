@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pymongo
+from beanie import Document
+
+
+class SectorMap(Document):
+    symbol: str
+    sector: str
+    subsector: str | None = None
+
+    class Settings:
+        name = "sectors"
+        indexes = [pymongo.IndexModel([("symbol", 1)], unique=True)]
+
+
+class IndexMembership(Document):
+    symbol: str
+    joined_at: datetime
+    left_at: datetime | None = None
+    confidence: str = "medium"
+    source: str = "seed"
+
+    class Settings:
+        name = "index_membership"
+        indexes = [pymongo.IndexModel([("symbol", 1), ("joined_at", 1)], unique=True)]
+
+
+class BankRatio(Document):
+    symbol: str
+    period: str  # e.g. 2026Q1
+    npl_ratio: float | None = None
+    car_ratio: float | None = None
+    nim: float | None = None
+    cost_to_income: float | None = None
+
+    class Settings:
+        name = "bank_quarterly_ratios"
+        indexes = [pymongo.IndexModel([("symbol", 1), ("period", 1)], unique=True)]
