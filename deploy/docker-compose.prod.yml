@@ -1,11 +1,16 @@
 # Production stack for Dokploy (dokploy.anilsahin.tr).
-# Dokploy compose id: YYM1NRJpzWil0af2Ifk9w  · environment: g3Td1IlKR0f57SSbHzejY
-# GitHub main push -> autoDeploy. Traefik terminates TLS; set DOMAIN in Dokploy env.
-# Build context is the repo root (compose file lives in deploy/).
+# Source: GitHub pand40x/quant-v2 @ main · composePath ./deploy/docker-compose.prod.yml.
+# GitHub push -> autoDeploy. The domain quant.anilsahin.tr is managed by Dokploy
+# (domainType=compose, serviceName=frontend, container port 8080, Let's Encrypt) — so
+# there are deliberately NO traefik labels here; Dokploy injects routing + dokploy-network.
+# Cron runs via Dokploy Schedules that exec `cron run <job>` inside the `backend` service
+# (PLAN-CRON-MONITORING §6.5 option B) — no separate cron container needed.
 services:
   mongo:
     image: mongo:7
+    container_name: quant-v2-mongo
     restart: unless-stopped
+    networks: [ internal ]
     volumes:
       - mongo_data:/data/db
 
@@ -13,55 +18,37 @@ services:
     build:
       context: ..
       dockerfile: backend/Dockerfile
+    container_name: quant-v2-backend
     restart: unless-stopped
     environment:
       QUANT_MONGO_URI: mongodb://mongo:27017
       QUANT_MONGO_DB: quant_v2
-    depends_on:
-      - mongo
+      QUANT_RUN_DIR: /data/run          # cron locks + rotating per-job logs persist here
+      TZ: UTC                            # prod cron table is UTC (summer IST = UTC+3)
+      QUANT_ALERT_TELEGRAM: ${QUANT_ALERT_TELEGRAM:-0}
+      QUANT_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      QUANT_TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - run_data:/data/run
+    networks: [ internal ]
+    depends_on: [ mongo ]
 
   frontend:
     build:
-      context: ..
-      dockerfile: frontend/Dockerfile
+      context: ../frontend
+      dockerfile: Dockerfile
       args:
-        VITE_API_BASE: ""   # same-origin; nginx proxies /api -> backend
+        VITE_API_BASE_URL: ""           # same-origin; nginx proxies /api + /health -> backend:8000
+    container_name: quant-v2-frontend
     restart: unless-stopped
-    depends_on:
-      - backend
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.quant.rule=Host(`${DOMAIN:-quant.anilsahin.tr}`)
-      - traefik.http.routers.quant.entrypoints=websecure
-      - traefik.http.routers.quant.tls.certresolver=letsencrypt
-      - traefik.http.services.quant.loadbalancer.server.port=80
+    networks: [ internal, dokploy-network ]
+    depends_on: [ backend ]
 
-  # --- Cron (PLAN-CRON-MONITORING §6.5 option A) -----------------------------
-  # PREFERRED in prod is option B: Dokploy "Schedules" — one scheduled job per
-  # entry in deploy/crontab, Command `python -m app.cli cron run <job> --host
-  # dokploy`, Service `backend`. That needs NO extra service (Dokploy triggers
-  # the existing container) and the run history shows in both Dokploy + job_runs.
-  #
-  # Option A (self-hosted crond) is the block below. To enable: install cron in
-  # backend/Dockerfile (`apt-get install -y cron`), `COPY deploy/crontab
-  # /etc/cron.d/quant && chmod 0644 /etc/cron.d/quant`, then uncomment:
-  #
-  # cron:
-  #   build: { context: .., dockerfile: backend/Dockerfile }
-  #   working_dir: /app/backend
-  #   command: ["cron", "-f"]
-  #   restart: unless-stopped
-  #   environment:
-  #     QUANT_MONGO_URI: mongodb://mongo:27017
-  #     QUANT_MONGO_DB: quant_v2
-  #     TZ: UTC
-  #     QUANT_RUN_DIR: /data/run
-  #     QUANT_ALERT_TELEGRAM: "1"
-  #     QUANT_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-  #     QUANT_TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-  #   volumes: [ run_data:/data/run ]   # locks + rotating per-job logs persist
-  #   depends_on: [ mongo ]
+networks:
+  internal:
+  dokploy-network:
+    external: true
 
 volumes:
   mongo_data:
-  # run_data:   # uncomment together with the cron service above
+  run_data:
