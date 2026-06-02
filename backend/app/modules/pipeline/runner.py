@@ -10,9 +10,9 @@ from app.domain.enums import Label, Regime
 from app.domain.labels import score_to_label
 from app.domain.types import ScoredSymbol
 from app.modules.algorithms.base import SymbolContext
-from app.modules.algorithms.indicators import pct_return, relative_strength, score_high
 from app.modules.algorithms.regime import classify_regime
 from app.modules.algorithms.registry import BY_ID
+from app.modules.health.engine import compute_health
 from app.modules.strategy.combiners import combine_missing_as_zero
 from app.modules.strategy.config import StrategyConfig
 
@@ -28,23 +28,25 @@ def _xs_percentile(pairs: list[tuple[float, str]]) -> dict[str, float]:
     return {sym: (100.0 * i / (n - 1) if n > 1 else 50.0) for i, (_, sym) in enumerate(ordered)}
 
 
+def _safe_ret(close, n: int) -> float | None:
+    """Simple n-bar price return close[-1]/close[-1-n] − 1; None on data gap.
+    Feeds the Signal Tower card change band (1g/5g/1ay)."""
+    if close is None or len(close) <= n:
+        return None
+    prev = float(close.iloc[-(n + 1)])
+    if prev <= 0:
+        return None
+    return round(float(close.iloc[-1]) / prev - 1.0, 4)
+
+
 def _health(ctx: SymbolContext) -> dict | None:
+    """Advanced 6-component position-health composite (modules/health).
+    Best-effort — never breaks a signal."""
     try:
-        close = ctx.prices["adj_close"]
-        if len(close) < 60 or ctx.benchmark is None:
-            return None
-        rs60 = relative_strength(close, ctx.benchmark["adj_close"], 60)
-        mom20 = pct_return(close, 20)
-        vol_ratio = float(ctx.prices["volume"].tail(5).mean() / ctx.prices["volume"].tail(60).mean())
-        comp = {
-            "rel_strength_60d": score_high(rs60, 0.8, 1.6),
-            "momentum_20d": score_high(mom20 * 100, -10, 20),
-            "volume_ratio": score_high(vol_ratio, 0.7, 2.0),
-        }
-        score = sum(comp.values()) / 3.0
-        label = "green" if score >= settings.health_green else "red" if score <= settings.health_red else "neutral"
-        return {"score": round(score, 1), "label": label, "components": {k: round(v, 1) for k, v in comp.items()}}
-    except Exception:  # noqa: BLE001 — health is best-effort, never breaks a signal
+        return compute_health(
+            ctx.prices, ctx.benchmark, green=settings.health_green, red=settings.health_red
+        )
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -76,7 +78,11 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
     # --- Phase 1: per-symbol algorithms ---
     for ctx in contexts:
         ss = ScoredSymbol(symbol=ctx.symbol, sector=ctx.sector, regime=regime.value)
-        ss.last_price = float(ctx.prices["close"].iloc[-1])
+        close_px = ctx.prices["close"]
+        ss.last_price = float(close_px.iloc[-1])
+        ss.return_1d = _safe_ret(close_px, 1)
+        ss.return_5d = _safe_ret(close_px, 5)
+        ss.return_1m = _safe_ret(close_px, 21)
         scores: dict[str, float] = {}
         for algo_id in all_algo_ids:
             algo = BY_ID.get(algo_id)

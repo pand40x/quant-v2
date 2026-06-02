@@ -1,6 +1,7 @@
 """HTTP surface. Reads persisted signals + backtest runs and shapes JSON for the UI."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 
 import pandas as pd
@@ -9,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from app.core.config import settings
 from app.modules.backtest.repository import latest_calibration, latest_run
 from app.modules.market_data.repository import load_series
+from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.signals.models import Signal
 from app.modules.signals.repository import latest_date, signals_for_date
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
@@ -98,6 +100,24 @@ async def stock_history(symbol: str):
         signal = sig.model_dump(exclude={"id"})
         signal["date"] = pd.Timestamp(signal["date"]).strftime("%Y-%m-%d")
     return {"symbol": symbol, "history": history, "signal": signal}
+
+
+@router.get("/stocks/{symbol}/quote")
+async def stock_quote(symbol: str):
+    """Live(ish) price for one symbol — intraday last when available, else last
+    daily close, plus change vs previous close. yfinance call off the event loop."""
+    q = await asyncio.to_thread(fetch_quote, symbol.upper())
+    if q is None:
+        raise HTTPException(404, f"no quote for {symbol}")
+    return q
+
+
+@router.get("/quotes")
+async def quotes(symbols: str):
+    """Batch quotes (max 20) for the symbols in a comma-separated list."""
+    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:20]
+    results = await asyncio.gather(*(asyncio.to_thread(fetch_quote, s) for s in syms))
+    return {"quotes": [q for q in results if q is not None]}
 
 
 @router.get("/algorithms")

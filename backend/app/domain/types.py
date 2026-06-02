@@ -31,6 +31,9 @@ class ScoredSymbol:
     veto_reasons: list[str] = field(default_factory=list)
     regime: str | None = None
     last_price: float | None = None
+    return_1d: float | None = None
+    return_5d: float | None = None
+    return_1m: float | None = None
     stop_loss: float | None = None
     take_profit: float | None = None
     suggested_position_pct: float | None = None
