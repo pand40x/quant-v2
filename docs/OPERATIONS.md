@@ -6,9 +6,16 @@ BIST seansı UTC 07:00-15:00 (IST 10:00-18:00).
 | İş | Komut | Önerilen cron (UTC) |
 |---|---|---|
 | Akşam fiyat çek | `python -m app.cli ingest-prices --period 1y` | `0 16 * * 1-5` |
+| **Günlük yabancı-oranı snapshot** | `python -m app.cli ingest-isyatirim` (foreign) | `15 16 * * 1-5` |
 | Akşam sinyal hesapla | `python -m app.cli compute-signals` | `30 16 * * 1-5` |
 | Haftalık tam veri tazele | `python -m app.cli ingest-prices --period 5y` | `0 6 * * 0` |
+| **Haftalık sermaye olayları + analist** | `python -m app.cli ingest-isyatirim` (capital) | `0 8 * * 0` |
+| **Çeyreklik MaliTablo + banka oranları** | `ingest-isyatirim` (financials) + `ingest-bank-ratios` | `0 9 1 */3 *` |
 | Haftalık backtest | `python -m app.cli backtest` | `0 7 * * 0` |
+
+> Yabancı-oranı **günlük** çekilmeli — tarihçesi yok; günlük snapshot biriktikçe
+> `foreign_flow` için PIT serisi oluşur (geç başlarsan backtest penceresi gecikir).
+> `ingest-isyatirim` üçünü de yapar; sıklık ayrımı için ileride alt-komutlara bölünebilir.
 
 > Container içinde `uv run` yerine doğrudan `python -m app.cli ...` (Dockerfile uv
 > ile kurulu venv'i aktive eder ya da entrypoint `uv run` ile sarmalanır).
