@@ -48,6 +48,12 @@ export const ALGO_DESC: Record<string, string> = {
     "Analist hedef fiyat yukarı potansiyeli × öneri eğilimi. Kapsama olmayan hisselerde yok.",
   quality_value_momentum:
     "Kalite (ROA) + Değer (kazanç getirisi) + Momentum kompoziti.",
+  foreign_flow:
+    "Yabancı yatırımcı oranındaki değişim (akıllı para akışı) — İş Yatırım. BIST'e özgü, yfinance'te yok. Pozitif = yabancı alımı.",
+  dilution_flag:
+    "Yakın zamanda bedelli sermaye artırımı = hisse sulandırması (İş Yatırım, olay-tarihli). 100 = temiz, düşük = yakında sulandı.",
+  bank_quality:
+    "Banka düzenleyici sağlığı: SYR/sermaye yeterliliği + NPL + ROE + net faiz marjı + gider-gelir. Sadece banka sektörü.",
 };
 
 /** Health composite — overall + per component. */
@@ -154,7 +160,11 @@ export function diagNote(id: string, sc: number | null): string {
       ? "Analist kapsaması yok"
       : id === "piotroski_fscore" || id === "quality_value_momentum"
         ? "Fundamental veri yok (ya da banka/sigorta)"
-        : "Veri yok";
+        : id === "bank_quality"
+          ? "Banka değil / veri yok"
+          : id === "foreign_flow"
+            ? "Yabancı akış verisi yok"
+            : "Veri yok";
   }
   const hi = sc >= 60;
   const lo = sc <= 35;
@@ -173,6 +183,12 @@ export function diagNote(id: string, sc: number | null): string {
       return hi ? "Analistler yukarı yönü görüyor." : lo ? "Sınırlı/negatif analist görünümü." : "Nötr analist görünümü.";
     case "quality_value_momentum":
       return hi ? "Kalite + değer + momentum birlikte güçlü." : lo ? "Zayıf kompozit." : "Orta kompozit.";
+    case "foreign_flow":
+      return hi ? "Yabancı girişi güçlü." : lo ? "Yabancı çıkışı." : "Yabancı akışı nötr.";
+    case "dilution_flag":
+      return sc >= 99 ? "Yakın zamanda sulandırma yok." : "Dikkat: yakın zamanda bedelli artırım.";
+    case "bank_quality":
+      return hi ? "Sağlam banka bilançosu." : lo ? "Zayıf banka rasyoları." : "Orta banka kalitesi.";
     default:
       return ALGO_DESC[id] ?? "";
   }

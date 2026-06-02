@@ -55,6 +55,9 @@ export const ALGO_LABELS: Record<string, string> = {
   piotroski_fscore: "Piotroski F-Skor",
   analyst_consensus: "Analist Konsensüsü",
   quality_value_momentum: "Kalite-Değer-Momentum",
+  foreign_flow: "Yabancı Akışı",
+  dilution_flag: "Sermaye Sulandırma",
+  bank_quality: "Banka Kalitesi",
 };
 
 export function algoLabel(id: string): string {
