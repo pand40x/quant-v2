@@ -468,7 +468,7 @@ sezgi yerine test). H4+H5 default'a yakın ama geçmedi + DSR düşük (binlerce
 denemesiyle deflate).
 
 **Net: denenen tüm faktör/yapı hipotezleri (H1–H5) OOS'ta 8-faktör default'u GEÇEMEDİ →
-üretim DEĞİŞMEDİ; hepsi gözlemde (artık 12 gözlem faktörü, DIAGNOSTİK'te görünür).** Faz 2/3
+üretim DEĞİŞMEDİ; hepsi gözlemde (artık 11 gözlem faktörü, DIAGNOSTİK'te görünür).** Faz 2/3
 dersinin tekrarı: 44-aylık örneklem yeni faktör/ağırlık adoptasyonu için istatistiksel olarak
 yetersiz. Adoptasyon mekanizması artık DSR-kapılı (H9) — gelecekte daha çok veri birikince
 (özellikle değer/kalite) yeniden ve daha güvenilir sınanabilir. CLI: `calibrate-value`,

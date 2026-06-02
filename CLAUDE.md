@@ -22,7 +22,7 @@ uv run pytest                                      # DB'siz unit testler (92)
 cd frontend && npm install && npm run dev          # VITE_API_BASE=http://localhost:8011
 ```
 MongoDB: `mongodb://localhost:27017`, DB `quant_v2`. Mevcut docker container
-`quant-v2-mongo` (mongo:7) port 27017.
+`bist-quant-scanner-mongo` (mongo:7) port 27017.
 
 ## Mimari (detay: docs/ARCHITECTURE.md)
 `core` (config/db/clock) · `domain` (saf tipler) · `modules/{market_data, universe,
@@ -100,7 +100,7 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   tasarımı bu örneklemde daha iyi (brifing prior'ının tersi, OOS ile çürütüldü). **Gross-profitability
   + düşük-volatilite** (H4+H5) yeni gözlem faktörleri eklendi; 10-faktör OOS 2.20 < default → DSR 0.67
   → benimsenmedi. **Hiçbiri OOS+DSR çift kapısını geçemedi; üretim DEĞİŞMEDİ, hepsi gözlemde (DIAGNOSTİK
-  12 faktör).** Detay: docs/BRIEFING-QUANT-METHODS.md §6.
+  11 faktör).** Detay: docs/BRIEFING-QUANT-METHODS.md §6.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
@@ -109,7 +109,7 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   (MaliTablo financials anonim, yabancı-oranı snapshot + sermaye olayları session'lı) → yeni
   gözlem faktörleri `foreign_flow`, `dilution_flag`; `bank_quality` (banka, seed 7 + TBB parser
   `modules/bank_data`). CLI: `ingest-isyatirim`, `ingest-bank-ratios`. Yeni koleksiyonlar:
-  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 8 gözlem faktörü.
+  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 11 gözlem faktörü (Faz 4).
   İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
   PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
   link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.

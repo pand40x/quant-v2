@@ -13,10 +13,11 @@ async def latest_run() -> BacktestRun | None:
 
 
 async def latest_calibration() -> CalibrationRun | None:
-    # The Validation page shows the PRODUCTION (8-factor) calibration; the 11-factor
-    # experiment lives in docs/REPORT-PHASE3-experiment.md + the DB but isn't the default view.
+    # The Validation page shows the PRODUCTION (8-factor) calibration only. The other
+    # experiments (11factor, 9factor_value, factor_engineering) live in the DB + docs
+    # but must not hijack the default view (different shapes/decision keys).
     return (
-        await CalibrationRun.find({"experiment": {"$ne": "11factor"}})
+        await CalibrationRun.find({"experiment": "8factor"})
         .sort("-created_at")
         .first_or_none()
     )
