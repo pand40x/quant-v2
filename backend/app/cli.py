@@ -138,6 +138,16 @@ def calibrate_factors():
     typer.echo(f"DONE: {out['rationale']}")
 
 
+@app.command("calibrate-briefing")
+def calibrate_briefing():
+    """Remaining briefing experiments: H6 residual momentum (add/swap), H8 sector-neutral
+    momentum, H7 turnover + hysteresis no-trade band. OOS-tested under the margin+DSR gate."""
+    from app.modules.backtest.calibration import run_calibration_briefing_rest
+
+    out = asyncio.run(run_calibration_briefing_rest())
+    typer.echo(f"DONE: {out['rationale']}")
+
+
 # --------------------------------------------------------------------------- #
 # cron sub-app — the single stamped + locked + retried job runner.            #
 # --------------------------------------------------------------------------- #

@@ -58,6 +58,7 @@ export const ALGO_LABELS: Record<string, string> = {
   value_composite: "Değer (E/P+B/P)",
   gross_profitability: "Brüt Kârlılık",
   low_volatility: "Düşük Volatilite",
+  residual_momentum: "Residüel Momentum",
   foreign_flow: "Yabancı Akışı",
   dilution_flag: "Sermaye Sulandırma",
   bank_quality: "Banka Kalitesi",

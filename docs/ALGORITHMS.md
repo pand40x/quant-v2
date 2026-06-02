@@ -59,6 +59,7 @@ XU100 ≥200 bar gerekir. **PANIC**: XU100 60g ATR/close>0.04 VEYA USDTRY 20g vo
 | **Değer (E/P+B/P)** | `value_composite` | fundamentals+fiyat | Kazanç getirisi + defter/piyasa, kesitsel avg-rank (banka/sigorta hariç) — Faz 4/H1 |
 | **Brüt Kârlılık** | `gross_profitability` | fundamentals | Brüt kâr ÷ toplam aktif (Novy-Marx; banka/sigorta hariç) — Faz 4/H4 |
 | **Düşük Volatilite** | `low_volatility` | fiyat | 120g gerçekleşen oynaklığın tersi (BAB long bacağı) — Faz 4/H5 |
+| **Residüel Momentum** | `residual_momentum` | fiyat+endeks | Piyasaya (XU100) arındırılmış 12-1 momentum (Blitz-Huij-Martens) — Faz 4/H6; OOS+DSR geçti, scoring adayı |
 | Analist Konsensüsü | `analyst_consensus` | analist | Hedef fiyat upside × öneri eğilimi |
 | **Yabancı Akışı** | `foreign_flow` | İş Yatırım | Yabancı oranı değişimi (akıllı para). BIST'e özgü, yfinance'te yok |
 | **Sermaye Sulandırma** | `dilution_flag` | İş Yatırım | Yakın bedelli artırım = sulandırma (olay-tarihli, PIT-güvenli) |

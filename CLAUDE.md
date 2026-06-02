@@ -99,8 +99,13 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   1.60) ve **z-score** (H3, 1.29) yapmak default'u (2.28) **DÜŞÜRDÜ** → mevcut mutlak-eşik+kapı
   tasarımı bu örneklemde daha iyi (brifing prior'ının tersi, OOS ile çürütüldü). **Gross-profitability
   + düşük-volatilite** (H4+H5) yeni gözlem faktörleri eklendi; 10-faktör OOS 2.20 < default → DSR 0.67
-  → benimsenmedi. **Hiçbiri OOS+DSR çift kapısını geçemedi; üretim DEĞİŞMEDİ, hepsi gözlemde (DIAGNOSTİK
-  11 faktör).** Detay: docs/BRIEFING-QUANT-METHODS.md §6.
+  → benimsenmedi. H1–H5 hiçbiri OOS+DSR çift kapısını geçemedi. Detay: docs/BRIEFING-QUANT-METHODS.md §6.
+- **H6/H7/H8 test edildi (`calibrate-briefing`):** **residüel momentum** (piyasaya-arındırılmış 12-1,
+  Blitz-Huij-Martens) kampanyanın çift kapıyı geçen **TEK** hipotezi — 3 zaman-bloğunun hepsinde
+  default'u geçti (ADD tam-dönem 1.65 vs 1.49; DSR 0.975, 4457-deneme deflate; look-ahead güvenli).
+  H8 sektör-nötr + H7 histeresis geçmedi (H7 turnover ölçümü ~%48 aylık). **Residüel momentum GÖZLEMDE
+  — scoring'e alınması canlı motoru değiştirir, kullanıcı onayı + tam-backtest ister.** DIAGNOSTİK
+  artık **12 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
@@ -109,7 +114,7 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   (MaliTablo financials anonim, yabancı-oranı snapshot + sermaye olayları session'lı) → yeni
   gözlem faktörleri `foreign_flow`, `dilution_flag`; `bank_quality` (banka, seed 7 + TBB parser
   `modules/bank_data`). CLI: `ingest-isyatirim`, `ingest-bank-ratios`. Yeni koleksiyonlar:
-  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 11 gözlem faktörü (Faz 4).
+  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 12 gözlem faktörü (Faz 4).
   İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
   PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
   link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.

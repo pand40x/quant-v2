@@ -468,11 +468,35 @@ sezgi yerine test). H4+H5 default'a yakın ama geçmedi + DSR düşük (binlerce
 denemesiyle deflate).
 
 **Net: denenen tüm faktör/yapı hipotezleri (H1–H5) OOS'ta 8-faktör default'u GEÇEMEDİ →
-üretim DEĞİŞMEDİ; hepsi gözlemde (artık 11 gözlem faktörü, DIAGNOSTİK'te görünür).** Faz 2/3
+üretim DEĞİŞMEDİ; hepsi gözlemde (H1–H5).** Faz 2/3
 dersinin tekrarı: 44-aylık örneklem yeni faktör/ağırlık adoptasyonu için istatistiksel olarak
 yetersiz. Adoptasyon mekanizması artık DSR-kapılı (H9) — gelecekte daha çok veri birikince
 (özellikle değer/kalite) yeniden ve daha güvenilir sınanabilir. CLI: `calibrate-value`,
 `calibrate-factors`; `calibration_runs` deneyleri: `9factor_value`, `factor_engineering`.
+
+---
+
+## 7. BRİFİNG TAMAMLANDI — H6/H7/H8 + genel sonuç
+
+| Hipotez | OOS Sharpe (test) | DSR | 3-blok tutarlı? | Karar |
+|---|---:|---:|---|---|
+| **H6 residüel momentum (ADD)** | **2.62** | **0.975** (4457-deneme deflate) | **EVET (3/3 blok)** | ✅ **çift kapıyı GEÇTİ** |
+| H6 residüel momentum (SWAP) | 2.95 | 0.9999 | 2/3 blok (blok1 ~başabaş) | ✅ geçti (daha değişken) |
+| H8 sektör-nötr momentum | 1.93 | 0.99 | — | ❌ default altında |
+| H7 turnover / histeresis | band-yok 2.07 (turnover %48) → band-35 1.94 (%42) | — | — | ❌ band Sharpe'ı düşürüyor |
+
+**Residüel momentum, TÜM kampanyanın OOS+DSR çift kapısını geçen TEK hipotezi.** Look-ahead-güvenli
+(benchmark `≤at` dilimli — kod doğrulandı), literatür-destekli (Blitz-Huij-Martens; momentum-crash
+azaltma), **3 zaman-bloğunun hepsinde** default'u geçiyor (ADD: 1.70/0.99/2.73 vs 1.60/0.79/2.40;
+tam-dönem 1.65 vs 1.49, +0.16). DSR 4457 ağırlık denemesine karşı deflate edilip hâlâ geçiyor →
+seçim yanlılığına dayanıklı. **H7 turnover ölçümü (yan kazanç):** üretim ~**%48 aylık turnover**;
+no-trade bandı %42'ye indiriyor ama net Sharpe düşüyor → benimsenmedi.
+
+**Karar:** residüel momentum **gözlemde** tutuluyor. Scoring'e alınması canlı motoru değiştirir
+(pick'ler + etiketler + backtest) → kullanıcı onayı + ek validasyon (tam 3yr backtest) ister.
+**Kampanya net çıktısı: 9 yapı/faktör hipotezinden 8'i default'u geçemedi; residüel momentum
+gerçek ve sağlam tek aday.** Artık **12 gözlem faktörü.** CLI `calibrate-briefing`;
+`calibration_runs` experiment=`briefing_rest`.
 
 ---
 

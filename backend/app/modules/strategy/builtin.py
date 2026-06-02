@@ -41,6 +41,7 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "value_composite",
         "gross_profitability",
         "low_volatility",
+        "residual_momentum",
         "foreign_flow",
         "dilution_flag",
         "bank_quality",

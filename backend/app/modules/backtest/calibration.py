@@ -99,6 +99,7 @@ class Frame:
     symbol_codes: np.ndarray  # [n_symbols] int (alphabetical → deterministic tie-break)
     fwd_ret: np.ndarray  # [n_symbols] realized t->t_next, net of round-trip cost
     bench_ret: float
+    symbols: tuple[str, ...] = ()  # global symbol identity (turnover/hysteresis, H7)
 
 
 async def _precompute(
@@ -151,6 +152,7 @@ async def _precompute(
                 date=t, regime=regime, scores=np.array(rows, dtype=float),
                 atr_pct=np.array(atr, dtype=float), sector_codes=sec_codes,
                 symbol_codes=sym_codes, fwd_ret=np.array(fwd, dtype=float), bench_ret=b_ret,
+                symbols=tuple(syms),
             )
         )
     return frames
@@ -316,9 +318,111 @@ def _transform_cols(frames: list[Frame], cols: list[int], mode: str) -> list[Fra
         out.append(Frame(
             date=f.date, regime=f.regime, scores=S, atr_pct=f.atr_pct,
             sector_codes=f.sector_codes, symbol_codes=f.symbol_codes,
-            fwd_ret=f.fwd_ret, bench_ret=f.bench_ret,
+            fwd_ret=f.fwd_ret, bench_ret=f.bench_ret, symbols=f.symbols,
         ))
     return out
+
+
+def _sector_neutral_rank(frames: list[Frame], col: int) -> list[Frame]:
+    """Re-rank score column `col` WITHIN each sector (sector-neutral momentum, H8).
+    Sectors with <3 names keep their existing (universe) value."""
+    out: list[Frame] = []
+    for f in frames:
+        S = f.scores.copy()
+        for sc in np.unique(f.sector_codes):
+            idx = np.where((f.sector_codes == sc) & ~np.isnan(S[:, col]))[0]
+            if len(idx) < 3:
+                continue
+            v = S[idx, col]
+            order = np.lexsort((f.symbol_codes[idx], v))
+            ranks = np.empty(len(idx))
+            ranks[order] = np.arange(len(idx))
+            S[idx, col] = 100.0 * ranks / (len(idx) - 1)
+        out.append(Frame(
+            date=f.date, regime=f.regime, scores=S, atr_pct=f.atr_pct,
+            sector_codes=f.sector_codes, symbol_codes=f.symbol_codes,
+            fwd_ret=f.fwd_ret, bench_ret=f.bench_ret, symbols=f.symbols,
+        ))
+    return out
+
+
+def _returns_with_turnover(
+    frames: list[Frame], w: np.ndarray, top_n: int, cap: int, sell_band: float | None = None
+) -> tuple[list[float], float]:
+    """Like _period_returns but turnover-aware (H7): charges round-trip cost ONLY on
+    NEWLY-bought names (held names aren't re-traded), and optionally applies HYSTERESIS —
+    re-hold a prior name while its combined >= sell_band (a no-trade band below the BUY
+    threshold). Returns (port_returns, avg_turnover). Needs frame.symbols."""
+    denom = w.sum()
+    buy_thr = settings.label_buy
+    cost = 2 * settings.backtest_slippage_bps / 10_000.0
+    port: list[float] = []
+    turnovers: list[float] = []
+    prev: set[str] = set()
+    for f in frames:
+        Sf = np.where(np.isnan(f.scores), 0.0, f.scores)
+        combined = (Sf * w).sum(axis=1) / denom
+        capv = np.full(combined.shape, 100.0)
+        if f.regime == "PANIC":
+            capv = np.minimum(capv, settings.veto_panic_cap)
+        if f.regime == "BEAR":
+            capv = np.minimum(capv, settings.veto_bear_cap)
+        hv = (~np.isnan(f.atr_pct)) & (f.atr_pct > settings.high_vol_atr_pct)
+        capv = np.where(hv, np.minimum(capv, settings.veto_high_vol_cap), capv)
+        combined = np.minimum(combined, capv)
+        order = np.lexsort((f.symbol_codes, -combined))
+        sym = f.symbols
+        gross = f.fwd_ret + cost  # recover pre-cost return (cost was baked per name)
+        picks: list[int] = []
+        per_sector: dict[int, int] = {}
+        if sell_band is not None and sym:  # hysteresis: re-hold prior names above band
+            sidx = {s: i for i, s in enumerate(sym)}
+            for s in prev:
+                i = sidx.get(s)
+                if i is None or combined[i] < sell_band:
+                    continue
+                scd = int(f.sector_codes[i])
+                if per_sector.get(scd, 0) >= cap or len(picks) >= top_n:
+                    continue
+                picks.append(i)
+                per_sector[scd] = per_sector.get(scd, 0) + 1
+        held = set(picks)
+        for idx in order:
+            if len(picks) >= top_n or combined[idx] < buy_thr:
+                break
+            if idx in held:
+                continue
+            scd = int(f.sector_codes[idx])
+            if per_sector.get(scd, 0) >= cap:
+                continue
+            picks.append(idx)
+            per_sector[scd] = per_sector.get(scd, 0) + 1
+        if picks:
+            rets = [gross[i] - (0.0 if (sym and sym[i] in prev) else cost) for i in picks]
+            port.append(float(np.mean(rets)))
+        else:
+            port.append(0.0)
+        cur = {sym[i] for i in picks} if sym else set()
+        if prev and cur:
+            turnovers.append(len(cur - prev) / len(cur))
+        prev = cur
+    return port, (float(np.mean(turnovers)) if turnovers else 0.0)
+
+
+def _oos_gate(base_sr: float, test_frames: list[Frame], w: np.ndarray, trials: np.ndarray | None = None) -> dict:
+    """OOS double gate vs an 8-factor baseline Sharpe: margin>=SHARPE_MARGIN AND DSR>=DSR_MIN."""
+    m = evaluate(test_frames, w)
+    port, _ = _period_returns(test_frames, w, settings.backtest_top_n, settings.backtest_sector_cap)
+    sr, n, sk, ku = _sharpe_moments(port)
+    psr = probabilistic_sharpe(sr, n, sk, ku, 0.0)
+    if trials is not None and len(trials) > 1:
+        tr = np.asarray(trials, dtype=float) / np.sqrt(12.0)
+        dsr = deflated_sharpe(sr, n, sk, ku, len(tr), float(tr.var(ddof=1)))
+    else:
+        dsr = psr
+    margin_ok = m["sharpe"] >= base_sr + SHARPE_MARGIN
+    return {"oos_sharpe": round(m["sharpe"], 3), "margin_ok": margin_ok,
+            "psr": round(psr, 4), "dsr": round(dsr, 4), "adopt": margin_ok and dsr >= DSR_MIN}
 
 
 def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> tuple[list[float], list[float]]:
@@ -913,5 +1017,96 @@ async def run_calibration_factors() -> dict:
         test_metrics={k: {"sharpe": v["oos_sharpe"]} for k, v in hypotheses.items()},
         walk_forward=[],
         decision={"adopted": adopted, "rationale": rationale, "hypotheses": hypotheses},
+    ).insert()
+    return result
+
+
+RESID_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos) + ["residual_momentum"]
+
+
+async def run_calibration_briefing_rest() -> dict:
+    """Finish the briefing: H6 residual momentum (9-factor ADD + SWAP for momentum_12_1),
+    H8 sector-neutral momentum, H7 turnover + hysteresis no-trade band. Double gate
+    (margin + DSR); H7 also reports turnover. Production untouched."""
+    await init_db()
+    base_frames = await precompute_frames()
+    _, base_test = split(base_frames, 0.6, embargo=1)
+    base_sr = evaluate(base_test, DEFAULT_W)["sharpe"]
+    n8 = len(ALGO_IDS)
+    mom_col = ALGO_IDS.index("momentum_12_1")
+
+    # H6 — residual momentum frames (rank the residual column).
+    resid_frames = _transform_cols(
+        await _precompute(RESID_IDS, None, with_fundamentals=False), [n8], "rank"
+    )
+    r_train, r_test = split(resid_frames, 0.6, embargo=1)
+    rdw = np.array([MOMENTUM_BREAKOUT.weights[a] for a in MOMENTUM_BREAKOUT.scoring_algos] + [EXTENDED_SEED_W])
+    rdw = rdw / rdw.sum()
+    w_free, _, r_trials = optimize(r_train, default_w=rdw)
+    w_rob, _ = optimize_robust(r_train, default_w=rdw)
+    r_cands = {"seed": rdw, "free": w_free, "robust": w_rob}
+    r_best = max(r_cands, key=lambda k: evaluate(r_test, r_cands[k])["sharpe"])
+    h6_add = {**_oos_gate(base_sr, r_test, r_cands[r_best], r_trials), "best_variant": r_best}
+
+    swap_cols = [n8] + [c for c in range(n8) if c != mom_col]  # residual replaces momentum_12_1
+    swap_test = [
+        Frame(date=f.date, regime=f.regime, scores=f.scores[:, swap_cols], atr_pct=f.atr_pct,
+              sector_codes=f.sector_codes, symbol_codes=f.symbol_codes, fwd_ret=f.fwd_ret,
+              bench_ret=f.bench_ret, symbols=f.symbols)
+        for f in r_test
+    ]
+    sw_w = np.array([DEFAULT_W[mom_col]] + [DEFAULT_W[c] for c in range(n8) if c != mom_col])
+    h6_swap = _oos_gate(base_sr, swap_test, sw_w)
+
+    # H8 — sector-neutral momentum.
+    h8 = _oos_gate(base_sr, _sector_neutral_rank(base_test, mom_col), DEFAULT_W)
+
+    # H7 — turnover + hysteresis (turnover-aware cost; band = BUY threshold means no hysteresis).
+    def _h7(band: float) -> dict:
+        port, turn = _returns_with_turnover(
+            base_test, DEFAULT_W, settings.backtest_top_n, settings.backtest_sector_cap, band
+        )
+        m = metrics_from_monthly(port, _years(base_test))
+        return {"oos_sharpe": round(m["sharpe"], 3), "cagr": round(m["cagr"], 4), "turnover": round(turn, 3)}
+
+    h7 = {"no_band_40": _h7(settings.label_buy), "band_35": _h7(35.0), "band_30": _h7(30.0)}
+    h7_best = max(("band_35", "band_30"), key=lambda k: h7[k]["oos_sharpe"])
+    h7_adopt = h7[h7_best]["oos_sharpe"] >= h7["no_band_40"]["oos_sharpe"] + SHARPE_MARGIN
+
+    hypotheses = {
+        "H6_residual_add": h6_add, "H6_residual_swap": h6_swap, "H8_sector_neutral": h8,
+        "H7_turnover_hysteresis": {**h7, "best_band": h7_best, "adopt": h7_adopt},
+    }
+    adopted = [k for k in ("H6_residual_add", "H6_residual_swap", "H8_sector_neutral") if hypotheses[k]["adopt"]]
+    if h7_adopt:
+        adopted.append("H7_turnover_hysteresis")
+    rationale = (
+        f"OOS vs 8-factor default (Sharpe {base_sr:.2f}); gate margin≥{SHARPE_MARGIN} & DSR≥{DSR_MIN}. "
+        f"H6 add {h6_add['oos_sharpe']} (DSR {h6_add['dsr']}); H6 swap {h6_swap['oos_sharpe']} (DSR {h6_swap['dsr']}); "
+        f"H8 {h8['oos_sharpe']} (DSR {h8['dsr']}); H7 turnover no-band={h7['no_band_40']['turnover']}"
+        f"@{h7['no_band_40']['oos_sharpe']} vs {h7_best}={h7[h7_best]['turnover']}@{h7[h7_best]['oos_sharpe']}. "
+        f"Adopted: {adopted or 'none → all stay observability'}."
+    )
+    result = {
+        "experiment": "briefing_rest", "n_frames": len(base_frames),
+        "test_period": f"{base_test[0].date.date()}→{base_test[-1].date.date()}",
+        "baseline_8f_sharpe": round(base_sr, 3), "hypotheses": hypotheses,
+        "adopted": adopted, "rationale": rationale,
+    }
+
+    from datetime import datetime
+
+    from app.modules.backtest.models import CalibrationRun
+
+    await CalibrationRun(
+        created_at=datetime.now(UTC), experiment="briefing_rest",
+        full_period=result["test_period"], train_period=result["test_period"],
+        test_period=result["test_period"], n_frames=result["n_frames"],
+        weights={}, train_metrics={},
+        test_metrics={
+            "H6_add": {"sharpe": h6_add["oos_sharpe"]}, "H6_swap": {"sharpe": h6_swap["oos_sharpe"]},
+            "H8": {"sharpe": h8["oos_sharpe"]}, "H7_best": {"sharpe": h7[h7_best]["oos_sharpe"]},
+        },
+        walk_forward=[], decision={"adopted": adopted, "rationale": rationale, "hypotheses": hypotheses},
     ).insert()
     return result

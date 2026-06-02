@@ -15,6 +15,7 @@ from app.modules.algorithms.observability.low_risk_momentum import LowRiskMoment
 from app.modules.algorithms.observability.low_volatility import LowVolatility
 from app.modules.algorithms.observability.piotroski import PiotroskiFScore
 from app.modules.algorithms.observability.quality_value_momentum import QualityValueMomentum
+from app.modules.algorithms.observability.residual_momentum import ResidualMomentum
 from app.modules.algorithms.observability.value_composite import ValueComposite
 from app.modules.algorithms.scoring.fifty_two_week import FiftyTwoWeek
 from app.modules.algorithms.scoring.mean_reversion_rsi import MeanReversionRSI
@@ -49,6 +50,7 @@ OBSERVABILITY: list[Algorithm] = [
     ValueComposite(),
     GrossProfitability(),
     LowVolatility(),
+    ResidualMomentum(),
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),

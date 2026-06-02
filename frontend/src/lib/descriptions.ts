@@ -54,6 +54,8 @@ export const ALGO_DESC: Record<string, string> = {
     "Brüt kârlılık: brüt kâr ÷ toplam aktif (Novy-Marx). Değer kadar güçlü bir kalite ölçüsü; 'ucuz + kârlı' birlikte güçlü. PIT, banka/sigorta hariç. Gözlemde — OOS sınanıyor.",
   low_volatility:
     "Düşük volatilite: 120-gün gerçekleşen oynaklığın tersi (Frazzini-Pedersen / Blitz-van Vliet). Düşük-oynak hisse risk-ayarlı üstün getirir; momentumu çeşitlendirir. Sadece fiyat. Gözlemde — OOS sınanıyor.",
+  residual_momentum:
+    "Residüel momentum: piyasaya (XU100) göre arındırılmış 12-1 momentum, residüel oynaklığa göre standardize (Blitz-Huij-Martens). Klasik momentumun ~yarı oynaklığı, daha az çöküş. Fiyat+endeks. Gözlemde — OOS sınanıyor.",
   foreign_flow:
     "Yabancı yatırımcı oranındaki değişim (akıllı para akışı) — İş Yatırım. BIST'e özgü, yfinance'te yok. Pozitif = yabancı alımı.",
   dilution_flag:
@@ -195,6 +197,8 @@ export function diagNote(id: string, sc: number | null): string {
       return hi ? "Yüksek brüt kârlılık — kaliteli." : lo ? "Düşük brüt kârlılık." : "Orta brüt kârlılık.";
     case "low_volatility":
       return hi ? "Düşük oynaklık — sakin, istikrarlı." : lo ? "Yüksek oynaklık — riskli." : "Orta oynaklık.";
+    case "residual_momentum":
+      return hi ? "Güçlü piyasa-bağımsız (residüel) momentum." : lo ? "Zayıf residüel momentum." : "Orta residüel momentum.";
     case "foreign_flow":
       return hi ? "Yabancı girişi güçlü." : lo ? "Yabancı çıkışı." : "Yabancı akışı nötr.";
     case "dilution_flag":
