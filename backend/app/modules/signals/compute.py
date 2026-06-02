@@ -15,6 +15,24 @@ from app.modules.signals.repository import write_signals
 from app.modules.universe.repository import load_bank_ratios_map
 
 
+def _merge_funds(yf: dict, isy: dict) -> dict:
+    """Field-level merge: İş Yatırım preferred per NON-NULL field (parent NI etc.),
+    but keep yfinance-only fields — crucially `shares`, which İşY MaliTablo lacks —
+    so value_composite / quality_value_momentum still fire for İşY-covered symbols.
+    A naive symbol-level {**yf, **isy} would drop yfinance shares and cripple them."""
+    out: dict = {sym: {p: dict(v) for p, v in val.items()} for sym, val in yf.items()}
+    for sym, iv in isy.items():
+        base = out.setdefault(sym, {})
+        for period in ("cur", "prev"):
+            ip = iv.get(period)
+            if not ip:
+                continue
+            merged = dict(base.get(period) or {})
+            merged.update({k: v for k, v in ip.items() if v is not None})
+            base[period] = merged
+    return out
+
+
 async def compute_all_signals(date: str | None = None) -> dict:
     await init_db()
     panel, sector_of, candidates = await load_full_panel()
@@ -23,9 +41,9 @@ async def compute_all_signals(date: str | None = None) -> dict:
     else:
         at = max((df.index.max() for df in panel.values()), default=pd.Timestamp.utcnow())
     at_dt = pd.Timestamp(at).to_pydatetime()
-    funds = await load_fundamentals_view(at_dt)  # yfinance
-    isy_funds = await load_isy_financials_view(at_dt)  # İş Yatırım (BIST-native, parent NI, PIT)
-    funds = {**funds, **isy_funds}  # İş Yatırım preferred where available
+    funds_yf = await load_fundamentals_view(at_dt)  # yfinance (has shares)
+    isy_funds = await load_isy_financials_view(at_dt)  # İş Yatırım (parent NI, PIT; no shares)
+    funds = _merge_funds(funds_yf, isy_funds)  # İşY preferred per field; keep yfinance shares
     analysts = await load_analyst_map()
     foreign = await load_foreign_map()  # live snapshot (latest)
     dilution = await load_dilution_map(at_dt)

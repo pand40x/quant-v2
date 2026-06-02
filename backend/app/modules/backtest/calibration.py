@@ -54,6 +54,23 @@ def _extended_default_w() -> np.ndarray:
 
 EXTENDED_DEFAULT_W = _extended_default_w()
 
+# --- Value factor experiment (H1) -------------------------------------------
+# Production 8 + value_composite (E/P + B/P, cross-sectional rank). value needs
+# release-date-safe fundamentals (attached per frame). Seeded small before re-norm.
+VALUE_ADDED: list[str] = ["value_composite"]
+VALUE_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos) + VALUE_ADDED
+
+
+def _value_default_w() -> np.ndarray:
+    w = np.array(
+        [MOMENTUM_BREAKOUT.weights[a] for a in MOMENTUM_BREAKOUT.scoring_algos] + [EXTENDED_SEED_W],
+        dtype=float,
+    )
+    return w / w.sum()
+
+
+VALUE_DEFAULT_W = _value_default_w()
+
 
 @dataclass(slots=True)
 class Frame:
@@ -131,6 +148,41 @@ async def precompute_frames_extended(years: float | None = None) -> list[Frame]:
     """11-factor frames (columns = EXTENDED_IDS). Attaches release-date-safe
     fundamentals per frame so quality_value_momentum scores point-in-time."""
     return await _precompute(EXTENDED_IDS, years, with_fundamentals=True)
+
+
+async def precompute_frames_value(years: float | None = None) -> list[Frame]:
+    """9-factor frames (columns = VALUE_IDS): production 8 + value_composite, with
+    release-date-safe fundamentals so value (E/P+B/P) scores point-in-time."""
+    return await _precompute(VALUE_IDS, years, with_fundamentals=True)
+
+
+def _spearman(a: np.ndarray, b: np.ndarray) -> float:
+    """Spearman rho = Pearson correlation on ranks."""
+    if len(a) < 3:
+        return 0.0
+    ra = np.argsort(np.argsort(a)).astype(float)
+    rb = np.argsort(np.argsort(b)).astype(float)
+    ra -= ra.mean()
+    rb -= rb.mean()
+    denom = np.sqrt((ra**2).sum() * (rb**2).sum())
+    return float((ra * rb).sum() / denom) if denom > 0 else 0.0
+
+
+def factor_ic(frames: list[Frame], col: int) -> dict:
+    """Per-frame Spearman IC of factor column `col` vs forward return → mean + t-stat
+    (Harvey-Liu-Zhu suggest t>3 for a new factor)."""
+    ics = []
+    for f in frames:
+        v, r = f.scores[:, col], f.fwd_ret
+        m = ~np.isnan(v)
+        if m.sum() >= 5:
+            ics.append(_spearman(v[m], r[m]))
+    arr = np.array(ics, dtype=float)
+    if len(arr) == 0:
+        return {"mean_ic": 0.0, "t_stat": 0.0, "n": 0}
+    sd = arr.std(ddof=1) if len(arr) > 1 else 0.0
+    t = float(arr.mean() / (sd / np.sqrt(len(arr)))) if sd > 0 else 0.0
+    return {"mean_ic": round(float(arr.mean()), 4), "t_stat": round(t, 2), "n": len(arr)}
 
 
 def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> tuple[list[float], list[float]]:
@@ -537,6 +589,91 @@ async def run_calibration_extended() -> dict:
         train_period=result["train_period"],
         test_period=result["test_period"],
         n_frames=result["n_frames_11f"],
+        weights=result["weights"],
+        train_metrics=result["train_metrics"],
+        test_metrics=result["test_metrics"],
+        walk_forward=result["walk_forward"],
+        decision=result["decision"],
+    ).insert()
+    return result
+
+
+async def run_calibration_value() -> dict:
+    """H1: does adding a value factor (E/P + B/P, cross-sectional rank) to the
+    8-factor scoring set improve OOS? Compares the 8-factor default vs 9-factor
+    seed/free/robust on TEST Sharpe; adopt the value variant ONLY if it beats the
+    default by >= SHARPE_MARGIN (anti-overfit). Also reports the value factor's
+    standalone IC (Spearman score vs forward return) + t-stat."""
+    await init_db()
+    base_frames = await precompute_frames()
+    val_frames = await precompute_frames_value()
+    base_train, base_test = split(base_frames, 0.6)
+    val_train, val_test = split(val_frames, 0.6)
+
+    w_free, _ = optimize(val_train, default_w=VALUE_DEFAULT_W)
+    w_robust, _ = optimize_robust(val_train, default_w=VALUE_DEFAULT_W)
+
+    base_eval = {"train": evaluate(base_train, DEFAULT_W), "test": evaluate(base_test, DEFAULT_W)}
+    val_candidates = {"val_seed": VALUE_DEFAULT_W, "val_free": w_free, "val_robust": w_robust}
+    train_metrics = {"default_8f": base_eval["train"]}
+    test_metrics = {"default_8f": base_eval["test"]}
+    for name, w in val_candidates.items():
+        train_metrics[name] = evaluate(val_train, w)
+        test_metrics[name] = evaluate(val_test, w)
+
+    base_test_sharpe = test_metrics["default_8f"]["sharpe"]
+    ranked = sorted(val_candidates, key=lambda n: -test_metrics[n]["sharpe"])
+    best = ranked[0]
+    best_s = test_metrics[best]["sharpe"]
+    adopt = best_s >= base_test_sharpe + SHARPE_MARGIN
+    chosen = best if adopt else "default_8f"
+
+    weights_out = {"default_8f": weights_dict(DEFAULT_W)}
+    for name, w in val_candidates.items():
+        weights_out[name] = weights_dict(w, VALUE_IDS)
+
+    value_col = VALUE_IDS.index("value_composite")
+    ic_full = factor_ic(val_frames, value_col)
+    ic_test = factor_ic(val_test, value_col)
+
+    result = {
+        "experiment": "9factor_value",
+        "added_factors": VALUE_ADDED,
+        "n_frames_8f": len(base_frames),
+        "n_frames_9f": len(val_frames),
+        "full_period": f"{val_frames[0].date.date()}→{val_frames[-1].date.date()}",
+        "train_period": f"{val_train[0].date.date()}→{val_train[-1].date.date()}",
+        "test_period": f"{val_test[0].date.date()}→{val_test[-1].date.date()}",
+        "weights": weights_out,
+        "train_metrics": train_metrics,
+        "test_metrics": test_metrics,
+        "value_ic": {"full": ic_full, "test": ic_test},
+        "walk_forward": walk_forward(val_frames, folds=3, default_w=VALUE_DEFAULT_W, algo_ids=VALUE_IDS),
+        "decision": {
+            "chosen": chosen,
+            "adopt_value": adopt,
+            "best_variant": best,
+            "chosen_weights": weights_out[chosen],
+            "rationale": (
+                f"best value variant '{best}' OOS Sharpe ({best_s:.2f}) "
+                f"{'beats' if adopt else 'does NOT beat'} 8-factor default "
+                f"({base_test_sharpe:.2f}) by margin {SHARPE_MARGIN} → keep {chosen}. "
+                f"value IC(full)={ic_full['mean_ic']} t={ic_full['t_stat']}"
+            ),
+        },
+    }
+
+    from datetime import datetime
+
+    from app.modules.backtest.models import CalibrationRun
+
+    await CalibrationRun(
+        created_at=datetime.now(UTC),
+        experiment="9factor_value",
+        full_period=result["full_period"],
+        train_period=result["train_period"],
+        test_period=result["test_period"],
+        n_frames=result["n_frames_9f"],
         weights=result["weights"],
         train_metrics=result["train_metrics"],
         test_metrics=result["test_metrics"],

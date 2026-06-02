@@ -48,6 +48,8 @@ export const ALGO_DESC: Record<string, string> = {
     "Analist hedef fiyat yukarı potansiyeli × öneri eğilimi. Kapsama olmayan hisselerde yok.",
   quality_value_momentum:
     "Kalite (ROA) + Değer (kazanç getirisi) + Momentum kompoziti.",
+  value_composite:
+    "Değer: kazanç getirisi (E/P) + defter/piyasa (B/P) kesitsel sıralaması. BIST'in en güçlü faktörü; momentumla negatif korelasyonlu (çöküş yastığı). PIT (İş Yatırım MaliTablo), banka/sigorta hariç. Gözlemde — OOS marjıyla scoring'e terfi sınanıyor.",
   foreign_flow:
     "Yabancı yatırımcı oranındaki değişim (akıllı para akışı) — İş Yatırım. BIST'e özgü, yfinance'te yok. Pozitif = yabancı alımı.",
   dilution_flag:
@@ -183,6 +185,8 @@ export function diagNote(id: string, sc: number | null): string {
       return hi ? "Analistler yukarı yönü görüyor." : lo ? "Sınırlı/negatif analist görünümü." : "Nötr analist görünümü.";
     case "quality_value_momentum":
       return hi ? "Kalite + değer + momentum birlikte güçlü." : lo ? "Zayıf kompozit." : "Orta kompozit.";
+    case "value_composite":
+      return hi ? "Ucuz — evrenin en yüksek değer dilimi (E/P+B/P)." : lo ? "Pahalı — düşük değer sıralaması." : "Orta değer sıralaması.";
     case "foreign_flow":
       return hi ? "Yabancı girişi güçlü." : lo ? "Yabancı çıkışı." : "Yabancı akışı nötr.";
     case "dilution_flag":

@@ -55,6 +55,7 @@ export const ALGO_LABELS: Record<string, string> = {
   piotroski_fscore: "Piotroski F-Skor",
   analyst_consensus: "Analist Konsensüsü",
   quality_value_momentum: "Kalite-Değer-Momentum",
+  value_composite: "Değer (E/P+B/P)",
   foreign_flow: "Yabancı Akışı",
   dilution_flag: "Sermaye Sulandırma",
   bank_quality: "Banka Kalitesi",
@@ -69,7 +70,11 @@ export function algoLabel(id: string): string {
  *  (insurance has no balance-sheet quality factor yet). Price/flow/analyst
  *  diagnostics apply to every sector. Mirrors backend EXCLUDED_SECTORS={Banka,Sigorta}. */
 const BANK_ONLY_DIAG = new Set(["bank_quality"]);
-const INDUSTRIAL_ONLY_DIAG = new Set(["piotroski_fscore", "quality_value_momentum"]);
+const INDUSTRIAL_ONLY_DIAG = new Set([
+  "piotroski_fscore",
+  "quality_value_momentum",
+  "value_composite",
+]);
 
 export function isDiagnosticRelevant(id: string, sector: string | null): boolean {
   const isBank = sector === "Banka";

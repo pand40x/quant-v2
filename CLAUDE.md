@@ -84,6 +84,12 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
 - **Quant yöntem brifingi** docs/BRIEFING-QUANT-METHODS.md (8 scoring faktörü hep momentum/trend →
   değer/kalite/düşük-vol yok; değer BIST'in en güçlü faktörü). H1/H3/H5 vb. gözlem/sonraki-faz
   (36-ay örneklem zayıf; yalnız OOS-marjla adopte). Cron+monitör: docs/PLAN-CRON-MONITORING.md.
+- **H1 değer faktörü (brifing → uygulandı):** `value_composite` (E/P+B/P **kesitsel avg-rank**,
+  PIT, banka/sigorta hariç) **gözlem** olarak eklendi (runner momentum gibi kesitsel ranklıyor;
+  `calibrate-value` CLI → deney `9factor_value`). OOS: Sharpe +0.04 < 0.10 → **benimsenmedi,
+  gözlemde** (IC +0.046, t=1.37; 44-ay zayıf). Yan-düzeltme: `signals/compute.py:_merge_funds`
+  field-level birleştirme yfinance `shares`'ini koruyor → value+qvm canlı kapsam **6→234/261**.
+  DIAGNOSTİK artık 9 gözlem faktörü.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash

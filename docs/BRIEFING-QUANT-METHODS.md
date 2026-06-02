@@ -318,6 +318,16 @@ protokolünde TEST (OOS) Sharpe'ında üretim default'unu **≥ 0.10 marjla** ge
   fundamentals seyrek (REPORT-PHASE3 uyarısı) → değer skoru o pencerede None; bunu
   `missing_as_zero` doğru cezalandırır. Negatif-özsermaye/negatif-NI uç durumları için
   rank kullan (mutlak oran değil), winsorize.
+- **SONUÇ (Faz 4'te UYGULANDI + OOS test edildi):** `value_composite` (E/P+B/P, kesitsel
+  avg-rank, PIT, banka/sigorta hariç) **gözlem faktörü olarak eklendi** (`calibrate-value`
+  CLI, deney `9factor_value`, `calibration_runs`). OOS sonucu: en iyi 9-faktör varyantı
+  TEST Sharpe **2.49 vs 8-faktör default 2.45 → +0.04 < 0.10 marj → BENİMSENMEDİ, gözlemde
+  kaldı.** Faktör IC'si **+0.046 (t=1.37)** — yönü doğru (ucuz hisseler hafif üstün, gürültü
+  faktöründen ayrışıyor) ama 44-aylık örneklemde zayıf (Harvey-Liu-Zhu t>3 eşiğinin çok
+  altında). Brifing beklentisi doğrulandı: değer en iyi aday ama örneklem terfi için yetersiz.
+  **Yan kazanç:** value/qvm için gereken `shares` alanını İşY-tercihli sembol-düzeyi birleştirme
+  düşürüyordu → field-level `_merge_funds` düzeltmesiyle canlı kapsam **6→234/261** (qvm de
+  düzeldi). Daha çok veri birikince (veya H3 standardizasyonuyla) yeniden sınanabilir.
 
 ### H2 — Tüm momentum/teknik faktörleri cross-sectional rank'a çevir **[YÜKSEK]**
 *(H3'ün momentum'a özel alt-kümesi; ayrı test edilebilir)*

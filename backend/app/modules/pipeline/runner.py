@@ -17,6 +17,14 @@ from app.modules.strategy.combiners import combine_missing_as_zero
 from app.modules.strategy.config import StrategyConfig
 
 MOMENTUM_ID = "momentum_12_1"
+VALUE_ID = "value_composite"
+
+
+def _xs_percentile(pairs: list[tuple[float, str]]) -> dict[str, float]:
+    """Cross-sectional percentile (0-100), deterministic (value, symbol) tie-break."""
+    ordered = sorted(pairs, key=lambda t: (t[0], t[1]))
+    n = len(ordered)
+    return {sym: (100.0 * i / (n - 1) if n > 1 else 50.0) for i, (_, sym) in enumerate(ordered)}
 
 
 def _health(ctx: SymbolContext) -> dict | None:
@@ -85,12 +93,23 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
             momentum_raw.append((scores[MOMENTUM_ID], ctx.symbol))
         results[ctx.symbol] = ss
 
-    # --- Phase 2: cross-sectional momentum rank (replace absolute with percentile) ---
-    momentum_raw.sort(key=lambda t: (t[0], t[1]))  # deterministic tie-break
-    n = len(momentum_raw)
-    for i, (_, sym) in enumerate(momentum_raw):
-        pct = 100.0 * i / (n - 1) if n > 1 else 50.0
+    # --- Phase 2: cross-sectional rank (replace absolute score with percentile) ---
+    # momentum_12_1 (single signal) and value_composite (avg of E/P & B/P ranks).
+    for sym, pct in _xs_percentile(momentum_raw).items():
         raw_scores[sym][MOMENTUM_ID] = pct
+
+    val_syms = [s for s in raw_scores if VALUE_ID in raw_scores[s]]
+    if val_syms:
+        ep_rank = _xs_percentile(
+            [(results[s].features["val_ep"], s) for s in val_syms if "val_ep" in results[s].features]
+        )
+        bp_rank = _xs_percentile(
+            [(results[s].features["val_bp"], s) for s in val_syms if "val_bp" in results[s].features]
+        )
+        for s in val_syms:
+            parts = [r[s] for r in (ep_rank, bp_rank) if s in r]
+            if parts:
+                raw_scores[s][VALUE_ID] = sum(parts) / len(parts)
 
     # --- Phase 3: combine + veto + label + sizing + health ---
     weights = config.weights

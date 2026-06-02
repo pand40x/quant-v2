@@ -118,6 +118,16 @@ def calibrate_extended():
     typer.echo(f"DONE: {out['decision']['rationale']}")
 
 
+@app.command("calibrate-value")
+def calibrate_value():
+    """H1 experiment: 8-factor vs 9-factor (adds value_composite = E/P+B/P cross-sectional
+    rank) OOS calibration + value-factor IC/t-stat. Adopt only if OOS beats default."""
+    from app.modules.backtest.calibration import run_calibration_value
+
+    out = asyncio.run(run_calibration_value())
+    typer.echo(f"DONE: {out['decision']['rationale']}")
+
+
 # --------------------------------------------------------------------------- #
 # cron sub-app — the single stamped + locked + retried job runner.            #
 # --------------------------------------------------------------------------- #

@@ -13,6 +13,7 @@ from app.modules.algorithms.observability.foreign_flow import ForeignFlow
 from app.modules.algorithms.observability.low_risk_momentum import LowRiskMomentum
 from app.modules.algorithms.observability.piotroski import PiotroskiFScore
 from app.modules.algorithms.observability.quality_value_momentum import QualityValueMomentum
+from app.modules.algorithms.observability.value_composite import ValueComposite
 from app.modules.algorithms.scoring.fifty_two_week import FiftyTwoWeek
 from app.modules.algorithms.scoring.mean_reversion_rsi import MeanReversionRSI
 from app.modules.algorithms.scoring.momentum_12_1 import Momentum12_1
@@ -43,6 +44,7 @@ OBSERVABILITY: list[Algorithm] = [
     PiotroskiFScore(),
     AnalystConsensus(),
     QualityValueMomentum(),
+    ValueComposite(),
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),
