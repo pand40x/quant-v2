@@ -1,73 +1,52 @@
-# React + TypeScript + Vite
+# Frontend (bist-frontend)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Vite + React + TS + Tailwind + shadcn/ui. SPA, statik hosting.
 
-Currently, two official plugins are available:
+## Lokal Geliştirme
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+cp .env.example .env.local
+# VITE_API_BASE_URL'i ayarla (varsayılan localhost:8000)
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+http://localhost:5173
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Test
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run test
+```
+
+## Build
+
+```bash
+npm run build      # dist/ üretir
+npm run preview    # dist'i serve eder (smoke test için)
+```
+
+## Yapı
+
+```
+src/
+├── routes/                 # TanStack Router file-based routes (route per page)
+├── features/
+│   ├── dashboard/          # bugünün ranked picks + scanner tablosu
+│   ├── stock-detail/       # /stocks/$symbol — fiyat grafiği + skor breakdown
+│   ├── backtest/           # backtest UI: equity chart, walk-forward, verdict
+│   └── portfolio/          # watchlist + positions tabları
+├── hooks/                  # TanStack Query wrapper hook'ları (cross-feature)
+├── lib/                    # api client, format util, chart color tokens
+├── components/             # shared UI parçaları
+│   └── ui/                 # shadcn primitives (button, badge, vs.)
+├── test/                   # vitest global setup
+└── index.css               # Tailwind base + tema CSS değişkenleri
+```
+
+## shadcn component eklemek
+
+```bash
+npx shadcn@latest add <component>     # örn. dialog, dropdown-menu
 ```

@@ -2,50 +2,173 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  font-family: Inter, system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-@supports (font-variation-settings: normal) {
+@layer base {
   :root {
-    font-family: "Inter var", Inter, system-ui, sans-serif;
+    /* Trader Pro koyu tema (HSL formatında, shadcn ile uyumlu) */
+    --background: 215 32% 5%;        /* #0b0f14 base */
+    --foreground: 210 17% 92%;       /* #e6edf3 primary text */
+    --card: 215 32% 8%;              /* #0e141c surface */
+    --card-foreground: 210 17% 92%;
+    --muted: 215 25% 14%;            /* #1c2330 border / subtle bg */
+    --muted-foreground: 215 20% 72%; /* brightened from 56% — secondary text was hard to read on cards */
+    --accent: 199 94% 74%;           /* #7dd3fc highlight (sky 300) */
+    --accent-foreground: 215 32% 8%;
+    --border: 215 25% 14%;
+    --input: 215 25% 14%;
+    --ring: 199 94% 74%;
+    --radius: 0.5rem;
+
+    /* Semantic */
+    --pos: 142 71% 45%;              /* #22c55e green 500 */
+    --pos-soft: 142 76% 73%;         /* #86efac green 300 */
+    --neg: 0 84% 60%;                /* #ef4444 red 500 */
+    --neg-soft: 0 94% 82%;           /* #fca5a5 red 300 */
+    --warn: 48 96% 53%;              /* #facc15 yellow 400 */
+
+    /* shadcn baseline tokens (used by Button, Badge, etc.) */
+    --primary: 199 94% 74%;          /* same hue as accent — sky 300 */
+    --primary-foreground: 215 32% 8%;
+    --secondary: 215 25% 14%;        /* matches muted */
+    --secondary-foreground: 210 17% 92%;
+    --destructive: 0 84% 60%;        /* matches neg */
+    --destructive-foreground: 210 17% 92%;
+    --popover: 215 32% 8%;            /* same as card */
+    --popover-foreground: 210 17% 92%;
+
+    /* Fonts */
+    --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+    --font-sans: -apple-system, system-ui, 'Inter', sans-serif;
+  }
+
+  /* Light theme — opt-in via <html data-theme="light">.
+   * Gold-monitor / Inflation-monitor aesthetic: clean off-white surface,
+   * crisp card borders, subdued mono numbers. Severity colors keep their
+   * hue but shift saturation/lightness for readability on a light bg. */
+  :root[data-theme="light"] {
+    --background: 210 30% 98%;       /* #f7f9fc page */
+    --foreground: 215 28% 14%;       /* #1a2230 primary text */
+    --card: 0 0% 100%;               /* #ffffff card surface */
+    --card-foreground: 215 28% 14%;
+    --muted: 215 20% 92%;            /* #e6ebf2 dividers, chip bg */
+    --muted-foreground: 215 18% 32%; /* darkened from 42% — secondary text contrast bumped for light theme too */
+    --accent: 217 91% 50%;           /* #1d6fef link / focus */
+    --accent-foreground: 0 0% 100%;
+    --border: 215 18% 88%;           /* #d8dee8 hairlines */
+    --input: 215 18% 88%;
+    --ring: 217 91% 50%;
+
+    --pos: 142 65% 38%;              /* #20a04b — darker green for contrast */
+    --pos-soft: 142 50% 45%;         /* #3a9c63 — text-readable mid-green;
+                                        chip bg uses /10 opacity so it stays light */
+    --neg: 0 75% 50%;                /* #df2020 */
+    --neg-soft: 0 65% 56%;           /* #d54848 — text-readable mid-red */
+    --warn: 38 90% 48%;              /* #ec8a0c — amber, not yellow */
+
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 20% 92%;
+    --secondary-foreground: 215 28% 14%;
+    --destructive: 0 75% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 28% 14%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  /* Global dark scrollbar — matches Trader Pro dark theme.
+   * Default browser scrollbars render light gray on macOS / Win and look
+   * out of place against our #0b0f14 background. These rules apply to ALL
+   * scrollable elements (window, lists, sidebars, etc.). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.25);
+    border-radius: 5px;
+    border: 2px solid hsl(var(--background));
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+  }
+  *::-webkit-scrollbar-corner {
+    background: hsl(var(--background));
   }
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
+@layer utilities {
+  /* Numbers and tabular data render with mono — Trader Pro feel */
+  .tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
 
-body {
-  margin: 0;
-  background-color: #f8fafc;
-  color: #0f172a;
-}
+  /* Monitor sidebar pick-detail entrance animation. Subtle 200ms fade +
+   * small slide from right so the user notices the selected pick changed
+   * without a jarring transition. */
+  @keyframes monitor-fade {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .animate-monitor-fade {
+    animation: monitor-fade 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-html.dark body {
-  background-color: #020617;
-  color: #e2e8f0;
-}
+  /* Hidden scrollbar utility — scroll çalışır ama görsel scrollbar yok.
+   * Monitor sticky sidebar gibi içinde uzun içerik tutulan, ama scrollbar
+   * görselinin layout'a hakim olmasını istemediğimiz yerler için. */
+  .scrollbar-hidden {
+    scrollbar-width: none; /* Firefox */
+  }
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none; /* WebKit */
+  }
 
-html.dark *::-webkit-scrollbar-thumb {
-  background-color: #475569;
-}
+  /* Thin themed scrollbar — Firefox + WebKit. Used for horizontal scroll bands. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.25);
+    border-radius: 3px;
+  }
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+  }
 
-/* Subtle scrollbars for the airy fintech look */
-*::-webkit-scrollbar {
-  height: 10px;
-  width: 10px;
-}
-*::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
-  border-radius: 9999px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-*::-webkit-scrollbar-track {
-  background-color: transparent;
+  /* Right-edge gradient fade to hint horizontal overflow. Apply to wrapper. */
+  .fade-right::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 48px;
+    pointer-events: none;
+    background: linear-gradient(to left, hsl(var(--background)), transparent);
+  }
 }
