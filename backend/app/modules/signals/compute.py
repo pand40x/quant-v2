@@ -5,8 +5,10 @@ import pandas as pd
 
 from app.core.db import init_db
 from app.modules.fundamentals.repository import load_analyst_map, load_fundamentals_view
+from app.modules.isyatirim.repository import load_dilution_map, load_foreign_map
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.signals.repository import write_signals
+from app.modules.universe.repository import load_bank_ratios_map
 
 
 async def compute_all_signals(date: str | None = None) -> dict:
@@ -16,9 +18,17 @@ async def compute_all_signals(date: str | None = None) -> dict:
         at = pd.Timestamp(date)
     else:
         at = max((df.index.max() for df in panel.values()), default=pd.Timestamp.utcnow())
-    funds = await load_fundamentals_view(pd.Timestamp(at).to_pydatetime())
+    at_dt = pd.Timestamp(at).to_pydatetime()
+    funds = await load_fundamentals_view(at_dt)
     analysts = await load_analyst_map()
-    scored = run_at(panel, sector_of, candidates, pd.Timestamp(at), fundamentals_map=funds, analyst_map=analysts)
+    foreign = await load_foreign_map()  # live snapshot (latest)
+    dilution = await load_dilution_map(at_dt)
+    bank_ratios = await load_bank_ratios_map(at_dt)
+    scored = run_at(
+        panel, sector_of, candidates, pd.Timestamp(at),
+        fundamentals_map=funds, analyst_map=analysts,
+        foreign_map=foreign, dilution_map=dilution, bank_ratios_map=bank_ratios,
+    )
     n = await write_signals(scored, pd.Timestamp(at).to_pydatetime())
     scored_count = sum(1 for s in scored if s.combined_score is not None)
     return {"date": str(pd.Timestamp(at).date()), "symbols": len(scored), "scored": scored_count, "written": n}

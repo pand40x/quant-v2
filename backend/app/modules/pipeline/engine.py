@@ -34,9 +34,15 @@ def run_at(
     config: StrategyConfig = MOMENTUM_BREAKOUT,
     fundamentals_map: dict[str, dict] | None = None,
     analyst_map: dict[str, dict] | None = None,
+    foreign_map: dict[str, dict] | None = None,
+    dilution_map: dict[str, dict] | None = None,
+    bank_ratios_map: dict[str, dict] | None = None,
 ) -> list[ScoredSymbol]:
     eligible = resolve_universe(candidates, panel, at)
-    contexts = build_contexts(panel, sector_of, eligible, at, fundamentals_map, analyst_map)
+    contexts = build_contexts(
+        panel, sector_of, eligible, at, fundamentals_map, analyst_map,
+        foreign_map, dilution_map, bank_ratios_map,
+    )
     if not contexts:
         return []
     return run_strategy(contexts, config)

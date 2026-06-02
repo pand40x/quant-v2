@@ -35,6 +35,11 @@ class BankRatio(Document):
     car_ratio: float | None = None
     nim: float | None = None
     cost_to_income: float | None = None
+    roe: float | None = None
+    # PIT: when this row became public (period-end + disclosure delay). None = seed/unknown.
+    period_end: datetime | None = None
+    available_at: datetime | None = None
+    source: str = "seed"
 
     class Settings:
         name = "bank_quarterly_ratios"

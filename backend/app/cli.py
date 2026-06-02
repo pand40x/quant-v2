@@ -58,6 +58,24 @@ def ingest_fundamentals():
     typer.echo(f"DONE: {out}")
 
 
+@app.command("ingest-isyatirim")
+def ingest_isyatirim():
+    """Ingest İş Yatırım: foreign-ratio snapshot + capital events + MaliTablo financials."""
+    from app.modules.isyatirim.ingest import bootstrap_isyatirim
+
+    out = asyncio.run(bootstrap_isyatirim())
+    typer.echo(f"DONE: {out}")
+
+
+@app.command("ingest-bank-ratios")
+def ingest_bank_ratios():
+    """Download + parse TBB per-bank quarterly ratios (SYR/NPL/ROE/NIM/cost)."""
+    from app.modules.bank_data.ingest import bootstrap_bank_ratios
+
+    out = asyncio.run(bootstrap_bank_ratios())
+    typer.echo(f"DONE: {out}")
+
+
 @app.command()
 def calibrate():
     """Calibrate algorithm weights (train/test + walk-forward, anti-overfit)."""

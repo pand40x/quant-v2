@@ -23,6 +23,9 @@ class SymbolContext:
     fx: pd.DataFrame | None = None  # USDTRY
     fundamentals: dict | None = None  # {'cur': {...}, 'prev': {...}} | None
     analyst: dict | None = None  # {'target_mean','n_analysts','rec_key','last_price'} | None
+    foreign: dict | None = None  # {'foreign_ratio','chg_1w','chg_1m'} | None (İş Yatırım)
+    dilution: dict | None = None  # {'months_since_rights','rights_ratio'} | None
+    bank_ratios: dict | None = None  # {'car_ratio','npl_ratio','roe','nim','cost_to_income'} | None
 
 
 class Algorithm:

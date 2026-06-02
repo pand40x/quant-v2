@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+from pymongo import UpdateOne
+
+from app.core.db import init_db
+from app.modules.fundamentals.ingest import EXCLUDED_SECTORS
+from app.modules.isyatirim import source
+from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
+from app.modules.universe.repository import all_sectors
+from app.modules.universe.seed import scoring_universe
+
+# MaliTablo itemCode → fundamentals field (XI_29 taxonomy, verified live)
+ITEM_MAP = {
+    "3L": "net_income", "3C": "total_revenue", "3D": "gross_profit",
+    "1BL": "total_assets", "1A": "current_assets", "2A": "current_liabilities",
+    "2B": "long_term_debt", "2N": "equity", "4C": "operating_cash_flow",
+}
+DISCLOSURE_DELAY_DAYS = 75  # conservative annual-report public lag (PIT)
+
+
+def _ticker(hisse: str) -> str:
+    return (hisse or "").split(" - ")[0].strip().split()[0].strip()
+
+
+# ---- Foreign-ownership daily snapshot (whole universe, one screener call) ----
+async def ingest_foreign_snapshot(at: datetime | None = None) -> dict:
+    at = (at or datetime.now(UTC)).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = await asyncio.to_thread(
+        source.fetch_screener,
+        [source.SCREEN_FIELDS["close"], source.SCREEN_FIELDS["foreign_ratio"],
+         source.SCREEN_FIELDS["foreign_chg_1w"], source.SCREEN_FIELDS["foreign_chg_1m"]],
+    )
+    col = ForeignRatioSnapshot.get_pymongo_collection()
+    ops = []
+    for r in rows:
+        sym = _ticker(r.get("Hisse", ""))
+        if not sym:
+            continue
+        doc = {
+            "symbol": sym, "date": at,
+            "foreign_ratio": source.parse_tr_number(r.get("40")),
+            "chg_1w": source.parse_tr_number(r.get("44")),
+            "chg_1m": source.parse_tr_number(r.get("45")),
+        }
+        ops.append(UpdateOne({"symbol": sym, "date": at}, {"$set": doc}, upsert=True))
+    if ops:
+        await col.bulk_write(ops, ordered=False)
+    return {"date": str(at.date()), "symbols": len(ops)}
+
+
+# ---- Capital events / dividends (per symbol) ----
+_KIND = {"01": "bedelli", "02": "bedelsiz", "03": "bedelli_bedelsiz", "04": "temettu", "09": "temettu_hisse"}
+
+
+async def ingest_capital_events(symbols: list[str]) -> dict:
+    col = CapitalEvent.get_pymongo_collection()
+    ok, failed = 0, []
+    for i, sym in enumerate(symbols, 1):
+        try:
+            events = await asyncio.to_thread(source.fetch_capital_events, sym)
+            ops = []
+            for e in events:
+                kind = _KIND.get(str(e.get("SHT_KODU")), None)
+                if kind is None:
+                    continue
+                ts = e.get("SHHE_TARIH")
+                if not ts:
+                    continue
+                ed = datetime.fromtimestamp(int(ts) / 1000, tz=UTC)
+                doc = {
+                    "symbol": sym, "event_date": ed, "kind": kind,
+                    "rights_ratio": source.parse_tr_number(e.get("SHHE_BDLI_ORAN")),
+                    "bonus_ratio": source.parse_tr_number(e.get("SHHE_BDSZ_IK_ORAN")),
+                    "cash_dividend_ratio": source.parse_tr_number(e.get("SHHE_NAKIT_TM_ORAN")),
+                }
+                ops.append(UpdateOne(
+                    {"symbol": sym, "event_date": ed, "kind": kind}, {"$set": doc}, upsert=True))
+            if ops:
+                await col.bulk_write(ops, ordered=False)
+            ok += 1
+        except Exception as e:  # noqa: BLE001
+            failed.append(sym)
+            print(f"  ! {sym}: {e}")
+        if i % 30 == 0:
+            print(f"  ...{i}/{len(symbols)} (ok={ok} failed={len(failed)})")
+    return {"ok": ok, "failed": failed}
+
+
+# ---- MaliTablo annual financials (PIT-stamped) ----
+async def ingest_financials(symbols: list[str], n_years: int = 4) -> dict:
+    cur_year = datetime.now(UTC).year
+    years = [cur_year - 1 - k for k in range(n_years)]  # latest fully-released annuals
+    periods = [(y, 12) for y in years]
+    col = IsyFinancials.get_pymongo_collection()
+    ok, failed = 0, []
+    for i, sym in enumerate(symbols, 1):
+        try:
+            rows = await asyncio.to_thread(source.fetch_mali_tablo, sym, periods, "XI_29")
+            by_field = {ITEM_MAP[r["itemCode"]]: r for r in rows if r.get("itemCode") in ITEM_MAP}
+            ops = []
+            for idx, y in enumerate(years):
+                vkey = f"value{idx + 1}"
+                doc = {"symbol": sym, "fiscal_year": y,
+                       "period_end": datetime(y, 12, 31, tzinfo=UTC),
+                       "available_at": datetime(y, 12, 31, tzinfo=UTC) + timedelta(days=DISCLOSURE_DELAY_DAYS),
+                       "financial_group": "XI_29"}
+                has = False
+                for field, r in by_field.items():
+                    v = source.parse_tr_number(r.get(vkey))
+                    doc[field] = v
+                    has = has or v is not None
+                if doc.get("current_liabilities") is not None and doc.get("long_term_debt") is not None:
+                    doc["total_liabilities"] = doc["current_liabilities"] + doc["long_term_debt"]
+                if has:
+                    ops.append(UpdateOne({"symbol": sym, "fiscal_year": y}, {"$set": doc}, upsert=True))
+            if ops:
+                await col.bulk_write(ops, ordered=False)
+            ok += 1
+        except Exception as e:  # noqa: BLE001
+            failed.append(sym)
+            print(f"  ! {sym}: {e}")
+        if i % 30 == 0:
+            print(f"  ...{i}/{len(symbols)} (ok={ok} failed={len(failed)})")
+    return {"ok": ok, "failed": failed}
+
+
+async def _eligible_nonfinancial() -> list[str]:
+    sectors = await all_sectors()
+    return [s for s in await scoring_universe() if sectors.get(s) not in EXCLUDED_SECTORS]
+
+
+async def bootstrap_isyatirim() -> dict:
+    await init_db()
+    universe = await scoring_universe()
+    nonfin = await _eligible_nonfinancial()
+    print(f"Foreign snapshot (all {len(universe)})...")
+    fs = await ingest_foreign_snapshot()
+    print(f"  {fs}")
+    print(f"Capital events ({len(universe)})...")
+    ce = await ingest_capital_events(universe)
+    print(f"  capital: ok={ce['ok']} failed={len(ce['failed'])}")
+    print(f"MaliTablo financials ({len(nonfin)} non-financial)...")
+    fin = await ingest_financials(nonfin)
+    print(f"  financials: ok={fin['ok']} failed={len(fin['failed'])}")
+    return {"foreign": fs, "capital": ce, "financials": fin}

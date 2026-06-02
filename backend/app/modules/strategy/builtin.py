@@ -38,6 +38,9 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "piotroski_fscore",
         "analyst_consensus",
         "quality_value_momentum",
+        "foreign_flow",
+        "dilution_flag",
+        "bank_quality",
     ],
 )
 

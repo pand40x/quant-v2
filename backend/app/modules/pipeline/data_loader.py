@@ -25,11 +25,17 @@ def build_contexts(
     at: pd.Timestamp,
     fundamentals_map: dict[str, dict] | None = None,
     analyst_map: dict[str, dict] | None = None,
+    foreign_map: dict[str, dict] | None = None,
+    dilution_map: dict[str, dict] | None = None,
+    bank_ratios_map: dict[str, dict] | None = None,
 ) -> list[SymbolContext]:
     bench = _slice(panel.get(BENCHMARK), at)
     fx = _slice(panel.get(FX), at)
     fundamentals_map = fundamentals_map or {}
     analyst_map = analyst_map or {}
+    foreign_map = foreign_map or {}
+    dilution_map = dilution_map or {}
+    bank_ratios_map = bank_ratios_map or {}
     contexts: list[SymbolContext] = []
     for sym in symbols:
         df = _slice(panel.get(sym), at)
@@ -43,6 +49,9 @@ def build_contexts(
                 benchmark=bench, sector_index=sidx, fx=fx,
                 fundamentals=fundamentals_map.get(sym),
                 analyst=analyst_map.get(sym),
+                foreign=foreign_map.get(sym),
+                dilution=dilution_map.get(sym),
+                bank_ratios=bank_ratios_map.get(sym),
             )
         )
     return contexts
