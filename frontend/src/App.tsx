@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import { NavBar } from "./components/NavBar";
 import BacktestPage from "./pages/BacktestPage";
+import DataHealthPage from "./pages/DataHealthPage";
 import MonitorPage from "./pages/MonitorPage";
 import StockDetailPage from "./pages/StockDetailPage";
 import ValidationPage from "./pages/ValidationPage";
@@ -14,6 +15,7 @@ export default function App() {
           <Route path="/" element={<BacktestPage />} />
           <Route path="/monitor" element={<MonitorPage />} />
           <Route path="/validation" element={<ValidationPage />} />
+          <Route path="/veri-sagligi" element={<DataHealthPage />} />
           <Route path="/stocks/:symbol" element={<StockDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

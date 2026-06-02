@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
+from app.api.health_routes import router as health_router
 from app.api.routes import router
 from app.core.config import settings
 from app.core.db import init_db
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.include_router(router)
+app.include_router(health_router)
 
 
 @app.get("/health")

@@ -1,4 +1,4 @@
-import type { Label, Regime } from "./types";
+import type { HealthStatus, Label, Regime } from "./types";
 
 const TR = "tr-TR";
 
@@ -211,6 +211,78 @@ export function trDate(iso: string | null | undefined): string {
   const [y, m, d] = iso.split("-");
   if (!y || !m || !d) return iso;
   return `${d}.${m}.${y}`;
+}
+
+export interface HealthMeta {
+  /** TR status label */
+  tr: string;
+  /** chip/banner classes (bg + text + border), light + dark */
+  chip: string;
+  /** solid dot color */
+  dot: string;
+}
+
+/** Status → style for the Data Health page. Reuses the emerald/amber/rose/slate
+ *  palette (no new colors), mirroring labelMeta's light+dark pattern. */
+export function healthMeta(status: HealthStatus | string | null | undefined): HealthMeta {
+  switch (status) {
+    case "green":
+      return {
+        tr: "Sağlıklı",
+        chip: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30",
+        dot: "bg-emerald-500",
+      };
+    case "amber":
+      return {
+        tr: "Dikkat",
+        chip: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
+        dot: "bg-amber-500",
+      };
+    case "red":
+      return {
+        tr: "Sorun",
+        chip: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30",
+        dot: "bg-rose-500",
+      };
+    case "skipped":
+      return {
+        tr: "Uygulanmaz",
+        chip: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+        dot: "bg-slate-400",
+      };
+    default:
+      return {
+        tr: "Bilinmiyor",
+        chip: "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+        dot: "bg-slate-400",
+      };
+  }
+}
+
+/** TR label for the role of a source. */
+export function roleLabel(role: string): string {
+  switch (role) {
+    case "input":
+      return "GİRDİ";
+    case "output":
+      return "ÇIKTI";
+    case "seed":
+      return "SEED";
+    default:
+      return role.toUpperCase();
+  }
+}
+
+/** Format an ISO datetime "2026-06-02T14:30:00Z" as "02.06.2026 14:30". */
+export function trDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}.${mm}.${d.getFullYear()} ${hh}:${mi}`;
 }
 
 /** Color class for a 0-100 score (green high → red low). */

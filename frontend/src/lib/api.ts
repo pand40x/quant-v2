@@ -2,6 +2,7 @@ import type {
   AlgorithmsResponse,
   BacktestLatest,
   CalibrationLatest,
+  HealthReport,
   PicksResponse,
   ScannerResponse,
   SectorsResponse,
@@ -27,6 +28,7 @@ export const api = {
   scanner: () => getJSON<ScannerResponse>("/api/scanner"),
   sectors: () => getJSON<SectorsResponse>("/api/sectors"),
   algorithms: () => getJSON<AlgorithmsResponse>("/api/algorithms"),
+  healthData: () => getJSON<HealthReport>("/api/health/data"),
   stockHistory: (symbol: string) =>
     getJSON<StockHistoryResponse>(
       `/api/stocks/${encodeURIComponent(symbol)}/history`,

@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
   Activity,
+  Database,
   LineChart,
   Moon,
   ShieldCheck,
@@ -66,6 +67,10 @@ export function NavBar() {
           <NavLink to="/validation" className={navClass}>
             <ShieldCheck className="h-4 w-4" />
             Validasyon
+          </NavLink>
+          <NavLink to="/veri-sagligi" className={navClass}>
+            <Database className="h-4 w-4" />
+            Veri Sağlığı
           </NavLink>
           <span className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
           <ThemeToggle />

@@ -152,3 +152,61 @@ export interface StockHistoryResponse {
   history: HistoryPoint[];
   signal: Signal;
 }
+
+// ---- Data Health ----
+export type HealthStatus = "green" | "amber" | "red" | "unknown" | "skipped";
+
+export interface Finding {
+  check_id: string;
+  status: HealthStatus;
+  summary_tr: string;
+  metric: number | null;
+  detail: Record<string, unknown> | null;
+}
+
+export interface JobRunView {
+  job: string;
+  started_at: string | null;
+  finished_at: string | null;
+  status: string;
+  rows: number | null;
+  error: string | null;
+}
+
+export interface SourceHealth {
+  source_id: string;
+  name_tr: string;
+  role: "input" | "output" | "seed" | string;
+  status: HealthStatus;
+  collections: string[];
+  feeds: string[];
+  ingest_cmd: string;
+  last_updated: string | null;
+  coverage_pct: number | null;
+  expected_n: number | null;
+  present_n: number | null;
+  pit_field: string | null;
+  last_job: JobRunView | null;
+  findings: Finding[];
+}
+
+export interface ManifestSource {
+  name_tr: string;
+  collection: string;
+  desc_tr: string;
+  feeds_tr: string[];
+}
+
+export interface ManifestGroup {
+  group_tr: string;
+  sources: ManifestSource[];
+}
+
+export interface HealthReport {
+  generated_at: string;
+  overall: HealthStatus;
+  counts: Record<HealthStatus, number>;
+  scoring_universe_n: number;
+  sources: SourceHealth[];
+  manifest: ManifestGroup[];
+}
