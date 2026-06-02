@@ -50,6 +50,10 @@ export const ALGO_DESC: Record<string, string> = {
     "Kalite (ROA) + Değer (kazanç getirisi) + Momentum kompoziti.",
   value_composite:
     "Değer: kazanç getirisi (E/P) + defter/piyasa (B/P) kesitsel sıralaması. BIST'in en güçlü faktörü; momentumla negatif korelasyonlu (çöküş yastığı). PIT (İş Yatırım MaliTablo), banka/sigorta hariç. Gözlemde — OOS marjıyla scoring'e terfi sınanıyor.",
+  gross_profitability:
+    "Brüt kârlılık: brüt kâr ÷ toplam aktif (Novy-Marx). Değer kadar güçlü bir kalite ölçüsü; 'ucuz + kârlı' birlikte güçlü. PIT, banka/sigorta hariç. Gözlemde — OOS sınanıyor.",
+  low_volatility:
+    "Düşük volatilite: 120-gün gerçekleşen oynaklığın tersi (Frazzini-Pedersen / Blitz-van Vliet). Düşük-oynak hisse risk-ayarlı üstün getirir; momentumu çeşitlendirir. Sadece fiyat. Gözlemde — OOS sınanıyor.",
   foreign_flow:
     "Yabancı yatırımcı oranındaki değişim (akıllı para akışı) — İş Yatırım. BIST'e özgü, yfinance'te yok. Pozitif = yabancı alımı.",
   dilution_flag:
@@ -187,6 +191,10 @@ export function diagNote(id: string, sc: number | null): string {
       return hi ? "Kalite + değer + momentum birlikte güçlü." : lo ? "Zayıf kompozit." : "Orta kompozit.";
     case "value_composite":
       return hi ? "Ucuz — evrenin en yüksek değer dilimi (E/P+B/P)." : lo ? "Pahalı — düşük değer sıralaması." : "Orta değer sıralaması.";
+    case "gross_profitability":
+      return hi ? "Yüksek brüt kârlılık — kaliteli." : lo ? "Düşük brüt kârlılık." : "Orta brüt kârlılık.";
+    case "low_volatility":
+      return hi ? "Düşük oynaklık — sakin, istikrarlı." : lo ? "Yüksek oynaklık — riskli." : "Orta oynaklık.";
     case "foreign_flow":
       return hi ? "Yabancı girişi güçlü." : lo ? "Yabancı çıkışı." : "Yabancı akışı nötr.";
     case "dilution_flag":

@@ -94,8 +94,13 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   scipy'siz normal CDF/ppf) + train/test **embargo**. Adopsiyon artık **çift kapı**: OOS marj
   ≥0.10 **VE** DSR ≥0.90. Kanıt: 8-faktör kalibrasyonda en iyi aday PSR 0.98 ama **DSR 0.66**
   (4457 deneme deflate) → default korundu (seçim yanlılığı cezalandırılır). `calibrate` ve
-  `calibrate-value` kararları PSR/DSR raporluyor. Sonraki brifing adımları: H3 standardizasyon,
-  H4 kalite, H5 düşük-vol.
+  `calibrate-value` kararları PSR/DSR raporluyor.
+- **H2/H3/H4/H5 test edildi (`calibrate-factors`):** 8 faktörü kesitsel **rank** (H2, OOS Sharpe
+  1.60) ve **z-score** (H3, 1.29) yapmak default'u (2.28) **DÜŞÜRDÜ** → mevcut mutlak-eşik+kapı
+  tasarımı bu örneklemde daha iyi (brifing prior'ının tersi, OOS ile çürütüldü). **Gross-profitability
+  + düşük-volatilite** (H4+H5) yeni gözlem faktörleri eklendi; 10-faktör OOS 2.20 < default → DSR 0.67
+  → benimsenmedi. **Hiçbiri OOS+DSR çift kapısını geçemedi; üretim DEĞİŞMEDİ, hepsi gözlemde (DIAGNOSTİK
+  12 faktör).** Detay: docs/BRIEFING-QUANT-METHODS.md §6.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash

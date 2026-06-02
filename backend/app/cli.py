@@ -128,6 +128,16 @@ def calibrate_value():
     typer.echo(f"DONE: {out['decision']['rationale']}")
 
 
+@app.command("calibrate-factors")
+def calibrate_factors():
+    """Briefing factor-engineering experiments (H2 cross-sectional rank / H3 z-score /
+    H4+H5 gross-profitability+low-vol) OOS-tested under the margin+DSR double gate."""
+    from app.modules.backtest.calibration import run_calibration_factors
+
+    out = asyncio.run(run_calibration_factors())
+    typer.echo(f"DONE: {out['rationale']}")
+
+
 # --------------------------------------------------------------------------- #
 # cron sub-app — the single stamped + locked + retried job runner.            #
 # --------------------------------------------------------------------------- #

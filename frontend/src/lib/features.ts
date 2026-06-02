@@ -56,6 +56,8 @@ export const ALGO_LABELS: Record<string, string> = {
   analyst_consensus: "Analist Konsensüsü",
   quality_value_momentum: "Kalite-Değer-Momentum",
   value_composite: "Değer (E/P+B/P)",
+  gross_profitability: "Brüt Kârlılık",
+  low_volatility: "Düşük Volatilite",
   foreign_flow: "Yabancı Akışı",
   dilution_flag: "Sermaye Sulandırma",
   bank_quality: "Banka Kalitesi",
@@ -74,6 +76,7 @@ const INDUSTRIAL_ONLY_DIAG = new Set([
   "piotroski_fscore",
   "quality_value_momentum",
   "value_composite",
+  "gross_profitability",
 ]);
 
 export function isDiagnosticRelevant(id: string, sector: string | null): boolean {

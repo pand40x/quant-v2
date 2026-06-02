@@ -10,7 +10,9 @@ from app.modules.algorithms.observability.analyst import AnalystConsensus
 from app.modules.algorithms.observability.bank_quality import BankQuality
 from app.modules.algorithms.observability.dilution_flag import DilutionFlag
 from app.modules.algorithms.observability.foreign_flow import ForeignFlow
+from app.modules.algorithms.observability.gross_profitability import GrossProfitability
 from app.modules.algorithms.observability.low_risk_momentum import LowRiskMomentum
+from app.modules.algorithms.observability.low_volatility import LowVolatility
 from app.modules.algorithms.observability.piotroski import PiotroskiFScore
 from app.modules.algorithms.observability.quality_value_momentum import QualityValueMomentum
 from app.modules.algorithms.observability.value_composite import ValueComposite
@@ -45,6 +47,8 @@ OBSERVABILITY: list[Algorithm] = [
     AnalystConsensus(),
     QualityValueMomentum(),
     ValueComposite(),
+    GrossProfitability(),
+    LowVolatility(),
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),

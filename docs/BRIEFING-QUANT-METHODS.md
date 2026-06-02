@@ -449,6 +449,33 @@ protokolünde TEST (OOS) Sharpe'ında üretim default'unu **≥ 0.10 marjla** ge
 
 ---
 
+## 6. FAZ 4 — UYGULANAN TESTLERİN SONUCU (çift kapı: marj ≥0.10 VE DSR ≥0.90)
+
+| Hipotez | Durum | OOS Sharpe | DSR | Karar |
+|---|---|---:|---:|---|
+| H1 değer (E/P+B/P) | uygulandı+test | 2.34 | ~0.90 | gözlemde (marj +0.06<0.10) |
+| H9 DSR + embargo | uygulandı | — | — | **altyapı — çift kapı artık aktif** |
+| H2 kesitsel rank (8 faktör) | test | **1.60** | 0.98 | gözlemde (default 2.28'in ALTINDA) |
+| H3 z-score (8 faktör) | test | **1.29** | 0.96 | gözlemde (default'un altında) |
+| H4+H5 gross-prof + düşük-vol | test | **2.20** | 0.67 | gözlemde (default'a yakın ama altında) |
+
+**Kayda değer bulgu:** H2/H3 — 8 faktörü kesitsel rank/z-score'a çevirmek OOS Sharpe'ı
+**düşürdü** (1.60 / 1.29 vs default **2.28**). Yani mevcut **mutlak-eşik + sert-kapı**
+tasarımı bu 44-aylık örneklemde saf standardizasyondan daha iyi performans verdi —
+kapılar/eşikler gerçek sinyal taşıyor. Bu, brifingin "standardizasyon yapısal iyileştirme
+olur" prior'ının **tersi**; disiplinli OOS testi prior'ı çürüttü (faktör-mühendisliğinde
+sezgi yerine test). H4+H5 default'a yakın ama geçmedi + DSR düşük (binlerce ağırlık
+denemesiyle deflate).
+
+**Net: denenen tüm faktör/yapı hipotezleri (H1–H5) OOS'ta 8-faktör default'u GEÇEMEDİ →
+üretim DEĞİŞMEDİ; hepsi gözlemde (artık 12 gözlem faktörü, DIAGNOSTİK'te görünür).** Faz 2/3
+dersinin tekrarı: 44-aylık örneklem yeni faktör/ağırlık adoptasyonu için istatistiksel olarak
+yetersiz. Adoptasyon mekanizması artık DSR-kapılı (H9) — gelecekte daha çok veri birikince
+(özellikle değer/kalite) yeniden ve daha güvenilir sınanabilir. CLI: `calibrate-value`,
+`calibrate-factors`; `calibration_runs` deneyleri: `9factor_value`, `factor_engineering`.
+
+---
+
 ## Kaynakça (seçme)
 
 **Faktörler.** Fama-French 5-faktör: <https://tevgeniou.github.io/EquityRiskFactors/bibliography/FiveFactor.pdf> ·

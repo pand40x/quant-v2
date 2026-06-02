@@ -72,6 +72,22 @@ def _value_default_w() -> np.ndarray:
 
 VALUE_DEFAULT_W = _value_default_w()
 
+# --- Factor-engineering experiment (H4 gross-profitability + H5 low-vol) -----
+FACTOR_ADDED: list[str] = ["gross_profitability", "low_volatility"]
+FACTOR_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos) + FACTOR_ADDED
+
+
+def _factor_default_w() -> np.ndarray:
+    w = np.array(
+        [MOMENTUM_BREAKOUT.weights[a] for a in MOMENTUM_BREAKOUT.scoring_algos]
+        + [EXTENDED_SEED_W] * len(FACTOR_ADDED),
+        dtype=float,
+    )
+    return w / w.sum()
+
+
+FACTOR_DEFAULT_W = _factor_default_w()
+
 
 @dataclass(slots=True)
 class Frame:
@@ -271,6 +287,38 @@ def _adoption_dsr(test_frames: list[Frame], w: np.ndarray, trials_annual: np.nda
         "psr": round(probabilistic_sharpe(sr, n, skew, kurt, 0.0), 4),
         "dsr": round(deflated_sharpe(sr, n, skew, kurt, n_trials, sr_var), 4),
     }
+
+
+def _transform_cols(frames: list[Frame], cols: list[int], mode: str) -> list[Frame]:
+    """New frames with the given score COLUMNS transformed cross-sectionally per frame
+    (production untouched): mode='rank' → percentile [0,100] (deterministic
+    (value,symbol) tie-break, H2); mode='zscore' → winsorized [1,99]-pct z mapped to
+    [0,100] (H3). NaN cells stay NaN (missing_as_zero unchanged)."""
+    out: list[Frame] = []
+    for f in frames:
+        S = f.scores.copy()
+        for c in cols:
+            idx = np.where(~np.isnan(S[:, c]))[0]
+            if len(idx) < 3:
+                continue
+            v = S[idx, c]
+            if mode == "rank":
+                order = np.lexsort((f.symbol_codes[idx], v))  # (value, symbol) tie-break
+                ranks = np.empty(len(idx))
+                ranks[order] = np.arange(len(idx))
+                S[idx, c] = 100.0 * ranks / (len(idx) - 1)
+            elif mode == "zscore":
+                lo, hi = np.percentile(v, 1), np.percentile(v, 99)
+                w = np.clip(v, lo, hi)
+                sd = w.std(ddof=1)
+                z = (w - w.mean()) / sd if sd > 0 else np.zeros(len(w))
+                S[idx, c] = np.clip(50.0 + z * 20.0, 0.0, 100.0)
+        out.append(Frame(
+            date=f.date, regime=f.regime, scores=S, atr_pct=f.atr_pct,
+            sector_codes=f.sector_codes, symbol_codes=f.symbol_codes,
+            fwd_ret=f.fwd_ret, bench_ret=f.bench_ret,
+        ))
+    return out
 
 
 def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> tuple[list[float], list[float]]:
@@ -781,5 +829,89 @@ async def run_calibration_value() -> dict:
         test_metrics=result["test_metrics"],
         walk_forward=result["walk_forward"],
         decision=result["decision"],
+    ).insert()
+    return result
+
+
+async def precompute_frames_factors(years: float | None = None) -> list[Frame]:
+    """10-factor frames (VALUE-style): production 8 + gross_profitability + low_volatility,
+    with release-date-safe fundamentals (gross_profitability needs them)."""
+    return await _precompute(FACTOR_IDS, years, with_fundamentals=True)
+
+
+async def run_calibration_factors() -> dict:
+    """Briefing factor-engineering experiments under the DOUBLE gate (margin + DSR):
+      H2 — cross-sectional RANK of the 8 scoring factors (default weights)
+      H3 — winsorized cross-sectional Z-SCORE of the 8 factors (default weights)
+      H4+H5 — add gross_profitability + low_volatility (10-factor, optimized)
+    All compared OOS to the 8-factor production default. Adopt none unless OOS beats
+    default by >= SHARPE_MARGIN AND DSR >= DSR_MIN. Production/labels untouched here."""
+    await init_db()
+    base_frames = await precompute_frames()
+    _, base_test = split(base_frames, 0.6, embargo=1)
+    base_sr = evaluate(base_test, DEFAULT_W)["sharpe"]
+    n8 = len(ALGO_IDS)
+
+    def _gate(test_frames: list[Frame], w: np.ndarray, trials: np.ndarray | None = None) -> dict:
+        m = evaluate(test_frames, w)
+        port, _ = _period_returns(test_frames, w, settings.backtest_top_n, settings.backtest_sector_cap)
+        sr, n, sk, ku = _sharpe_moments(port)
+        psr = probabilistic_sharpe(sr, n, sk, ku, 0.0)
+        if trials is not None and len(trials) > 1:
+            tr = np.asarray(trials, dtype=float) / np.sqrt(12.0)
+            dsr = deflated_sharpe(sr, n, sk, ku, len(tr), float(tr.var(ddof=1)))
+        else:
+            dsr = psr
+        margin_ok = m["sharpe"] >= base_sr + SHARPE_MARGIN
+        adopt = margin_ok and dsr >= DSR_MIN
+        return {"oos_sharpe": round(m["sharpe"], 3), "margin_ok": margin_ok,
+                "psr": round(psr, 4), "dsr": round(dsr, 4), "adopt": adopt}
+
+    h2 = _gate(_transform_cols(base_test, list(range(n8)), "rank"), DEFAULT_W)
+    h3 = _gate(_transform_cols(base_test, list(range(n8)), "zscore"), DEFAULT_W)
+
+    fac_frames = _transform_cols(await precompute_frames_factors(), [n8, n8 + 1], "rank")
+    fac_train, fac_test = split(fac_frames, 0.6, embargo=1)
+    w_free, _, trials = optimize(fac_train, default_w=FACTOR_DEFAULT_W)
+    w_robust, _ = optimize_robust(fac_train, default_w=FACTOR_DEFAULT_W)
+    fac_cands = {"seed": FACTOR_DEFAULT_W, "free": w_free, "robust": w_robust}
+    fac_best = max(fac_cands, key=lambda k: evaluate(fac_test, fac_cands[k])["sharpe"])
+    h45 = _gate(fac_test, fac_cands[fac_best], trials=trials)
+    h45["best_variant"] = fac_best
+
+    hypotheses = {"H2_rank": h2, "H3_zscore": h3, "H4H5_quality_lowvol": h45}
+    adopted = [k for k, v in hypotheses.items() if v["adopt"]]
+    rationale = (
+        f"OOS vs 8-factor default (Sharpe {base_sr:.2f}); double gate margin≥{SHARPE_MARGIN} "
+        f"& DSR≥{DSR_MIN}. H2 rank Sharpe {h2['oos_sharpe']} (DSR {h2['dsr']}); "
+        f"H3 z-score {h3['oos_sharpe']} (DSR {h3['dsr']}); H4+H5 {h45['oos_sharpe']} "
+        f"(DSR {h45['dsr']}). Adopted: {adopted or 'none → all stay observability'}."
+    )
+    result = {
+        "experiment": "factor_engineering",
+        "n_frames": len(base_frames),
+        "test_period": f"{base_test[0].date.date()}→{base_test[-1].date.date()}",
+        "baseline_8f_sharpe": round(base_sr, 3),
+        "hypotheses": hypotheses,
+        "adopted": adopted,
+        "rationale": rationale,
+    }
+
+    from datetime import datetime
+
+    from app.modules.backtest.models import CalibrationRun
+
+    await CalibrationRun(
+        created_at=datetime.now(UTC),
+        experiment="factor_engineering",
+        full_period=result["test_period"],
+        train_period=result["test_period"],
+        test_period=result["test_period"],
+        n_frames=result["n_frames"],
+        weights={},
+        train_metrics={},
+        test_metrics={k: {"sharpe": v["oos_sharpe"]} for k, v in hypotheses.items()},
+        walk_forward=[],
+        decision={"adopted": adopted, "rationale": rationale, "hypotheses": hypotheses},
     ).insert()
     return result
