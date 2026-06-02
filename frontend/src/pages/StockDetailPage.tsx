@@ -24,6 +24,7 @@ import { ScoreBar, scoreAccent } from "../components/ScoreBar";
 import { ScoreWaterfall } from "../components/ScoreWaterfall";
 import { InfoTip } from "../components/InfoTip";
 import { Spinner, ErrorState } from "../components/States";
+import { vetoInfo } from "../lib/vetos";
 import type { Signal } from "../lib/types";
 
 export default function StockDetailPage() {
@@ -102,7 +103,7 @@ export default function StockDetailPage() {
           <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span className="font-medium">Veto:</span>
-            {s.veto_reasons.join(", ")}
+            {s.veto_reasons.map((v) => vetoInfo(v).label).join(", ")}
           </div>
         ) : null}
       </Card>

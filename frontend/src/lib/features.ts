@@ -63,3 +63,18 @@ export const ALGO_LABELS: Record<string, string> = {
 export function algoLabel(id: string): string {
   return ALGO_LABELS[id] ?? id;
 }
+
+/** Diagnostic (observability) algos only make sense for some sectors:
+ *  bank_quality → banks only; piotroski/qvm → non-bank/insurance industrials
+ *  (insurance has no balance-sheet quality factor yet). Price/flow/analyst
+ *  diagnostics apply to every sector. Mirrors backend EXCLUDED_SECTORS={Banka,Sigorta}. */
+const BANK_ONLY_DIAG = new Set(["bank_quality"]);
+const INDUSTRIAL_ONLY_DIAG = new Set(["piotroski_fscore", "quality_value_momentum"]);
+
+export function isDiagnosticRelevant(id: string, sector: string | null): boolean {
+  const isBank = sector === "Banka";
+  const isInsurance = sector === "Sigorta";
+  if (BANK_ONLY_DIAG.has(id)) return isBank;
+  if (INDUSTRIAL_ONLY_DIAG.has(id)) return !isBank && !isInsurance;
+  return true;
+}
