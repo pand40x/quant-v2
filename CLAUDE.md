@@ -139,6 +139,33 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   −%27.9, 2024-07'de tutulan CCOLA'nın sahte −%90 çöküşünü içeriyordu → bug performansı
   OLDUĞUNDAN KÖTÜ gösteriyordu. (İlk %84 Koza-fix öncesiydi.) docs/REPORT-PHASE4-engine.md.
 
+## Session handoff — 2026-06-03
+Detaylı kısa hafıza: docs/SESSION-MEMORY-2026-06-03.md.
+
+- Bu repo **v2 / ikinci build** kabul edildi; eski v1 repo path'i:
+  `/Users/ppp/Desktop/bist-quant-scanner`.
+- v1-v2 backtest kıyası aynı dönem için yapıldı (`2023-05-26 → 2026-05-04`,
+  aylık rebalance, top-8, 10 bps slippage, 0 komisyon, equal-weight):
+  **v2 BIST'i açık ara daha iyi yeniyor**. v1 CAGR %55.5, BIST100 %47.5
+  (+8.0 puan); v2 CAGR %83.3, BIST100 %47.5 (+35.7 puan). v1'in kendi
+  motor benchmark'u BIST100 değil eşit-ağırlıklı evren; bu yüzden kıyas
+  yorumlanırken metodoloji notu korunmalı.
+- 2026-06-03 UI polish commit'i main'e merge edildi:
+  `49d9706 refactor: polish monitor ui and health signals`.
+- Monitor kararları: MarketPulse bağımsız hero değil, header'da küçük `MP`
+  chip; footer bilgi bandı kaldırıldı; Signal Tower kartları yoğun/taranabilir
+  kalmalı; Trade Setup üstündeki seçili-hisse hero özeti kaldırıldı.
+- Signal Tower kart kararları: skor ticker'ın solunda, sağlık chip'i sağda;
+  health chip metni `güçlü(83)` gibi, `/100` yok; günlük barın altında
+  "önceki/şimdi" yazıları yok, fiyatlar barın iki yanında; narrative metni
+  muted bilgi bandı içinde; 5g/1ay sabit ölçülü badge; 1g canlı değişim
+  fiyatın altında belirgin ama ayrı tonal chip.
+- Hisse detay kararı: ticker hover tooltip'i yok. Şirket tam unvanı yfinance
+  `longName/displayName/shortName` üzerinden backend'e `company_name` olarak
+  gelir ve hisse detay başlığında ticker'ın altında görünür.
+- Sağlık skoru UI bandı güncel: `80-100 güçlü`, `60-79 sağlıklı`, `35-59 dikkat`,
+  `0-34 zayıf`. 70 artık güçlü değil, sağlıklı.
+
 ## "Yapma" listesi
 - ❌ Algoritmada `score=0` döndürme — `None`.
 - ❌ `labels.py` eşiklerini doğrulamadan değiştirme.
