@@ -25,7 +25,7 @@ async def load_dilution_map(at: datetime) -> dict[str, dict]:
     """Per symbol: most recent rights (bedelli) event on/before `at`."""
     rows = await CapitalEvent.find(
         {"event_date": {"$lte": at}, "kind": {"$in": ["bedelli", "bedelli_bedelsiz"]}}
-    ).sort("-event_date").to_list()
+    ).sort("-event_date", "+kind").to_list()  # +kind → deterministic same-date tie-break
     at_naive = at.replace(tzinfo=None)
     out: dict[str, dict] = {}
     for r in rows:

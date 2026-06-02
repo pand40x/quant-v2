@@ -20,3 +20,4 @@ frontend/.vite/
 
 # Local harness / preview tooling
 .claude/
+.serena/

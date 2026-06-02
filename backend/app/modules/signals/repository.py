@@ -60,7 +60,9 @@ async def signals_for_date(
     at: datetime, strategy_id: str = "momentum_breakout", mode: str = "live"
 ) -> list[dict]:
     col = Signal.get_pymongo_collection()
-    cur = col.find({"strategy_id": strategy_id, "mode": mode, "date": at}).sort("combined_score", -1)
+    cur = col.find({"strategy_id": strategy_id, "mode": mode, "date": at}).sort(
+        [("combined_score", -1), ("symbol", 1)]  # secondary key → deterministic tie order
+    )
     rows = await cur.to_list(length=None)
     for r in rows:
         r.pop("_id", None)
