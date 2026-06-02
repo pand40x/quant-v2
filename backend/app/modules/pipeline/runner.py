@@ -18,6 +18,7 @@ from app.modules.strategy.config import StrategyConfig
 
 MOMENTUM_ID = "momentum_12_1"
 VALUE_ID = "value_composite"
+RESIDUAL_ID = "residual_momentum"
 
 
 def _xs_percentile(pairs: list[tuple[float, str]]) -> dict[str, float]:
@@ -110,6 +111,14 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
             parts = [r[s] for r in (ep_rank, bp_rank) if s in r]
             if parts:
                 raw_scores[s][VALUE_ID] = sum(parts) / len(parts)
+
+    # residual_momentum: single-signal cross-sectional percentile (its absolute
+    # score is monotonic in the raw residual, so ranking the score == ranking it).
+    res_syms = [s for s in raw_scores if RESIDUAL_ID in raw_scores[s]]
+    if res_syms:
+        res_rank = _xs_percentile([(raw_scores[s][RESIDUAL_ID], s) for s in res_syms])
+        for s in res_syms:
+            raw_scores[s][RESIDUAL_ID] = res_rank[s]
 
     # --- Phase 3: combine + veto + label + sizing + health ---
     weights = config.weights

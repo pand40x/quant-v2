@@ -112,6 +112,7 @@ const GATE_FAIL: Record<string, string> = {
   mean_reversion_rsi: "Yeterli veri yok",
   short_momentum_3_1: "Kısa vadeli momentum verisi yok",
   relative_breakout_vs_index: "Göreli kırılım yok",
+  residual_momentum: "Residüel momentum verisi yetersiz (endeks/geçmiş)",
 };
 
 /** Value-aware verdict for a scoring algorithm (what THIS score means now). */
@@ -156,6 +157,12 @@ export function algoVerdict(id: string, sc: number | null): string {
       return hi
         ? "Endeksten bağımsız güçlü kırılım — rotasyon lideri."
         : "Göreli kırılım ılımlı.";
+    case "residual_momentum":
+      return hi
+        ? "Piyasadan bağımsız (residüel) momentum güçlü."
+        : lo
+          ? "Residüel momentum zayıf — emsallerinin gerisinde."
+          : "Orta residüel momentum.";
     default:
       return "";
   }

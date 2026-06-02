@@ -81,8 +81,8 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   iki tie-break sıkılaştırması (signals/dilution repository).
 - **Diagnostik** sektöre duyarlı (banka→bank_quality; sanayi→piotroski/qvm; sigorta→ikisi de değil).
   Waterfall: veto insanlaştırma (`lib/vetos.ts`) + renkli kapsam rozeti + başlık verdict.
-- **Quant yöntem brifingi** docs/BRIEFING-QUANT-METHODS.md (8 scoring faktörü hep momentum/trend →
-  değer/kalite/düşük-vol yok; değer BIST'in en güçlü faktörü). H1/H3/H5 vb. gözlem/sonraki-faz
+- **Quant yöntem brifingi** docs/BRIEFING-QUANT-METHODS.md (scoring faktörleri hep momentum/trend
+  ailesinden → değer/kalite/düşük-vol scoring'de yok; değer BIST'in en güçlü faktörü). H1/H3/H5 vb. gözlem/sonraki-faz
   (36-ay örneklem zayıf; yalnız OOS-marjla adopte). Cron+monitör: docs/PLAN-CRON-MONITORING.md.
 - **H1 değer faktörü (brifing → uygulandı):** `value_composite` (E/P+B/P **kesitsel avg-rank**,
   PIT, banka/sigorta hariç) **gözlem** olarak eklendi (runner momentum gibi kesitsel ranklıyor;
@@ -103,9 +103,11 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
 - **H6/H7/H8 test edildi (`calibrate-briefing`):** **residüel momentum** (piyasaya-arındırılmış 12-1,
   Blitz-Huij-Martens) kampanyanın çift kapıyı geçen **TEK** hipotezi — 3 zaman-bloğunun hepsinde
   default'u geçti (ADD tam-dönem 1.65 vs 1.49; DSR 0.975, 4457-deneme deflate; look-ahead güvenli).
-  H8 sektör-nötr + H7 histeresis geçmedi (H7 turnover ölçümü ~%48 aylık). **Residüel momentum GÖZLEMDE
-  — scoring'e alınması canlı motoru değiştirir, kullanıcı onayı + tam-backtest ister.** DIAGNOSTİK
-  artık **12 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
+  H8 sektör-nötr + H7 histeresis geçmedi (H7 turnover ölçümü ~%48 aylık). **Residüel momentum
+  SCORING'E BENİMSENDİ** (kullanıcı onayı + tam-backtest doğrulamasıyla): scoring artık **9 faktör**
+  (residüel momentum %3 ham ağırlık, kesitsel-rank, combiner Σ=1.03'e normalize eder); tam 3yr
+  backtest %73.8→**%83.3** CAGR / 1.90→**2.11** Sharpe / −%20.6→**−%17.2** maks-düşüş, etiketler sağlam
+  (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
@@ -114,7 +116,7 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   (MaliTablo financials anonim, yabancı-oranı snapshot + sermaye olayları session'lı) → yeni
   gözlem faktörleri `foreign_flow`, `dilution_flag`; `bank_quality` (banka, seed 7 + TBB parser
   `modules/bank_data`). CLI: `ingest-isyatirim`, `ingest-bank-ratios`. Yeni koleksiyonlar:
-  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 12 gözlem faktörü (Faz 4).
+  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 11 gözlem faktörü (Faz 4).
   İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
   PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
   link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.
@@ -122,8 +124,10 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   yabancı alanı yok, MKK JS portal). Geçici: `backfill-foreign` (chg_1w/1m'den ~1h/1ay nokta
   rekonstrüksiyonu, ince) + günlük snapshot ileri-biriktirme. Gerçek backfill ertelendi
   (memory: project-open-foreign-backfill — İşY PDF arşivi / MKK e-data). foreign_flow şimdilik gözlem.
-- Standart backtest güncel: **CAGR %73.8 · Sharpe 1.90 · maks-düşüş −%20.6** (Faz 4: CCOLA
-  vb. 16 düzeltilmemiş bedelli/split artefaktı `repair-prices` ile temizlendi). Önceki %67.3 /
+- Standart backtest güncel (**9-faktör** — H6 residüel momentum scoring'e eklendi):
+  **CAGR %83.3 · Sharpe 2.11 · maks-düşüş −%17.2 · excess +%35.7** (8-faktör repair-sonrası
+  %73.8/1.90/−20.6 idi; residüel momentum OOS+DSR geçip benimsendi). (Faz 4: CCOLA
+  vb. 16 düzeltilmemiş bedelli/split artefaktı `repair-prices` ile temizlendi.) Önceki %67.3 /
   −%27.9, 2024-07'de tutulan CCOLA'nın sahte −%90 çöküşünü içeriyordu → bug performansı
   OLDUĞUNDAN KÖTÜ gösteriyordu. (İlk %84 Koza-fix öncesiydi.) docs/REPORT-PHASE4-engine.md.
 
@@ -135,4 +139,5 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
 - ❌ Backtest sonucunu "garanti performans" gibi sunma (TRY nominal; bkz. docs/REPORT.md).
 - ❌ Repository dışında Beanie/Mongo'ya dokunma (modülerliği kırar).
 - ❌ Kalibre ağırlıkları in-sample sonuca göre benimseme — sadece out-of-sample marjla.
-- ❌ Gözlem algosunu (piotroski/analyst/qvm/low_risk) `scoring_algos`'a koyma — DIAGNOSTİK.
+- ❌ Gözlem algosunu **OOS-marj + DSR kanıtı OLMADAN** `scoring_algos`'a koyma. (Residüel momentum/H6
+  bu kanıtla terfi etti — istisna değil, kuralın kendisi: yalnız çift-kapıyı geçen benimsenir.)

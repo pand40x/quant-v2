@@ -4,7 +4,7 @@ Sözleşme: `Algorithm.compute(ctx) -> AlgorithmResult(score, features, version)
 `score` 0-100 **veya None**. Stateless. **`score=None ≠ 0`** — pattern yok / kapı
 geçilemedi demektir, "kötü hisse" değil. Features None'da bile dolar (açıklanabilirlik).
 
-## Skorlayan faktörler (8) — `combined_score`'u besler
+## Skorlayan faktörler (9) — `combined_score`'u besler
 
 | Algoritma | id | Ağırlık | Temel fikir | Kapı (gate) |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ geçilemedi demektir, "kötü hisse" değil. Features None'da bile dolar (açık
 | Mean Reversion RSI | `mean_reversion_rsi` | 2% | 100−RSI, z-skor düzeltmeli (aşırı satım sıçraması) | ≥141 bar |
 | Kısa Momentum 3-1 | `short_momentum_3_1` | 2% | 3 ay getiri, son ay atla | ≥5 ay-sonu |
 | Göreli Kırılım | `relative_breakout_vs_index` | 1.5% | hisse/XU100 oranı yeni 40g göreli zirve | proximity≥0.97, ret40>0 |
+| Residüel Momentum | `residual_momentum` | ~%3 | Piyasaya (XU100) arındırılmış 12-1 momentum, kesitsel rank (Blitz-Huij-Martens). **Faz 4/H6 — OOS+DSR ile gözlemden terfi** | ≥273 bar + endeks |
 
 Çekirdek ~%87, rally-catch sleeve ~%13. Ağırlıklar **başlangıç hipotezi** —
 backtest ile doğrulanır.
@@ -59,7 +60,6 @@ XU100 ≥200 bar gerekir. **PANIC**: XU100 60g ATR/close>0.04 VEYA USDTRY 20g vo
 | **Değer (E/P+B/P)** | `value_composite` | fundamentals+fiyat | Kazanç getirisi + defter/piyasa, kesitsel avg-rank (banka/sigorta hariç) — Faz 4/H1 |
 | **Brüt Kârlılık** | `gross_profitability` | fundamentals | Brüt kâr ÷ toplam aktif (Novy-Marx; banka/sigorta hariç) — Faz 4/H4 |
 | **Düşük Volatilite** | `low_volatility` | fiyat | 120g gerçekleşen oynaklığın tersi (BAB long bacağı) — Faz 4/H5 |
-| **Residüel Momentum** | `residual_momentum` | fiyat+endeks | Piyasaya (XU100) arındırılmış 12-1 momentum (Blitz-Huij-Martens) — Faz 4/H6; OOS+DSR geçti, scoring adayı |
 | Analist Konsensüsü | `analyst_consensus` | analist | Hedef fiyat upside × öneri eğilimi |
 | **Yabancı Akışı** | `foreign_flow` | İş Yatırım | Yabancı oranı değişimi (akıllı para). BIST'e özgü, yfinance'te yok |
 | **Sermaye Sulandırma** | `dilution_flag` | İş Yatırım | Yakın bedelli artırım = sulandırma (olay-tarihli, PIT-güvenli) |

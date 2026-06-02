@@ -480,7 +480,7 @@ yetersiz. Adoptasyon mekanizması artık DSR-kapılı (H9) — gelecekte daha ç
 
 | Hipotez | OOS Sharpe (test) | DSR | 3-blok tutarlı? | Karar |
 |---|---:|---:|---|---|
-| **H6 residüel momentum (ADD)** | **2.62** | **0.975** (4457-deneme deflate) | **EVET (3/3 blok)** | ✅ **çift kapıyı GEÇTİ** |
+| **H6 residüel momentum (ADD)** | **2.62** | **0.975** (4457-deneme deflate) | **EVET (3/3 blok)** | ✅ GEÇTİ → **BENİMSENDİ** |
 | H6 residüel momentum (SWAP) | 2.95 | 0.9999 | 2/3 blok (blok1 ~başabaş) | ✅ geçti (daha değişken) |
 | H8 sektör-nötr momentum | 1.93 | 0.99 | — | ❌ default altında |
 | H7 turnover / histeresis | band-yok 2.07 (turnover %48) → band-35 1.94 (%42) | — | — | ❌ band Sharpe'ı düşürüyor |
@@ -492,10 +492,12 @@ tam-dönem 1.65 vs 1.49, +0.16). DSR 4457 ağırlık denemesine karşı deflate 
 seçim yanlılığına dayanıklı. **H7 turnover ölçümü (yan kazanç):** üretim ~**%48 aylık turnover**;
 no-trade bandı %42'ye indiriyor ama net Sharpe düşüyor → benimsenmedi.
 
-**Karar:** residüel momentum **gözlemde** tutuluyor. Scoring'e alınması canlı motoru değiştirir
-(pick'ler + etiketler + backtest) → kullanıcı onayı + ek validasyon (tam 3yr backtest) ister.
-**Kampanya net çıktısı: 9 yapı/faktör hipotezinden 8'i default'u geçemedi; residüel momentum
-gerçek ve sağlam tek aday.** Artık **12 gözlem faktörü.** CLI `calibrate-briefing`;
+**Karar:** residüel momentum **scoring'e BENİMSENDİ** (kullanıcı onayı + tam-backtest doğrulamasıyla).
+Production artık **9-faktör** (residüel %3 ham ağırlık, kesitsel-rank; combiner Σ=1.03'e normalize).
+Tam 3yr standart backtest: **%73.8→%83.3 CAGR · 1.90→2.11 Sharpe · −%20.6→−%17.2 maks-düşüş ·
+win-rate %69→%75**, etiketler sağlam (max combined ~72, recalibrasyon gerekmedi). **Kampanya net
+çıktısı: 9 yapı/faktör hipotezinden yalnız residüel momentum çift kapıyı geçti ve benimsendi;
+diğer 8'i gözlemde.** Artık **9 scoring + 11 gözlem** faktörü. CLI `calibrate-briefing`;
 `calibration_runs` experiment=`briefing_rest`.
 
 ---

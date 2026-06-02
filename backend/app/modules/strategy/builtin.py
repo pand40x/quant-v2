@@ -16,6 +16,7 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "mean_reversion_rsi",
         "short_momentum_3_1",
         "relative_breakout_vs_index",
+        "residual_momentum",
     ],
     weights={
         "momentum_12_1": 0.305,
@@ -26,6 +27,10 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "mean_reversion_rsi": 0.02,
         "short_momentum_3_1": 0.02,
         "relative_breakout_vs_index": 0.015,
+        # Faz 4 / briefing H6: market-orthogonalized momentum (Blitz-Huij-Martens).
+        # Adopted at a modest weight — the validated seed config that beat default OOS
+        # across all 3 time blocks (DSR-deflated). combiner normalizes by Σweights (1.03).
+        "residual_momentum": 0.03,
     },
     combiner_policy="missing_as_zero",
     # Bank quality veto needs point-in-time bank ratios; we only have a current
@@ -41,7 +46,6 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "value_composite",
         "gross_profitability",
         "low_volatility",
-        "residual_momentum",
         "foreign_flow",
         "dilution_flag",
         "bank_quality",

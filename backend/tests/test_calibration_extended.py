@@ -1,9 +1,6 @@
-"""DB-free tests for the Phase-3 extended (11-factor) calibration API.
-
-Builds synthetic Frame objects and checks that the generalized optimizer/evaluate
-machinery infers the factor count from the frame score matrix, stays normalized,
-and is deterministic for a fixed seed.
-"""
+"""DB-free tests for the generalized (extended) calibration API. Factor-count
+agnostic — derives counts from cal.ALGO_IDS / cal.EXTENDED_IDS so it survives factor
+changes (e.g. residual_momentum promoted to scoring in Faz 4)."""
 import numpy as np
 import pandas as pd
 
@@ -19,60 +16,53 @@ from app.modules.backtest.calibration import (
     weights_dict,
 )
 
+_K = len(EXTENDED_IDS)
 
-def _frames(n_frames=24, n_syms=30, n_algos=11, seed=0):
+
+def _frames(n_frames=24, n_syms=30, n_algos=_K, seed=0):
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2022-09-01", periods=n_frames, freq="MS")
     out = []
     for d in dates:
         scores = rng.uniform(0, 100, size=(n_syms, n_algos))
-        # one column carries signal correlated with forward return
-        signal = scores[:, 0] / 100.0
+        signal = scores[:, 0] / 100.0  # one column correlates with forward return
         fwd = 0.02 * (signal - 0.5) + rng.normal(0, 0.04, n_syms)
-        out.append(
-            Frame(
-                date=d,
-                regime="NORMAL",
-                scores=scores,
-                atr_pct=rng.uniform(1, 5, n_syms),
-                sector_codes=rng.integers(0, 6, n_syms),
-                symbol_codes=np.argsort(np.argsort(rng.permutation(n_syms))),
-                fwd_ret=fwd,
-                bench_ret=float(rng.normal(0.01, 0.03)),
-            )
-        )
+        out.append(Frame(
+            date=d, regime="NORMAL", scores=scores, atr_pct=rng.uniform(1, 5, n_syms),
+            sector_codes=rng.integers(0, 6, n_syms),
+            symbol_codes=np.argsort(np.argsort(rng.permutation(n_syms))),
+            fwd_ret=fwd, bench_ret=float(rng.normal(0.01, 0.03)),
+        ))
     return out
 
 
 def test_extended_ids_and_seed_weights():
-    assert EXTENDED_IDS[:8] == list(cal.ALGO_IDS)
-    assert EXTENDED_IDS[8:] == EXTENDED_ADDED == [
+    n_base = len(cal.ALGO_IDS)
+    assert EXTENDED_IDS[:n_base] == list(cal.ALGO_IDS)
+    assert EXTENDED_IDS[n_base:] == EXTENDED_ADDED == [
         "vol_filter", "low_risk_momentum", "quality_value_momentum"
     ]
-    assert len(EXTENDED_DEFAULT_W) == 11
+    assert len(EXTENDED_DEFAULT_W) == n_base + len(EXTENDED_ADDED)
     assert abs(EXTENDED_DEFAULT_W.sum() - 1.0) < 1e-9
-    # added factors get small seed weights; core momentum stays the largest
-    assert EXTENDED_DEFAULT_W[8] > 0 and EXTENDED_DEFAULT_W[8] < 0.05
-    assert EXTENDED_DEFAULT_W.argmax() == 0  # momentum_12_1 still dominant
+    assert 0 < EXTENDED_DEFAULT_W[n_base] < 0.05   # first added factor = small seed
+    assert EXTENDED_DEFAULT_W.argmax() == 0         # momentum_12_1 still dominant
 
 
-def test_optimize_infers_11_factors_and_normalizes():
-    frames = _frames(n_algos=11, seed=1)
+def test_optimize_infers_factor_count_and_normalizes():
+    frames = _frames(seed=1)
     w, sharpe, trials = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
-    assert w.shape == (11,)
-    assert len(trials) > 0  # search trials collected for Deflated-Sharpe deflation
+    assert w.shape == (_K,)
     assert abs(w.sum() - 1.0) < 1e-9
     assert (w >= 0).all()
-    assert isinstance(sharpe, float)
+    assert isinstance(sharpe, float) and len(trials) > 0
 
 
-def test_optimize_robust_infers_11_factors_and_normalizes():
-    frames = _frames(n_algos=11, seed=2)
+def test_optimize_robust_infers_factor_count_and_normalizes():
+    frames = _frames(seed=2)
     w, _ = optimize_robust(frames, n_random=200, seed=23, default_w=EXTENDED_DEFAULT_W)
-    assert w.shape == (11,)
+    assert w.shape == (_K,)
     assert abs(w.sum() - 1.0) < 1e-9
-    # core floor (first 4 factors) is respected
-    assert w[:4].sum() >= 0.55 - 1e-6
+    assert w[:4].sum() >= 0.55 - 1e-6  # core floor (first 4 factors)
 
 
 def test_optimize_is_deterministic():
@@ -91,8 +81,9 @@ def test_evaluate_and_weights_dict_for_extended():
     assert abs(sum(wd.values()) - 1.0) < 1e-3
 
 
-def test_eight_factor_default_w_unchanged():
-    # the existing 8-factor API must be untouched
-    assert len(cal.ALGO_IDS) == 8
-    assert len(cal.DEFAULT_W) == 8
-    assert abs(cal.DEFAULT_W.sum() - 1.0) < 1e-9
+def test_production_default_w():
+    # Faz4/H6: residual_momentum promoted to scoring (9 factors). DEFAULT_W need not sum
+    # to 1.0 — the missing_as_zero combiner normalizes by Σweights.
+    assert len(cal.ALGO_IDS) == len(cal.DEFAULT_W)
+    assert "residual_momentum" in cal.ALGO_IDS
+    assert cal.DEFAULT_W.sum() > 0

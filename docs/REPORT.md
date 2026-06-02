@@ -1,7 +1,8 @@
 # BIST Quant Scanner — Backtest Raporu
 
-> **⚠️ GÜNCELLEME (Faz 4, 2026-06):** Güncel standart koşu **CAGR %73.8 · Sharpe 1.90 ·
-> maks-düşüş −%20.6 · excess +%26.3/yıl** vs BIST100 %47.5 / 1.55. Faz 4'te yfinance'in
+> **⚠️ GÜNCELLEME (Faz 4, 2026-06):** Güncel standart koşu (**9-faktör** — H6 residüel momentum
+> scoring'e eklendi): **CAGR %83.3 · Sharpe 2.11 · maks-düşüş −%17.2 · excess +%35.7/yıl** vs
+> BIST100 %47.5 / 1.55. (Residüel momentum öncesi 8-faktör repair-sonrası %73.8 / 1.90 / −%20.6.) Faz 4'te yfinance'in
 > geri-düzeltmediği **16 split/bedelsiz artefaktı** (`repair-prices`) temizlendi — en zararlısı
 > 2024-07'de tutulan **CCOLA**'nın sahte −%90 çöküşüydü; bu, eski %67.3 / −%27.9 sayısını
 > performanstan DÜŞÜK gösteriyordu (maks-düşüşün ~7 puanı bu tek artefakttı). Detay:

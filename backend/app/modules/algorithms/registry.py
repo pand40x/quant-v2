@@ -36,6 +36,7 @@ SCORING: list[Algorithm] = [
     MeanReversionRSI(),
     ShortMomentum3_1(),
     RelativeBreakoutVsIndex(),
+    ResidualMomentum(),  # Faz 4/H6 — promoted from observability (OOS+DSR passed)
 ]
 
 # Observability algorithms run every pass and populate Signal.scores, but do NOT
@@ -50,7 +51,6 @@ OBSERVABILITY: list[Algorithm] = [
     ValueComposite(),
     GrossProfitability(),
     LowVolatility(),
-    ResidualMomentum(),
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),
