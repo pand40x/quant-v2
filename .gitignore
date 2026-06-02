@@ -17,3 +17,6 @@ frontend/.vite/
 # OS / editor
 .DS_Store
 *.log
+
+# Local harness / preview tooling
+.claude/
