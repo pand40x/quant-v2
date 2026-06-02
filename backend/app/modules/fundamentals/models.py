@@ -32,13 +32,15 @@ class Fundamentals(Document):
 
 
 class AnalystData(Document):
-    """Analyst consensus snapshot (upsert per symbol)."""
+    """Analyst consensus snapshot (upsert per symbol). Source: yfinance or isyatirim."""
 
     symbol: str
     target_mean: float | None = None
     n_analysts: int | None = None
     rec_key: str | None = None
+    upside: float | None = None
     last_price: float | None = None
+    source: str = "yfinance"
     fetched_at: datetime
 
     class Settings:

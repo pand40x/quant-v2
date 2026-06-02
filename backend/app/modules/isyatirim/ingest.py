@@ -7,10 +7,18 @@ from pymongo import UpdateOne
 
 from app.core.db import init_db
 from app.modules.fundamentals.ingest import EXCLUDED_SECTORS
+from app.modules.fundamentals.models import AnalystData
 from app.modules.isyatirim import source
 from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
 from app.modules.universe.repository import all_sectors
 from app.modules.universe.seed import scoring_universe
+
+# İş Yatırım ONERI (Turkish) → english rec_key used by analyst_consensus factor
+_ONERI = {
+    "GÜÇLÜ AL": "strong_buy", "GUCLU AL": "strong_buy", "AL": "buy", "EKLE": "buy",
+    "BİRİKTİR": "buy", "BIRIKTIR": "buy", "TUT": "hold", "NÖTR": "hold", "NOTR": "hold",
+    "AZALT": "underperform", "SAT": "sell", "GÜÇLÜ SAT": "strong_sell", "GUCLU SAT": "strong_sell",
+}
 
 # MaliTablo itemCode → fundamentals field (XI_29 taxonomy, verified live)
 ITEM_MAP = {
@@ -57,7 +65,8 @@ _KIND = {"01": "bedelli", "02": "bedelsiz", "03": "bedelli_bedelsiz", "04": "tem
 
 async def ingest_capital_events(symbols: list[str]) -> dict:
     col = CapitalEvent.get_pymongo_collection()
-    ok, failed = 0, []
+    acol = AnalystData.get_pymongo_collection()
+    ok, failed, analyst_n = 0, [], 0
     for i, sym in enumerate(symbols, 1):
         try:
             events = await asyncio.to_thread(source.fetch_capital_events, sym)
@@ -80,13 +89,30 @@ async def ingest_capital_events(symbols: list[str]) -> dict:
                     {"symbol": sym, "event_date": ed, "kind": kind}, {"$set": doc}, upsert=True))
             if ops:
                 await col.bulk_write(ops, ordered=False)
+            # İş Yatırım analyst view (ONERI/HEDEF_FIYAT) — same response, current values
+            rec = next((e for e in events if e.get("ONERI") or e.get("HEDEF_FIYAT")), None)
+            if rec:
+                target = source.parse_tr_number(rec.get("HEDEF_FIYAT"))
+                if target:
+                    await acol.update_one(
+                        {"symbol": sym},
+                        {"$set": {
+                            "symbol": sym, "target_mean": target,
+                            "rec_key": _ONERI.get(str(rec.get("ONERI") or "").strip().upper()),
+                            "upside": source.parse_tr_number(rec.get("GETIRI_POT")),
+                            "n_analysts": None, "source": "isyatirim",
+                            "fetched_at": datetime.now(UTC),
+                        }},
+                        upsert=True,
+                    )
+                    analyst_n += 1
             ok += 1
         except Exception as e:  # noqa: BLE001
             failed.append(sym)
             print(f"  ! {sym}: {e}")
         if i % 30 == 0:
-            print(f"  ...{i}/{len(symbols)} (ok={ok} failed={len(failed)})")
-    return {"ok": ok, "failed": failed}
+            print(f"  ...{i}/{len(symbols)} (ok={ok} analyst={analyst_n} failed={len(failed)})")
+    return {"ok": ok, "analyst": analyst_n, "failed": failed}
 
 
 # ---- MaliTablo annual financials (PIT-stamped) ----

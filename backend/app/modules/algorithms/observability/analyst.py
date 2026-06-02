@@ -19,7 +19,8 @@ class AnalystConsensus(Algorithm):
 
     def compute(self, ctx: SymbolContext) -> AlgorithmResult:
         a = ctx.analyst
-        if not a or not a.get("n_analysts"):
+        # Accept yfinance (has n_analysts) OR İş Yatırım (target + rec, no n_analysts).
+        if not a or not a.get("target_mean"):
             return self._none()
         price = float(ctx.prices["close"].iloc[-1]) if len(ctx.prices) else None
         target = a.get("target_mean")
@@ -28,8 +29,7 @@ class AnalystConsensus(Algorithm):
         upside = target / price - 1.0
         tilt = REC_TILT.get((a.get("rec_key") or "none").lower(), 0.5)
         score = score_high(upside, -0.10, 0.50) * 0.6 + tilt * 100.0 * 0.4
-        return AlgorithmResult(
-            score=float(score),
-            features={"target_upside": float(upside), "n_analysts": float(a["n_analysts"])},
-            version=self.version,
-        )
+        feats = {"target_upside": float(upside)}
+        if a.get("n_analysts"):
+            feats["n_analysts"] = float(a["n_analysts"])
+        return AlgorithmResult(score=float(score), features=feats, version=self.version)
