@@ -25,7 +25,8 @@ MongoDB: `mongodb://localhost:27017`, DB `quant_v2`. Mevcut docker container
 
 ## Mimari (detay: docs/ARCHITECTURE.md)
 `core` (config/db/clock) · `domain` (saf tipler) · `modules/{market_data, universe,
-algorithms, strategy, pipeline, backtest, signals, fundamentals}` · `api` · `cli`.
+algorithms, strategy, pipeline, backtest, signals, fundamentals, isyatirim, bank_data}`
+· `api` · `cli`.
 - Beanie/Mongo **yalnızca** `*/repository.py`'lerde. Algoritmalar & pipeline saf.
 - `domain/` hiçbir I/O import etmez. Algoritmalar `compute(ctx) -> AlgorithmResult`.
 
@@ -70,8 +71,14 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash
   inline script index.html'de, lightweight-charts tema-duyarlı). Light hâlâ varsayılan.
-- Veri genişletme araştırmaları: docs/research/{isyatirim-data, bank-insurance-data}.md
-  (İş Yatırım endpoint'leri + yabancı-akış faktörü; TBB/BDDK/KAP/TSB banka-sigorta planı).
+- Veri genişletme araştırmaları **uygulandı** (docs/REPORT-ISYATIRIM.md): `modules/isyatirim`
+  (MaliTablo financials anonim, yabancı-oranı snapshot + sermaye olayları session'lı) → yeni
+  gözlem faktörleri `foreign_flow`, `dilution_flag`; `bank_quality` (banka, seed 7 + TBB parser
+  `modules/bank_data`). CLI: `ingest-isyatirim`, `ingest-bank-ratios`. Yeni koleksiyonlar:
+  isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 8 gözlem faktörü.
+  İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
+  PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
+  link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.
 - Standart backtest güncel: **CAGR %67.3** (ilk %84 Koza-fix öncesiydi; TRALT evrene
   girince 2023-06 outlier'ı düştü — docs/REPORT.md notu).
 

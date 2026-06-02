@@ -57,8 +57,13 @@ XU100 ≥200 bar gerekir. **PANIC**: XU100 60g ATR/close>0.04 VEYA USDTRY 20g vo
 | Piotroski F-Skor | `piotroski_fscore` | fundamentals | 9-kriterli bilanço kalitesi (banka/sigorta hariç) |
 | Kalite-Değer-Momentum | `quality_value_momentum` | fundamentals+fiyat | ROA + kazanç getirisi + momentum |
 | Analist Konsensüsü | `analyst_consensus` | analist | Hedef fiyat upside × öneri eğilimi |
+| **Yabancı Akışı** | `foreign_flow` | İş Yatırım | Yabancı oranı değişimi (akıllı para). BIST'e özgü, yfinance'te yok |
+| **Sermaye Sulandırma** | `dilution_flag` | İş Yatırım | Yakın bedelli artırım = sulandırma (olay-tarihli, PIT-güvenli) |
+| **Banka Kalitesi** | `bank_quality` | TBB/seed | SYR/NPL/ROE/NIM/gider-gelir (sadece banka sektörü) |
 
-Veriler yfinance'ten ingest edilir (`fundamentals`, `analyst_data` koleksiyonları).
-**Banka & Sigorta Kalitesi kasıtlı yok** — point-in-time verileri sonraki oturumlarda
-sağlanacak (`fundamentals.ingest.EXCLUDED_SECTORS`). Bir gözlem algosunun scoring'e
-terfisi yalnızca out-of-sample backtest kanıtıyla olur (bkz. docs/BACKTEST.md kalibrasyon).
+Veriler yfinance (`fundamentals`, `analyst_data`) + **İş Yatırım** (`isyatirim_financials`,
+`foreign_ratio_history`, `capital_events`; modül `modules/isyatirim`) + **TBB/seed**
+(`bank_quarterly_ratios`; parser `modules/bank_data`) kaynaklarından ingest edilir.
+**Banka Kalitesi artık açık** (seed'le 7 büyük banka; TBB Excel verilince genişler).
+Sigorta hâlâ kapalı. Bir gözlem algosunun scoring'e terfisi yalnızca out-of-sample
+backtest kanıtıyla olur (bkz. docs/BACKTEST.md kalibrasyon).
