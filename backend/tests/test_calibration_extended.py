@@ -58,8 +58,9 @@ def test_extended_ids_and_seed_weights():
 
 def test_optimize_infers_11_factors_and_normalizes():
     frames = _frames(n_algos=11, seed=1)
-    w, sharpe = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
+    w, sharpe, trials = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
     assert w.shape == (11,)
+    assert len(trials) > 0  # search trials collected for Deflated-Sharpe deflation
     assert abs(w.sum() - 1.0) < 1e-9
     assert (w >= 0).all()
     assert isinstance(sharpe, float)
@@ -76,8 +77,8 @@ def test_optimize_robust_infers_11_factors_and_normalizes():
 
 def test_optimize_is_deterministic():
     frames = _frames(seed=3)
-    w1, _ = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
-    w2, _ = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
+    w1, _, _ = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
+    w2, _, _ = optimize(frames, n_random=200, seed=7, default_w=EXTENDED_DEFAULT_W)
     assert np.allclose(w1, w2)
 
 

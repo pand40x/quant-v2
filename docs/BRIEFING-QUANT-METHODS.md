@@ -420,6 +420,15 @@ protokolünde TEST (OOS) Sharpe'ında üretim default'unu **≥ 0.10 marjla** ge
 - **OOS validasyon:** Kendi-doğrulayan (metodoloji). Bilinen overfit varyant (Faz 3 ext_free)
   üzerinde DSR'nin onu düzgün reddettiğini göster.
 - **Veri/look-ahead riski:** Yok (veri değil yöntem). Düşük maliyet, yüksek "araç" değeri.
+- **SONUÇ (Faz 4'te UYGULANDI):** (a) Probabilistic + Deflated Sharpe `calibration.py`'ye
+  eklendi (kendi-içinde normal CDF/ppf — scipy bağımlılığı yok). Her adopsiyon kararına
+  **ikinci kapı**: bir aday ancak OOS marjı **≥0.10 VE** DSR **≥0.90** ise benimsenir.
+  (b) train/test sınırına **embargo=1 frame** (1-aylık ileri-getiri çakışması) eklendi.
+  **Kanıt (kendi-doğrulama):** 8-faktör kalibrasyonda en iyi aday PSR=**0.98** ama
+  DSR=**0.66** — 4457 ağırlık denemesiyle deflate edildi → seçim yanlılığı doğru cezalandı,
+  default korundu. H1 değer deneyi DSR≈0.90 sınırında + marj +0.06<0.10 → yine gözlemde
+  (verdict rigora dayanıklı). CPCV (çoklu OOS yol) ileriye bırakıldı. Artık tüm faktör/ağırlık
+  kararları DSR-kapılı.
 
 ---
 

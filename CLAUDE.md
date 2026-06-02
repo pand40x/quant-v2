@@ -90,6 +90,12 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   gözlemde** (IC +0.046, t=1.37; 44-ay zayıf). Yan-düzeltme: `signals/compute.py:_merge_funds`
   field-level birleştirme yfinance `shares`'ini koruyor → value+qvm canlı kapsam **6→234/261**.
   DIAGNOSTİK artık 9 gözlem faktörü.
+- **H9 validasyon rigoru (brifing → uygulandı):** Probabilistic + Deflated Sharpe (Bailey-LdP,
+  scipy'siz normal CDF/ppf) + train/test **embargo**. Adopsiyon artık **çift kapı**: OOS marj
+  ≥0.10 **VE** DSR ≥0.90. Kanıt: 8-faktör kalibrasyonda en iyi aday PSR 0.98 ama **DSR 0.66**
+  (4457 deneme deflate) → default korundu (seçim yanlılığı cezalandırılır). `calibrate` ve
+  `calibrate-value` kararları PSR/DSR raporluyor. Sonraki brifing adımları: H3 standardizasyon,
+  H4 kalite, H5 düşük-vol.
 
 ## Frontend tema & araştırma
 - **Dark tema** mevcut (toggle, localStorage `quant-theme`, `darkMode:class`, anti-flash

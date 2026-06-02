@@ -12,6 +12,7 @@ out-of-sample (anti-overfitting).
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC
 
@@ -185,6 +186,93 @@ def factor_ic(frames: list[Frame], col: int) -> dict:
     return {"mean_ic": round(float(arr.mean()), 4), "t_stat": round(t, 2), "n": len(arr)}
 
 
+# --- H9: validation rigor — Probabilistic & Deflated Sharpe (Bailey-LdP) -----
+_EULER = 0.5772156649015329  # Euler-Mascheroni
+
+
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def _norm_ppf(p: float) -> float:
+    """Inverse standard-normal CDF (Acklam rational approximation, |err|<1.2e-9)."""
+    if p <= 0.0:
+        return -math.inf
+    if p >= 1.0:
+        return math.inf
+    a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2,
+         1.383577518672690e2, -3.066479806614716e1, 2.506628277459239e0]
+    b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2,
+         6.680131188771972e1, -1.328068155288572e1]
+    c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838e0,
+         -2.549732539343734e0, 4.374664141464968e0, 2.938163982698783e0]
+    d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996e0,
+         3.754408661907416e0]
+    plow, phigh = 0.02425, 1 - 0.02425
+    if p < plow:
+        q = math.sqrt(-2 * math.log(p))
+        return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)
+    if p <= phigh:
+        q = p - 0.5
+        r = q * q
+        return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)
+    q = math.sqrt(-2 * math.log(1 - p))
+    return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)
+
+
+def _sharpe_moments(returns: list[float]) -> tuple[float, int, float, float]:
+    """Per-period (non-annualized) Sharpe, n, skew, kurtosis (non-excess; normal=3)."""
+    a = np.asarray(returns, dtype=float)
+    n = len(a)
+    if n < 2:
+        return 0.0, n, 0.0, 3.0
+    mu, sd = a.mean(), a.std(ddof=1)
+    if sd == 0:
+        return 0.0, n, 0.0, 3.0
+    z = (a - mu) / a.std(ddof=0)
+    return float(mu / sd), n, float((z**3).mean()), float((z**4).mean())
+
+
+def probabilistic_sharpe(sr: float, n: int, skew: float, kurt: float, sr_ref: float = 0.0) -> float:
+    """P(true per-period Sharpe > sr_ref) given observed sr, n, skew, kurt."""
+    if n < 2:
+        return 0.0
+    denom = math.sqrt(max(1e-12, 1.0 - skew * sr + (kurt - 1.0) / 4.0 * sr * sr))
+    return _norm_cdf((sr - sr_ref) * math.sqrt(n - 1) / denom)
+
+
+def deflated_sharpe(sr: float, n: int, skew: float, kurt: float, n_trials: int, sr_var: float) -> float:
+    """DSR: PSR against the expected MAX Sharpe of N independent zero-skill trials
+    (penalizes selecting the best of many weight candidates)."""
+    if n_trials < 2 or sr_var <= 0:
+        return probabilistic_sharpe(sr, n, skew, kurt, 0.0)
+    sd_sr = math.sqrt(sr_var)
+    sr_star = sd_sr * (
+        (1 - _EULER) * _norm_ppf(1 - 1.0 / n_trials)
+        + _EULER * _norm_ppf(1 - 1.0 / (n_trials * math.e))
+    )
+    return probabilistic_sharpe(sr, n, skew, kurt, sr_star)
+
+
+DSR_MIN = 0.90  # adopt a searched variant only if its OOS Deflated Sharpe clears this
+
+
+def _adoption_dsr(test_frames: list[Frame], w: np.ndarray, trials_annual: np.ndarray) -> dict:
+    """PSR + DSR for weight `w` on its TEST returns, deflated by the search breadth
+    (`trials_annual` = annualized Sharpes optimize evaluated; converted to per-period)."""
+    port, _ = _period_returns(test_frames, w, settings.backtest_top_n, settings.backtest_sector_cap)
+    sr, n, skew, kurt = _sharpe_moments(port)
+    trials_pp = np.asarray(trials_annual, dtype=float) / np.sqrt(12.0)
+    n_trials = int(len(trials_pp))
+    sr_var = float(trials_pp.var(ddof=1)) if n_trials > 1 else 0.0
+    return {
+        "per_period_sharpe": round(sr, 4), "n": n, "skew": round(skew, 3),
+        "kurtosis": round(kurt, 3), "n_trials": n_trials,
+        "psr": round(probabilistic_sharpe(sr, n, skew, kurt, 0.0), 4),
+        "dsr": round(deflated_sharpe(sr, n, skew, kurt, n_trials, sr_var), 4),
+    }
+
+
 def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> tuple[list[float], list[float]]:
     denom = w.sum()
     buy_thr = settings.label_buy
@@ -250,7 +338,7 @@ def _sharpe(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) -> float:
 def optimize(
     frames: list[Frame], n_random: int = 4000, cap_weight: float = 0.35, seed: int = 7,
     default_w: np.ndarray | None = None,
-) -> tuple[np.ndarray, float]:
+) -> tuple[np.ndarray, float, np.ndarray]:
     """Random simplex search (deterministic seed) + coordinate-ascent refine.
     Objective: TRAIN Sharpe. Caps any single weight to avoid degenerate solutions.
     `k` is inferred from the frame score matrix so this works for any factor set."""
@@ -271,10 +359,13 @@ def optimize(
         alpha = np.ones(k) * scales[rng.integers(len(scales))]
         candidates.append(norm(rng.dirichlet(alpha)))
 
+    trials: list[float] = []
     best_w = default_w.copy()
     best_s = _sharpe(frames, best_w, top_n, cap)
+    trials.append(best_s)
     for w in candidates:
         s = _sharpe(frames, w, top_n, cap)
+        trials.append(s)
         if s > best_s:
             best_s, best_w = s, w
 
@@ -293,13 +384,14 @@ def optimize(
                     continue
                 w = norm(w)
                 s = _sharpe(frames, w, top_n, cap)
+                trials.append(s)
                 if s > best_s + 1e-9:
                     best_s, best_w, improved = s, w, True
         if not improved:
             step /= 2
             if step < 0.005:
                 break
-    return best_w, best_s
+    return best_w, best_s, np.array(trials, dtype=float)
 
 
 CORE_N = 4  # first 4 ids are the core (momentum_12_1, trend_leaders, fifty_two_week, sector_rotation_short)
@@ -387,9 +479,11 @@ def shrink(w_opt: np.ndarray, alpha: float) -> np.ndarray:
     return w / w.sum()
 
 
-def split(frames: list[Frame], train_frac: float = 0.6) -> tuple[list[Frame], list[Frame]]:
+def split(frames: list[Frame], train_frac: float = 0.6, embargo: int = 0) -> tuple[list[Frame], list[Frame]]:
+    """Chronological split. `embargo` drops that many frames at the boundary so the
+    train's last forward-return label (one rebalance horizon) can't leak into test."""
     n = int(len(frames) * train_frac)
-    return frames[:n], frames[n:]
+    return frames[:n], frames[n + embargo:]
 
 
 def walk_forward(
@@ -412,7 +506,7 @@ def walk_forward(
         test = frames[test_start:test_end]
         if len(train) < 6 or len(test) < 3:
             continue
-        w, _ = optimize(train, n_random=1500, seed=11 + f, default_w=default_w)
+        w, _, _ = optimize(train, n_random=1500, seed=11 + f, default_w=default_w)
         out.append({
             "fold": f + 1,
             "train_period": f"{train[0].date.date()}→{train[-1].date.date()}",
@@ -436,9 +530,9 @@ SHARPE_MARGIN = 0.10  # adopt non-default only if it beats default test Sharpe b
 async def run_calibration() -> dict:
     await init_db()
     frames = await precompute_frames()
-    train, test = split(frames, 0.6)
+    train, test = split(frames, 0.6, embargo=1)
 
-    w_free, _ = optimize(train)  # unconstrained — expected to overfit
+    w_free, _, trials = optimize(train)  # unconstrained — expected to overfit
     w_robust, _ = optimize_robust(train)  # constrained + consistency objective
 
     candidates = {
@@ -450,11 +544,15 @@ async def run_calibration() -> dict:
     train_metrics = {k: evaluate(train, w) for k, w in candidates.items()}
     test_metrics = {k: evaluate(test, w) for k, w in candidates.items()}
 
-    # Decision: pick best TEST Sharpe; adopt over default only with a margin.
+    # Decision: best non-default TEST Sharpe; adopt only with a margin AND a Deflated
+    # Sharpe gate (penalizes the thousands of weight candidates the search tried).
     default_test_sharpe = test_metrics["default"]["sharpe"]
-    ranked = sorted(test_metrics.items(), key=lambda kv: -kv[1]["sharpe"])
-    best_name, best_m = ranked[0]
-    adopt = best_name != "default" and best_m["sharpe"] >= default_test_sharpe + SHARPE_MARGIN
+    nondefault = [k for k in candidates if k != "default"]
+    best_name = max(nondefault, key=lambda k: test_metrics[k]["sharpe"])
+    best_m = test_metrics[best_name]
+    dsr_stats = _adoption_dsr(test, candidates[best_name], trials)
+    margin_ok = best_m["sharpe"] >= default_test_sharpe + SHARPE_MARGIN
+    adopt = margin_ok and dsr_stats["dsr"] >= DSR_MIN
     chosen_name = best_name if adopt else "default"
     chosen_w = candidates[chosen_name]
 
@@ -471,10 +569,12 @@ async def run_calibration() -> dict:
             "chosen": chosen_name,
             "adopt_calibrated": adopt,
             "chosen_weights": weights_dict(chosen_w),
+            "deflated_sharpe": dsr_stats,
             "rationale": (
-                f"{best_name} best OOS Sharpe ({best_m['sharpe']:.2f}) "
-                f"{'beats' if adopt else 'does NOT beat'} default ({default_test_sharpe:.2f}) "
-                f"by margin {SHARPE_MARGIN} → keep {chosen_name}"
+                f"{best_name} best OOS Sharpe ({best_m['sharpe']:.2f}) vs default "
+                f"({default_test_sharpe:.2f}); margin≥{SHARPE_MARGIN}={margin_ok}; "
+                f"DSR {dsr_stats['dsr']:.2f}≥{DSR_MIN}={dsr_stats['dsr'] >= DSR_MIN} "
+                f"(PSR {dsr_stats['psr']:.2f}, {dsr_stats['n_trials']} trials) → keep {chosen_name}"
             ),
         },
     }
@@ -522,7 +622,7 @@ async def run_calibration_extended() -> dict:
     ext_train, ext_test = split(ext_frames, 0.6)
 
     # 11-factor optimized variants (k inferred from frames; seeded from EXTENDED_DEFAULT_W).
-    w_free, _ = optimize(ext_train, default_w=EXTENDED_DEFAULT_W)
+    w_free, _, _ = optimize(ext_train, default_w=EXTENDED_DEFAULT_W)
     w_robust, _ = optimize_robust(ext_train, default_w=EXTENDED_DEFAULT_W)
 
     # (a) baseline lives on 8-factor frames; (b)-(d) live on 11-factor frames.
@@ -607,10 +707,10 @@ async def run_calibration_value() -> dict:
     await init_db()
     base_frames = await precompute_frames()
     val_frames = await precompute_frames_value()
-    base_train, base_test = split(base_frames, 0.6)
-    val_train, val_test = split(val_frames, 0.6)
+    base_train, base_test = split(base_frames, 0.6, embargo=1)
+    val_train, val_test = split(val_frames, 0.6, embargo=1)
 
-    w_free, _ = optimize(val_train, default_w=VALUE_DEFAULT_W)
+    w_free, _, trials = optimize(val_train, default_w=VALUE_DEFAULT_W)
     w_robust, _ = optimize_robust(val_train, default_w=VALUE_DEFAULT_W)
 
     base_eval = {"train": evaluate(base_train, DEFAULT_W), "test": evaluate(base_test, DEFAULT_W)}
@@ -622,10 +722,11 @@ async def run_calibration_value() -> dict:
         test_metrics[name] = evaluate(val_test, w)
 
     base_test_sharpe = test_metrics["default_8f"]["sharpe"]
-    ranked = sorted(val_candidates, key=lambda n: -test_metrics[n]["sharpe"])
-    best = ranked[0]
+    best = max(val_candidates, key=lambda n: test_metrics[n]["sharpe"])
     best_s = test_metrics[best]["sharpe"]
-    adopt = best_s >= base_test_sharpe + SHARPE_MARGIN
+    dsr_stats = _adoption_dsr(val_test, val_candidates[best], trials)
+    margin_ok = best_s >= base_test_sharpe + SHARPE_MARGIN
+    adopt = margin_ok and dsr_stats["dsr"] >= DSR_MIN
     chosen = best if adopt else "default_8f"
 
     weights_out = {"default_8f": weights_dict(DEFAULT_W)}
@@ -654,10 +755,11 @@ async def run_calibration_value() -> dict:
             "adopt_value": adopt,
             "best_variant": best,
             "chosen_weights": weights_out[chosen],
+            "deflated_sharpe": dsr_stats,
             "rationale": (
-                f"best value variant '{best}' OOS Sharpe ({best_s:.2f}) "
-                f"{'beats' if adopt else 'does NOT beat'} 8-factor default "
-                f"({base_test_sharpe:.2f}) by margin {SHARPE_MARGIN} → keep {chosen}. "
+                f"best value variant '{best}' OOS Sharpe ({best_s:.2f}) vs 8f default "
+                f"({base_test_sharpe:.2f}); margin≥{SHARPE_MARGIN}={margin_ok}; "
+                f"DSR {dsr_stats['dsr']:.2f}≥{DSR_MIN}={dsr_stats['dsr'] >= DSR_MIN} → keep {chosen}. "
                 f"value IC(full)={ic_full['mean_ic']} t={ic_full['t_stat']}"
             ),
         },
