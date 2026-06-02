@@ -206,8 +206,10 @@ export async function fetchStockHistory(symbol: string, _days = 180): Promise<St
 export interface StockQuote {
   symbol: string
   price: number
-  ts: string
-  source?: 'intraday' | 'daily_close'
+  ts: string | null
+  source?: 'intraday' | 'daily_close' | string
+  previous_close?: number | null
+  change_pct?: number | null
 }
 
 export async function fetchStockQuote(symbol: string): Promise<StockQuote> {

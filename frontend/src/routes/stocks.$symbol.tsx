@@ -1,8 +1,9 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
+import { fetchStockQuote } from '@/lib/api'
 
 import PriceChart from '@/features/stock-detail/PriceChart'
-import QuickActions from '@/features/stock-detail/QuickActions'
 import ScoreBreakdown from '@/features/stock-detail/ScoreBreakdown'
 import TradeSetupCard from '@/features/stock-detail/TradeSetupCard'
 import WhySelectedTabs from '@/features/stock-detail/WhySelectedTabs'
@@ -107,6 +108,18 @@ function SymbolHeader({
     ? trackAndCheckDeteriorating(symbol, signal.health.label)
     : false
 
+  // Live(ish) price for the header — intraday quote, falls back to the signal's
+  // daily close when the quote endpoint is unavailable.
+  const quoteQ = useQuery({
+    queryKey: ['quote', symbol],
+    queryFn: () => fetchStockQuote(symbol),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const livePrice = quoteQ.data?.price ?? signal?.last_price ?? null
+  const liveChange = quoteQ.data?.change_pct ?? signal?.return_1d ?? null
+  const isLive = quoteQ.data?.source === 'intraday'
+
   // Severity → PageHero glow tone
   const glow: HeroGlowTone =
     !signal
@@ -158,16 +171,16 @@ function SymbolHeader({
               </span>
             )}
             {signal?.health && <SignalHealthBadge health={signal.health} />}
-            {signal && (
+            {(signal || quoteQ.data) && (
               <div className="ml-2 flex items-baseline gap-2 font-mono">
                 <span className="text-lg font-semibold tabular text-foreground">
-                  ₺{formatNumber(signal.last_price, 2)}
+                  ₺{formatNumber(livePrice, 2)}
                 </span>
                 <span
-                  className={cn('text-xs tabular', returnTone(signal.return_1d))}
-                  title={returnTooltip(signal.return_1d, '1g getiri')}
+                  className={cn('text-xs tabular', returnTone(liveChange))}
+                  title={returnTooltip(liveChange, isLive ? 'canlı 1g getiri' : '1g getiri')}
                 >
-                  bugün {formatReturnDisplay(signal.return_1d)}
+                  {isLive ? 'canlı' : 'bugün'} {formatReturnDisplay(liveChange)}
                 </span>
               </div>
             )}
@@ -184,7 +197,6 @@ function SymbolHeader({
                 </div>
               </div>
             )}
-            <QuickActions symbol={symbol} lastPrice={signal?.last_price ?? null} />
           </div>
         </div>
 

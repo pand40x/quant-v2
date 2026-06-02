@@ -1,38 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
-import { addWatchlistSymbol, fetchWatchlist, removeWatchlistSymbol } from '@/lib/api'
-
-const KEY = ['portfolio', 'watchlist'] as const
+// quant-v2 has no portfolio/watchlist backend. These are no-network stubs so
+// the scanner's watchlist star/filter degrade gracefully (always empty, no
+// failed /api/portfolio requests). Re-point at a real endpoint if/when added.
+const EMPTY = { name: 'default', symbols: [] as string[], updated_at: '' }
 
 export function useWatchlist() {
   return useQuery({
-    queryKey: KEY,
-    queryFn: fetchWatchlist,
-    staleTime: 30_000,
-    // Cross-device watchlist edits + 15-min portfolio refresh cycle.
-    refetchInterval: 15 * 60 * 1000,
-    refetchIntervalInBackground: false,
+    queryKey: ['portfolio', 'watchlist'],
+    queryFn: async () => EMPTY,
+    staleTime: Infinity,
   })
 }
 
 export function useAddToWatchlist() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (symbol: string) => addWatchlistSymbol(symbol),
-    onSuccess: (data) => {
-      qc.setQueryData(KEY, data)
-      qc.invalidateQueries({ queryKey: ['scanner'] })
-    },
-  })
+  return useMutation({ mutationFn: async (_symbol: string) => EMPTY })
 }
 
 export function useRemoveFromWatchlist() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (symbol: string) => removeWatchlistSymbol(symbol),
-    onSuccess: (data) => {
-      qc.setQueryData(KEY, data)
-      qc.invalidateQueries({ queryKey: ['scanner'] })
-    },
-  })
+  return useMutation({ mutationFn: async (_symbol: string) => EMPTY })
 }
