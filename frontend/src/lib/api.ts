@@ -322,16 +322,116 @@ export interface V2BacktestLatest {
   years: number
   rebalance: string
   top_n: number
+  sector_cap?: number | null
   slippage_bps: number
+  risk_adjustments?: {
+    atr_score_penalty_above?: number
+    atr_score_penalty_per_pct?: number
+    high_vol_atr_pct?: number
+  }
   created_at: string
   metrics: V2BacktestMetrics
   benchmark_metrics: V2BacktestMetrics
   rebalances: Array<{ date: string; picks: string[]; ret: number; benchmark_ret: number }>
+  equity_curve: Array<{ date: string; strategy: number; benchmark: number }>
 }
 export async function fetchBacktestLatest(): Promise<V2BacktestLatest> {
   const r = await fetch(`${API_BASE}/api/backtest/latest`)
   if (!r.ok) throw new Error(`Backtest alınamadı: ${r.status}`)
   return r.json() as Promise<V2BacktestLatest>
+}
+
+export interface V2BacktestDiagnosticsSummary {
+  months: number
+  beat_months: number
+  beat_rate: number
+  strategy_total_return: number
+  benchmark_total_return: number
+  excess_total_return: number
+  avg_excess: number
+  worst_excess: number
+  best_excess: number
+  verdicts: Record<string, number>
+}
+
+export interface V2BacktestDiagnosticMonthly {
+  date: string
+  month: string
+  year: number
+  strategy_ret: number
+  benchmark_ret: number
+  excess: number
+  beat_benchmark: boolean
+  verdict: string
+  regime: Regime
+  picks: string[]
+}
+
+export interface V2BacktestDiagnosticYearly {
+  year: number
+  months: number
+  beat_months: number
+  beat_rate: number
+  strategy_return: number
+  benchmark_return: number
+  excess_return: number
+  avg_excess: number
+}
+
+export interface V2BacktestDiagnosticRegime {
+  regime: Regime
+  months: number
+  beat_months: number
+  beat_rate: number
+  strategy_return: number
+  benchmark_return: number
+  excess_return: number
+  avg_excess: number
+  upside_capture: number | null
+  downside_capture: number | null
+}
+
+export interface V2BacktestRegimeCandidate {
+  candidate: string
+  months: number
+  agreement_rate: number
+  distribution: Record<string, number>
+}
+
+export interface V2BacktestDiagnostics {
+  strategy_id: string
+  start: string | null
+  end: string | null
+  summary: V2BacktestDiagnosticsSummary
+  monthly: V2BacktestDiagnosticMonthly[]
+  yearly: V2BacktestDiagnosticYearly[]
+  regimes: V2BacktestDiagnosticRegime[]
+  regime_candidates: V2BacktestRegimeCandidate[]
+}
+
+export async function fetchBacktestDiagnosticsLatest(): Promise<V2BacktestDiagnostics> {
+  const r = await fetch(`${API_BASE}/api/backtest/diagnostics/latest`)
+  if (!r.ok) throw new Error(`Backtest tanısı alınamadı: ${r.status}`)
+  return r.json() as Promise<V2BacktestDiagnostics>
+}
+
+export interface V2Calibration {
+  n_frames: number
+  train_period: string
+  test_period: string
+  train_metrics: Record<string, { sharpe: number; cagr: number }>
+  test_metrics: Record<string, { sharpe: number; cagr: number }>
+  decision: {
+    chosen: string
+    adopt_calibrated: boolean
+    rationale: string
+    deflated_sharpe?: { psr: number; dsr: number; n_trials: number } | null
+  }
+}
+export async function fetchCalibrationLatest(): Promise<V2Calibration> {
+  const r = await fetch(`${API_BASE}/api/calibration/latest`)
+  if (!r.ok) throw new Error(`Kalibrasyon alınamadı: ${r.status}`)
+  return r.json() as Promise<V2Calibration>
 }
 
 export interface LiveQuote {

@@ -59,6 +59,88 @@ def backtest():
     typer.echo(f"DONE: backtest run {out}")
 
 
+@app.command("backtest-diagnostics")
+def backtest_diagnostics():
+    """Print latest monthly/yearly BIST-vs-strategy diagnostics."""
+    import json
+
+    from app.core.db import init_db
+    from app.modules.backtest.diagnostics import build_diagnostics_payload
+    from app.modules.backtest.repository import latest_run
+    from app.modules.market_data.repository import BENCHMARK, FX, load_series
+
+    async def _run():
+        await init_db()
+        run = await latest_run()
+        if run is None:
+            return {"error": "no backtest run yet"}
+        benchmark, fx = await asyncio.gather(load_series(BENCHMARK), load_series(FX))
+        return build_diagnostics_payload(run.model_dump(exclude={"id"}), benchmark, fx)
+
+    out = asyncio.run(_run())
+    typer.echo(json.dumps(out, ensure_ascii=False, indent=2))
+
+
+@app.command("backtest-research")
+def backtest_research():
+    """Research: candidate-regime tests + underperforming month pick/factor detail."""
+    import json
+
+    from app.core.config import settings
+    from app.core.db import init_db
+    from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
+    from app.modules.backtest.repository import latest_run
+    from app.modules.market_data.repository import BENCHMARK, FX
+    from app.modules.pipeline.engine import load_full_panel
+
+    async def _run():
+        await init_db()
+        run = await latest_run()
+        if run is None:
+            return {"error": "no backtest run yet"}
+        panel, sector_of, candidates = await load_full_panel()
+        diagnostics = build_diagnostics_payload(
+            run.model_dump(exclude={"id"}), panel.get(BENCHMARK), panel.get(FX)
+        )
+        underperform = build_underperform_research(
+            diagnostics["monthly"], panel, sector_of, candidates,
+            settings.backtest_top_n, settings.backtest_sector_cap, settings.backtest_slippage_bps,
+        )
+        return {
+            "strategy_id": diagnostics["strategy_id"],
+            "start": diagnostics["start"],
+            "end": diagnostics["end"],
+            "summary": diagnostics["summary"],
+            "regime_candidate_tests": diagnostics["regime_candidate_tests"],
+            "underperform_months": underperform,
+        }
+
+    out = asyncio.run(_run())
+    typer.echo(json.dumps(out, ensure_ascii=False, indent=2))
+
+
+@app.command("backtest-experiments")
+def backtest_experiments():
+    """Research variants for single-name drag and rally-capture lag."""
+    import json
+
+    from app.modules.backtest.experiments import run_underperformance_experiments
+
+    out = asyncio.run(run_underperformance_experiments())
+    typer.echo(json.dumps(out, ensure_ascii=False, indent=2))
+
+
+@app.command("backtest-experiment-search")
+def backtest_experiment_search(limit: int = typer.Option(30, help="Number of ranked candidates to print")):
+    """Wide research search over selection, ATR, factor-tilt, and quality/low-vol candidates."""
+    import json
+
+    from app.modules.backtest.experiments import run_broad_underperformance_search
+
+    out = asyncio.run(run_broad_underperformance_search(limit=limit))
+    typer.echo(json.dumps(out, ensure_ascii=False, indent=2))
+
+
 @app.command("ingest-fundamentals")
 def ingest_fundamentals():
     """Ingest yfinance fundamentals + analyst data (banks/insurance excluded)."""

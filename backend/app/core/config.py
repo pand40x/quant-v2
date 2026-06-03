@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     veto_high_vol_cap: float = 49.99
     veto_bear_cap: float = 49.99
     high_vol_atr_pct: float = 6.0  # atr_pct above this triggers the high-vol veto
+    atr_score_penalty_above: float = 4.0
+    atr_score_penalty_per_pct: float = 6.0
 
     # Position sizing (conviction). Upper bound deliberately small.
     max_position_pct: float = 0.10
@@ -44,7 +46,7 @@ class Settings(BaseSettings):
     backtest_years: int = 3
     backtest_slippage_bps: float = 10.0  # per side; stock commission = 0
     backtest_top_n: int = 8
-    backtest_sector_cap: int = 2  # sector-aware soft cap per rebalance
+    backtest_sector_cap: int = 3  # sector-aware soft cap per rebalance
 
     # Data lookback for the engine (trading days). 420 ≈ needed for 52w + 12-1.
     price_lookback_days: int = 460

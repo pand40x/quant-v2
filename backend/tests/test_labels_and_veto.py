@@ -1,6 +1,7 @@
 from app.core.config import settings
 from app.domain.enums import Label
 from app.domain.labels import score_to_label
+from app.modules.strategy.risk_adjustments import apply_atr_score_penalty
 
 
 def test_label_thresholds():
@@ -20,3 +21,13 @@ def test_veto_caps_sit_below_strong_buy():
     assert settings.veto_panic_cap < settings.label_strong_buy
     assert score_to_label(settings.veto_high_vol_cap) == Label.BUY
     assert score_to_label(settings.veto_panic_cap) == Label.BUY
+
+
+def test_production_atr_soft_penalty_defaults():
+    assert settings.backtest_sector_cap == 3
+    assert settings.atr_score_penalty_above == 4.0
+    assert settings.atr_score_penalty_per_pct == 6.0
+
+    assert apply_atr_score_penalty(70.0, 3.5) == 70.0
+    assert apply_atr_score_penalty(70.0, 5.5) == 61.0
+    assert apply_atr_score_penalty(5.0, 7.0) == 0.0

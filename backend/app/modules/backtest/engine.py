@@ -16,6 +16,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.core.db import init_db
+from app.modules.backtest.diagnostics import rebalance_diagnostic_fields
 from app.modules.backtest.metrics import beta_alpha, metrics_from_monthly
 from app.modules.backtest.models import BacktestRun
 from app.modules.backtest.repository import save_run
@@ -64,6 +65,7 @@ async def run_standard_backtest() -> dict:
     for i in range(len(rebal) - 1):
         t, t_next = rebal[i], rebal[i + 1]
         scored = run_at(panel, sector_of, candidates, t)
+        regime = scored[0].regime if scored else "UNKNOWN"
         picks = select_sector_aware(scored, top_n, cap)
 
         rets = []
@@ -95,6 +97,7 @@ async def run_standard_backtest() -> dict:
             "labels": [p.label for p in picks],
             "ret": round(period_ret, 4),
             "benchmark_ret": round(b_ret, 4),
+            **rebalance_diagnostic_fields(period_ret, b_ret, regime),
         })
 
     years = (rebal[-1] - rebal[0]).days / 365.25
@@ -111,7 +114,13 @@ async def run_standard_backtest() -> dict:
         years=round(years, 2),
         rebalance="monthly",
         top_n=top_n,
+        sector_cap=cap,
         slippage_bps=settings.backtest_slippage_bps,
+        risk_adjustments={
+            "atr_score_penalty_above": settings.atr_score_penalty_above,
+            "atr_score_penalty_per_pct": settings.atr_score_penalty_per_pct,
+            "high_vol_atr_pct": settings.high_vol_atr_pct,
+        },
         metrics=metrics,
         benchmark_metrics=bmetrics,
         equity_curve=curve,

@@ -8,10 +8,13 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings
+from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
+from app.modules.backtest.experiments import run_broad_underperformance_search, run_underperformance_experiments
 from app.modules.backtest.repository import latest_calibration, latest_run
 from app.modules.fundamentals.repository import load_company_name_map
-from app.modules.market_data.repository import load_series
+from app.modules.market_data.repository import BENCHMARK, FX, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
+from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
 from app.modules.signals.repository import latest_date, signals_for_date
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
@@ -156,6 +159,47 @@ async def backtest_latest():
         if isinstance(d.get(k), datetime):
             d[k] = pd.Timestamp(d[k]).strftime("%Y-%m-%d")
     return d
+
+
+@router.get("/backtest/diagnostics/latest")
+async def backtest_diagnostics_latest():
+    run = await latest_run()
+    if run is None:
+        raise HTTPException(404, "no backtest run yet")
+    benchmark, fx = await asyncio.gather(load_series(BENCHMARK), load_series(FX))
+    return build_diagnostics_payload(run.model_dump(exclude={"id"}), benchmark, fx)
+
+
+@router.get("/backtest/research/latest")
+async def backtest_research_latest():
+    run = await latest_run()
+    if run is None:
+        raise HTTPException(404, "no backtest run yet")
+    panel, sector_of, candidates = await load_full_panel()
+    benchmark, fx = panel.get(BENCHMARK), panel.get(FX)
+    diagnostics = build_diagnostics_payload(run.model_dump(exclude={"id"}), benchmark, fx)
+    underperform = build_underperform_research(
+        diagnostics["monthly"], panel, sector_of, candidates,
+        settings.backtest_top_n, settings.backtest_sector_cap, settings.backtest_slippage_bps,
+    )
+    return {
+        "strategy_id": diagnostics["strategy_id"],
+        "start": diagnostics["start"],
+        "end": diagnostics["end"],
+        "summary": diagnostics["summary"],
+        "regime_candidate_tests": diagnostics["regime_candidate_tests"],
+        "underperform_months": underperform,
+    }
+
+
+@router.get("/backtest/experiments/latest")
+async def backtest_experiments_latest():
+    return await run_underperformance_experiments()
+
+
+@router.get("/backtest/experiment-search/latest")
+async def backtest_experiment_search_latest():
+    return await run_broad_underperformance_search()
 
 
 @router.get("/calibration/latest")

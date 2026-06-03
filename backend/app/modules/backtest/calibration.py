@@ -27,6 +27,7 @@ from app.modules.fundamentals.repository import load_fundamentals_view
 from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+from app.modules.strategy.risk_adjustments import apply_atr_score_penalties
 
 ALGO_IDS: list[str] = list(MOMENTUM_BREAKOUT.scoring_algos)
 DEFAULT_W = np.array([MOMENTUM_BREAKOUT.weights[a] for a in ALGO_IDS], dtype=float)
@@ -362,6 +363,7 @@ def _returns_with_turnover(
     for f in frames:
         Sf = np.where(np.isnan(f.scores), 0.0, f.scores)
         combined = (Sf * w).sum(axis=1) / denom
+        combined = apply_atr_score_penalties(combined, f.atr_pct)
         capv = np.full(combined.shape, 100.0)
         if f.regime == "PANIC":
             capv = np.minimum(capv, settings.veto_panic_cap)
@@ -432,6 +434,7 @@ def _period_returns(frames: list[Frame], w: np.ndarray, top_n: int, cap: int) ->
     for f in frames:
         Sf = np.where(np.isnan(f.scores), 0.0, f.scores)
         combined = (Sf * w).sum(axis=1) / denom
+        combined = apply_atr_score_penalties(combined, f.atr_pct)
         # veto ladder (identical to runner.py)
         capv = np.full(combined.shape, 100.0)
         if f.regime == "PANIC":

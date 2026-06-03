@@ -17,7 +17,9 @@ class BacktestRun(Document):
     years: float
     rebalance: str = "monthly"
     top_n: int
+    sector_cap: int | None = None
     slippage_bps: float
+    risk_adjustments: dict = Field(default_factory=dict)
 
     # Headline metrics (strategy vs XU100 benchmark).
     metrics: dict[str, float] = Field(default_factory=dict)

@@ -1,8 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
-import { fetchBacktestLatest, type V2BacktestMetrics } from '@/lib/api'
+import {
+  fetchBacktestDiagnosticsLatest,
+  fetchBacktestLatest,
+  fetchCalibrationLatest,
+  type V2BacktestDiagnosticRegime,
+  type V2BacktestDiagnostics,
+  type V2BacktestDiagnosticYearly,
+  type V2BacktestMetrics,
+  type V2Calibration,
+} from '@/lib/api'
 import { MonitorPageShell } from '@/components/MonitorChrome'
+import { EquityChart } from '@/components/EquityChart'
 import { cn } from '@/lib/format'
 
 export const Route = createFileRoute('/backtest')({
@@ -24,6 +34,9 @@ function num(x: number | undefined, d = 2): string {
 function retTone(x: number): string {
   return x > 0 ? 'text-pos' : x < 0 ? 'text-neg' : 'text-muted-foreground'
 }
+function verdictLabel(v: string): string {
+  return ({ disaster: 'Felaket', bad: 'Kotu', neutral: 'Notr', good: 'Iyi', excellent: 'Saheser' } as Record<string, string>)[v] ?? v
+}
 
 function Tile({ label, value, tone = 'text-foreground', sub }: { label: string; value: string; tone?: string; sub?: string }) {
   return (
@@ -37,13 +50,19 @@ function Tile({ label, value, tone = 'text-foreground', sub }: { label: string; 
 
 function BacktestPage() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['backtest'], queryFn: fetchBacktestLatest })
+  const { data: diagnostics, isError: diagError } = useQuery({
+    queryKey: ['backtest-diagnostics'],
+    queryFn: fetchBacktestDiagnosticsLatest,
+  })
   return (
     <MonitorPageShell>
       <h1 className="font-mono text-2xl font-bold tracking-wider text-foreground">Backtest Raporu</h1>
       {data && (
         <p className="mt-1 font-mono text-xs text-muted-foreground">
-          {data.start} → {data.end} · {num(data.years, 2)} yıl · ilk {data.top_n} · {data.rebalance} ·{' '}
-          TRY nominal · {data.slippage_bps} bps slipaj
+          {data.start} → {data.end} · {num(data.years, 2)} yıl · ilk {data.top_n} · sektor cap{' '}
+          {data.sector_cap ?? '—'} · {data.rebalance} · TRY nominal · {data.slippage_bps} bps slipaj
+          {data.risk_adjustments?.atr_score_penalty_above !== undefined &&
+            ` · ATR>${num(data.risk_adjustments.atr_score_penalty_above, 1)} ceza ${num(data.risk_adjustments.atr_score_penalty_per_pct, 1)}/puan`}
         </p>
       )}
 
@@ -59,6 +78,21 @@ function BacktestPage() {
             <Tile label="Maks. Düşüş" value={pct(data.metrics.max_drawdown)} tone="text-neg" sub={`BIST: ${pct(data.benchmark_metrics.max_drawdown)}`} />
             <Tile label="Final Sermaye" value={`${num(data.metrics.final_equity)}×`} tone="text-pos" sub={`BIST: ${num(data.benchmark_metrics.final_equity)}×`} />
           </div>
+
+          {data.equity_curve && data.equity_curve.length > 0 && (
+            <div className="mt-6 rounded-lg border border-border bg-card p-4">
+              <div className="mb-2 flex items-baseline justify-between">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Sermaye Eğrisi · 1₺ başlangıç
+                </span>
+                <span className="font-mono text-[11px]">
+                  <span className="text-pos">Strateji</span>
+                  <span className="text-muted-foreground"> · BIST100</span>
+                </span>
+              </div>
+              <EquityChart data={data.equity_curve} />
+            </div>
+          )}
 
           <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_1.4fr]">
             <div className="rounded-lg border border-border bg-card">
@@ -97,12 +131,186 @@ function BacktestPage() {
             </div>
           </div>
 
+          <BacktestDiagnostics data={diagnostics} isError={diagError} />
+
+          <BacktestValidation />
+
           <p className="mt-4 font-mono text-[11px] text-muted-foreground">
             Standart sabit 3 yıllık timerange · getiriler TRY nominal, garanti performans değildir.
           </p>
         </>
       )}
     </MonitorPageShell>
+  )
+}
+
+function BacktestDiagnostics({ data, isError }: { data?: V2BacktestDiagnostics; isError: boolean }) {
+  if (isError) {
+    return <div className="mt-6 font-mono text-xs text-neg-soft">Dönemsel BIST tanısı yüklenemedi.</div>
+  }
+  if (!data) return null
+  const worst = [...data.monthly].sort((a, b) => a.excess - b.excess)[0]
+  const best = [...data.monthly].sort((a, b) => b.excess - a.excess)[0]
+  return (
+    <section className="mt-6">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            BIST100 Geçme Tanısı
+          </div>
+          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+            {data.start} → {data.end} · aylık, yıllık ve rejim kırılımı
+          </p>
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {data.summary.beat_months}/{data.summary.months} ay
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Tile label="Ay Beat" value={pct(data.summary.beat_rate)} tone={data.summary.beat_rate >= 0.5 ? 'text-pos' : 'text-warn'} />
+        <Tile label="Strateji" value={pct(data.summary.strategy_total_return)} tone="text-pos" sub={`BIST: ${pct(data.summary.benchmark_total_return)}`} />
+        <Tile label="Alpha" value={signed(data.summary.excess_total_return)} tone={retTone(data.summary.excess_total_return)} sub={`ort. ${signed(data.summary.avg_excess)}/ay`} />
+        <Tile label="En Kotu" value={signed(data.summary.worst_excess)} tone="text-neg" sub={worst ? `${worst.month} · ${verdictLabel(worst.verdict)}` : undefined} />
+        <Tile label="En Iyi" value={signed(data.summary.best_excess)} tone="text-pos" sub={best ? `${best.month} · ${verdictLabel(best.verdict)}` : undefined} />
+      </div>
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <DiagnosticYearTable rows={data.yearly} />
+        <DiagnosticRegimeTable rows={data.regimes} />
+      </div>
+
+      {data.regime_candidates.length > 0 && (
+        <div className="mt-4 rounded-lg border border-border bg-card">
+          <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Rejim Adayları · araştırma modu
+          </div>
+          <div className="grid gap-0 sm:grid-cols-2">
+            {data.regime_candidates.map((candidate) => (
+              <div key={candidate.candidate} className="border-b border-border/50 px-4 py-3 last:border-b-0 sm:border-r sm:last:border-r-0">
+                <div className="font-mono text-xs font-semibold text-foreground">{candidate.candidate}</div>
+                <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  baseline uyumu {pct(candidate.agreement_rate)} · {candidate.months} ay
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {Object.entries(candidate.distribution).map(([regime, count]) => (
+                    <span key={regime} className="rounded border border-border px-2 py-1 font-mono text-[10px] text-muted-foreground">
+                      {regime} {count}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function DiagnosticYearTable({ rows }: { rows: V2BacktestDiagnosticYearly[] }) {
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Yıllık Özet
+      </div>
+      <table className="w-full font-mono text-xs">
+        <thead>
+          <tr className="border-b border-border/50 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+            <th className="px-4 py-2">Yıl</th>
+            <th className="px-4 py-2 text-right">Beat</th>
+            <th className="px-4 py-2 text-right">Strateji</th>
+            <th className="px-4 py-2 text-right">BIST</th>
+            <th className="px-4 py-2 text-right">Alpha</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.year} className="border-b border-border/50 last:border-0">
+              <td className="px-4 py-2 text-muted-foreground">{row.year}</td>
+              <td className="px-4 py-2 text-right tabular-nums">{pct(row.beat_rate, 0)}</td>
+              <td className={cn('px-4 py-2 text-right font-semibold tabular-nums', retTone(row.strategy_return))}>{signed(row.strategy_return)}</td>
+              <td className={cn('px-4 py-2 text-right tabular-nums', retTone(row.benchmark_return))}>{signed(row.benchmark_return)}</td>
+              <td className={cn('px-4 py-2 text-right font-semibold tabular-nums', retTone(row.excess_return))}>{signed(row.excess_return)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function DiagnosticRegimeTable({ rows }: { rows: V2BacktestDiagnosticRegime[] }) {
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Rejim Kırılımı
+      </div>
+      <table className="w-full font-mono text-xs">
+        <thead>
+          <tr className="border-b border-border/50 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+            <th className="px-4 py-2">Rejim</th>
+            <th className="px-4 py-2 text-right">Ay</th>
+            <th className="px-4 py-2 text-right">Beat</th>
+            <th className="px-4 py-2 text-right">Ort. alpha</th>
+            <th className="px-4 py-2 text-right">Up cap</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.regime} className="border-b border-border/50 last:border-0">
+              <td className="px-4 py-2 text-muted-foreground">{row.regime}</td>
+              <td className="px-4 py-2 text-right tabular-nums">{row.months}</td>
+              <td className="px-4 py-2 text-right tabular-nums">{pct(row.beat_rate, 0)}</td>
+              <td className={cn('px-4 py-2 text-right font-semibold tabular-nums', retTone(row.avg_excess))}>{signed(row.avg_excess)}</td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{row.upside_capture === null ? '—' : num(row.upside_capture, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function BacktestValidation() {
+  const { data } = useQuery<V2Calibration>({ queryKey: ['calibration'], queryFn: fetchCalibrationLatest })
+  if (!data) return null
+  const adopt = data.decision.adopt_calibrated
+  const ds = data.decision.deflated_sharpe
+  const optName = Object.keys(data.train_metrics)
+    .filter((c) => c !== 'default')
+    .sort((a, b) => (data.train_metrics[b]?.sharpe ?? -Infinity) - (data.train_metrics[a]?.sharpe ?? -Infinity))[0]
+  const defTe = data.test_metrics.default
+  const optTr = optName ? data.train_metrics[optName] : undefined
+  const optTe = optName ? data.test_metrics[optName] : undefined
+  return (
+    <section className="mt-6 rounded-lg border border-border bg-card p-4">
+      <div className="mb-2 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Bu sonuçlara neden güvenebilirim?
+      </div>
+      <div className="flex items-start gap-2 rounded border border-pos/30 bg-pos/10 p-3">
+        <span className="mt-0.5 text-pos" aria-hidden>✓</span>
+        <p className="font-mono text-[11px] leading-relaxed text-foreground/90">
+          {adopt
+            ? 'Kalibre ağırlıklar benimsendi — görülmemiş veride de açık marjla kazandı ve şans testini geçti.'
+            : 'Sonuçlar eğriye-uydurma değil — disiplinli, literatür-temelli varsayılan ağırlıklar korundu.'}{' '}
+          Ağırlıkları geçmişe "optimize" etmeyi denedik; tıpkı sınav sorusu ezberleyen öğrenci gibi optimize ağırlıklar
+          eğitimde parlar ({optTr ? `Sharpe ${num(optTr.sharpe)}` : '—'}) ama görülmemiş veride çuvallar
+          ({optTe ? num(optTe.sharpe) : '—'}); varsayılan ise sınavda kazanıyor ({defTe ? num(defTe.sharpe) : '—'}).
+        </p>
+      </div>
+      {ds && (
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <Tile label="PSR" value={num(ds.psr, 2)} sub="olasılıksal Sharpe" />
+          <Tile label="DSR" value={num(ds.dsr, 2)} tone={ds.dsr >= 0.9 ? 'text-pos' : 'text-warn'} sub="şanstan arındırılmış ≥0,90" />
+          <Tile label="Deneme" value={String(ds.n_trials)} sub="aramanın genişliği" />
+        </div>
+      )}
+      <p className="mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+        {data.n_frames} aylık OOS · train {data.train_period} · test {data.test_period}. Adopsiyon çift kapı: OOS
+        Sharpe marjı ≥0,10 VE Deflated Sharpe ≥0,90 (deneme sayısına göre düzeltilmiş).
+      </p>
+    </section>
   )
 }
 

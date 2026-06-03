@@ -4,8 +4,11 @@ import pandas as pd
 
 from app.modules.algorithms.base import SymbolContext
 from app.modules.algorithms.scoring.momentum_12_1 import Momentum12_1
+from app.domain.types import AlgorithmResult
+from app.modules.pipeline import runner
 from app.modules.pipeline.runner import run_strategy
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+from app.modules.strategy.config import StrategyConfig
 
 
 def _frame(n=500, drift=0.001, seed=0, start=100.0):
@@ -47,3 +50,30 @@ def test_runner_is_deterministic_and_ranks():
     # combined scores within range
     for s in out1:
         assert s.combined_score is None or 0 <= s.combined_score <= 100
+
+
+def test_runner_applies_production_atr_soft_penalty(monkeypatch):
+    class FixedScoreAlgo:
+        def compute(self, ctx):
+            atr_pct = 5.5 if ctx.symbol == "HIGH_ATR" else 3.5
+            return AlgorithmResult(score=80.0, features={"atr_pct": atr_pct})
+
+    monkeypatch.setitem(runner.BY_ID, "fixed_score", FixedScoreAlgo())
+    cfg = StrategyConfig(
+        id="test",
+        scoring_algos=["fixed_score"],
+        weights={"fixed_score": 1.0},
+        observability_algos=[],
+        bear_regime_cap=None,
+    )
+    bench = _frame(n=500, drift=0.0005, seed=99)
+    ctxs = [
+        SymbolContext(symbol="LOW_ATR", prices=_frame(seed=1), at=bench.index[-1], benchmark=bench),
+        SymbolContext(symbol="HIGH_ATR", prices=_frame(seed=2), at=bench.index[-1], benchmark=bench),
+    ]
+
+    by_symbol = {s.symbol: s for s in run_strategy(ctxs, cfg)}
+
+    assert by_symbol["LOW_ATR"].combined_score == 80.0
+    assert by_symbol["HIGH_ATR"].combined_score == 71.0
+    assert "atr_score_penalty" in by_symbol["HIGH_ATR"].veto_reasons

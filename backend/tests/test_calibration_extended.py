@@ -3,6 +3,7 @@ agnostic — derives counts from cal.ALGO_IDS / cal.EXTENDED_IDS so it survives 
 changes (e.g. residual_momentum promoted to scoring in Faz 4)."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from app.modules.backtest import calibration as cal
 from app.modules.backtest.calibration import (
@@ -79,6 +80,23 @@ def test_evaluate_and_weights_dict_for_extended():
     wd = weights_dict(EXTENDED_DEFAULT_W, EXTENDED_IDS)
     assert set(wd) == set(EXTENDED_IDS)
     assert abs(sum(wd.values()) - 1.0) < 1e-3
+
+
+def test_period_returns_apply_production_atr_soft_penalty():
+    frame = Frame(
+        date=pd.Timestamp("2024-01-01"),
+        regime="BULL",
+        scores=np.array([[90.0], [80.0], [75.0]], dtype=float),
+        atr_pct=np.array([2.0, 5.5, 2.0], dtype=float),
+        sector_codes=np.array([0, 1, 2], dtype=int),
+        symbol_codes=np.array([0, 1, 2], dtype=int),
+        fwd_ret=np.array([0.10, -0.40, 0.05], dtype=float),
+        bench_ret=0.02,
+    )
+
+    port, _ = cal._period_returns([frame], np.array([1.0], dtype=float), top_n=2, cap=2)
+
+    assert port == [pytest.approx(0.075)]
 
 
 def test_production_default_w():

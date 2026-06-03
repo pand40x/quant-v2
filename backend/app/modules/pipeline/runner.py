@@ -13,6 +13,7 @@ from app.modules.algorithms.base import SymbolContext
 from app.modules.algorithms.regime import classify_regime
 from app.modules.algorithms.registry import BY_ID
 from app.modules.health.engine import compute_health
+from app.modules.strategy.risk_adjustments import apply_atr_score_penalty
 from app.modules.strategy.combiners import combine_missing_as_zero
 from app.modules.strategy.config import StrategyConfig
 
@@ -143,6 +144,10 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
         # veto ladder — caps sit below the STRONG_BUY threshold (49.99 < 50)
         reasons: list[str] = []
         atr_pct = ss.features.get("atr_pct")
+        adjusted = apply_atr_score_penalty(combined, atr_pct)
+        if adjusted < combined:
+            combined = adjusted
+            reasons.append("atr_score_penalty")
         if regime == Regime.PANIC:
             combined = min(combined, settings.veto_panic_cap)
             reasons.append("panic_regime")
