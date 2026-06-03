@@ -171,6 +171,31 @@ Detaylı kısa hafıza: docs/SESSION-MEMORY-2026-06-03.md.
 - Sağlık skoru UI bandı güncel: `80-100 güçlü`, `60-79 sağlıklı`, `35-59 dikkat`,
   `0-34 zayıf`. 70 artık güçlü değil, sağlıklı.
 
+## Session handoff — 2026-06-03 (devam: prod deploy + motor düzeltmeleri)
+- **CANLI: https://quant.anilsahin.tr** (Dokploy, TLS, GitHub `pand40x/quant-v2`@main
+  autoDeploy, 9 cron). **v1'den tam izole** (benzersiz `quant_v2_backend`/`quant_v2_mongo`
+  servis adları + pinned `quant_v2_mongo_data` volume — paylaşılan dokploy-network'te genel
+  `backend`/`mongo` adları V1'le çakışıp frontend'i V1 backend'ine yönlendiriyordu). Detay:
+  [[reference-dokploy]] + docs. Dokploy API: `settings.getOpenApiDocument`.
+- **`fifty_two_week` ÖLÜ FAKTÖRDÜ → düzeltildi** (Faz 1'den beri 0/261 ateşliyordu):
+  (1) proximity `adj_close`'u HAM 52h-zirveyle kıyaslıyordu (auto_adjust=False → high ham),
+  (2) 52h-zirveyle çelişen hacim-surge gate'i (rvol>1.2, ~%1 geçer). Düzeltildi → 34/261.
+  **Temiz A/B OOS (3 kayan pencere) çift-kapı geçti** → benimsendi. Standart backtest:
+  lokal **CAGR ~%103 / Sharpe 2.16 / maxDD −%15.8** (ölü-faktör baseline %77.6 idi), prod
+  **%95.9** (kısmi yfinance kapsamı). CLAUDE.md'deki ÖNCEKİ %83.3/2.11 sayıları **fix öncesi**.
+- **bank_ratios PIT** düzeltildi: legacy IR-seed satırları `available_at=None` idi (%25.9);
+  `bootstrap_bank_ratios` artık period_end'den türetip bugüne cap'leyerek backfill ediyor
+  (elimizdeyse → public now, look-ahead yok). null→0, kaynak yeşil.
+- **TBB 2024 banka rasyoları** Codex oturumundan getirildi: seed `.xls` + parser (`.xls`/yıllık)
+  + xlrd; capital_events health düzeltmesi (büyük pozitif bedelsiz/temettü parse hatası değil).
+  Prod **Data Health: 7 yeşil / 3 amber / 2 kırmızı** (kalan: analyst — yfinance BIST analist
+  alanı %69 boş, fetch hatası değil; calibration_runs — aylık cron henüz koşmadı).
+- **`health_score` GÖZLEM olarak eklendi** (6-bileşenli health motoru). Scoring adopsiyonu
+  test edildi, **benimsenmedi**: flat 0.05 volatil dönemde maxDD'yi −7p kesip Sharpe'ı
+  artırıyor AMA güçlü boğada ~5 CAGR/0.10 Sharpe drag → katı tüm-hava kapısını geçmiyor;
+  **rejim-koşullu (BULL-dışı) BAŞARISIZ** — `classify_regime` reaktif (düşüşten sonra BEAR
+  işaretliyor → defansif tilt çok geç). DIAGNOSTİK artık **12 gözlem faktörü**.
+
 ## "Yapma" listesi
 - ❌ Algoritmada `score=0` döndürme — `None`.
 - ❌ `labels.py` eşiklerini doğrulamadan değiştirme.
