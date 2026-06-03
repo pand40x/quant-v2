@@ -33,6 +33,11 @@
 - **Minimal uygulanabilir veri seti (MVP) `bank_quality` için**: TBB çeyreklik banka-bazında
   Excel'lerden {SYR, NPL oranı, ROE, net faiz marjı, gider/gelir} + BDDK sektör ortalamasıyla
   cross-sectional normalizasyon. Her satır TBB yayım tarihiyle (çeyrek sonu + ~45-75 gün) damgalanır.
+- **2026-06-03 uygulama durumu:** TBB'nin resmi `2024 Yıllık - Seçilmiş Rasyolar` dosyası statik
+  `.xls` linkinden alındı ve `data/seed/tbb_secilmis_rasyolar_2024.xls` olarak eklendi. Parser artık
+  `.xls` + yıllık çok-sheet formatını okuyup 10 BIST banka için `2024Y` {SYR, NPL, ROA, ROE, net
+  faiz/varlık, gider/faaliyet brüt kâr} satırı üretiyor; konservatif `available_at=2025-06-29`.
+  Mevcut banka koleksiyonu: 27 satır (7 IR seed, 10 İşY UFRS, 10 TBB resmi), PIT ihlali 0.
 
 ---
 
@@ -125,8 +130,10 @@ faktörü bankadan **daha zor**; öncelik bankada.
   `kap-notifier` (yeni bildirim polling). Finansal raporlar HTML + **XBRL (KAP 4.0 / KGK taksonomi)**
   — XBRL parse en doğru kalem eşlemesini verir ama efor yüksek. **En değerli yanı: gerçek ilan
   tarihi** (point-in-time damgası).
-- **TSB:** İstatistik sayfaları Excel/PDF; otomatik indirme için dosya URL kalıbı izlenir.
-  TSB Analytics 403 döndü → muhtemelen kayıt/abonelik gerektirir, birincil değil.
+- **TSB:** İstatistik sayfaları Excel/PDF; otomatik indirme için dosya URL kalıbı izlenir. 2026-06-03
+  kontrolünde `Şirket Bazında Mali ve Teknik Tablolar` sayfası filtre + kullanıcı bilgisi/tek
+  kullanımlık kod akışı gösteriyor; statik indirilebilir dosya linki yakalanmadı. TSB Analytics 403
+  döndü → muhtemelen kayıt/abonelik gerektirir, birincil değil.
 
 ---
 
@@ -168,7 +175,9 @@ Bu, kapalı `bank_quality_veto`'nun Faz 2'de güvenle açılmasını sağlar (`A
 **Faz 1 — Banka MVP (en yüksek ROI):**
 1. **TBB çeyreklik "Banka Bazında Seçilmiş Tablolar/Rasyolar" `.xlsx` indir** (tüm geçmiş dönemler).
    → verify: AKBNK/GARAN/YKBNK/ISCTR/VAKBN/HALKB/SKBNK/TSKB satırları + {SYR, NPL oranı, ROE, NIM,
-   gider/gelir} kolonları okunuyor. Efor: **düşük** (Excel parse).
+   gider/gelir} kolonları okunuyor. Efor: **düşük** (Excel parse). **Durum:** 2024 yıllık resmi
+   TBB `.xls` dosyası alındı, parser ve ingest çalışıyor; çeyreklik statik rasyolar bulunursa aynı
+   `tbb_*_YYYYQn.xlsx/xls` kalıbıyla genişler.
 2. **BDDK Üçer Aylık Temel Göstergeler** ile sektör ortalamalarını al (cross-sectional z-skor / saturasyon
    referansı). → verify: aynı dönem sektör SYR/NPL/ROE değerleri mevcut. Efor: düşük-orta.
 3. **Point-in-time damgala**: her TBB satırına availability_date = dosya yayım tarihi (yoksa çeyrek
@@ -185,7 +194,8 @@ Bu, kapalı `bank_quality_veto`'nun Faz 2'de güvenle açılmasını sağlar (`A
 **Faz 3 — Sigorta:**
 7. **TSB Şirket Bazında Mali ve Teknik Tablolar** indir; bileşik rasyo = (hasar + masraf)/prim ile
    türet; teknik kâr & prim büyümesi al. → verify: AKGRT/ANSGR/TURSG/AGESA için bileşik rasyo
-   hesaplanıyor. Efor: **orta** (türetme + bileşik rasyo doğrudan kolon olmayabilir).
+   hesaplanıyor. Efor: **orta** (türetme + bileşik rasyo doğrudan kolon olmayabilir). **Açık:** TSB
+   dosya indirme akışı kullanıcı formu/OTP istediği için otomatik kaynak URL'si henüz yok.
 8. Sermaye yeterliliği: yalnızca Haz/Ara, dipnottan/şirket SEDDK Solo'dan; forward-fill. Efor: yüksek,
    düşük öncelik.
 

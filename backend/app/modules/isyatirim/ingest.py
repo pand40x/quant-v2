@@ -33,6 +33,13 @@ def _ticker(hisse: str) -> str:
     return (hisse or "").split(" - ")[0].strip().split()[0].strip()
 
 
+def _non_negative_ratio(v) -> float | None:
+    n = source.parse_tr_number(v)
+    if n is None or n < 0:
+        return None
+    return n
+
+
 # ---- Foreign-ownership daily snapshot (whole universe, one screener call) ----
 async def ingest_foreign_snapshot(at: datetime | None = None) -> dict:
     at = (at or datetime.now(UTC)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -113,9 +120,9 @@ async def ingest_capital_events(symbols: list[str]) -> dict:
                 ed = datetime.fromtimestamp(int(ts) / 1000, tz=UTC)
                 doc = {
                     "symbol": sym, "event_date": ed, "kind": kind,
-                    "rights_ratio": source.parse_tr_number(e.get("SHHE_BDLI_ORAN")),
-                    "bonus_ratio": source.parse_tr_number(e.get("SHHE_BDSZ_IK_ORAN")),
-                    "cash_dividend_ratio": source.parse_tr_number(e.get("SHHE_NAKIT_TM_ORAN")),
+                    "rights_ratio": _non_negative_ratio(e.get("SHHE_BDLI_ORAN")),
+                    "bonus_ratio": _non_negative_ratio(e.get("SHHE_BDSZ_IK_ORAN")),
+                    "cash_dividend_ratio": _non_negative_ratio(e.get("SHHE_NAKIT_TM_ORAN")),
                 }
                 ops.append(UpdateOne(
                     {"symbol": sym, "event_date": ed, "kind": kind}, {"$set": doc}, upsert=True))

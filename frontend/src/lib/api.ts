@@ -127,6 +127,9 @@ export interface SignalRow {
    * equal-weight on the same picks. Populated by /api/picks only. */
   suggested_allocation_pct?: number | null
   health?: SignalHealth | null
+  quote_source?: string | null
+  quote_ts?: string | null
+  quote_previous_close?: number | null
 }
 
 export interface PicksResponse {
@@ -336,6 +339,7 @@ export interface LiveQuote {
   previous_close: number | null
   change_pct: number | null
   source: string
+  ts?: string | null
 }
 /** Batch live(ish) quotes → map keyed by symbol. Returns {} on failure so the
  * caller transparently falls back to the signal's daily price. */
@@ -345,11 +349,11 @@ export async function fetchQuotes(symbols: string[]): Promise<Record<string, Liv
     const r = await fetch(`${API_BASE}/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`)
     if (!r.ok) return {}
     const d = (await r.json()) as {
-      quotes: Array<{ symbol: string; price: number; previous_close: number | null; change_pct: number | null; source: string }>
+      quotes: Array<{ symbol: string; price: number; previous_close: number | null; change_pct: number | null; source: string; ts?: string | null }>
     }
     const m: Record<string, LiveQuote> = {}
     for (const q of d.quotes) {
-      m[q.symbol] = { price: q.price, previous_close: q.previous_close, change_pct: q.change_pct, source: q.source }
+      m[q.symbol] = { price: q.price, previous_close: q.previous_close, change_pct: q.change_pct, source: q.source, ts: q.ts ?? null }
     }
     return m
   } catch {

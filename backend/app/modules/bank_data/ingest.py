@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import glob
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import SEED_DIR
@@ -21,6 +23,7 @@ from app.core.db import init_db
 from app.modules.universe.models import BankRatio
 
 DISCLOSURE_DELAY_DAYS = 75
+ANNUAL_DISCLOSURE_DELAY_DAYS = 180
 
 # TBB Turkish column header fragments → our field (lower-cased contains-match).
 COLUMN_MAP = {
@@ -29,6 +32,31 @@ COLUMN_MAP = {
     "roe": ["özkaynak kar", "ozkaynak kar", "roe", "özkaynak getiri"],
     "nim": ["net faiz mar", "nim"],
     "cost_to_income": ["gider/gelir", "gider / gelir", "maliyet/gelir", "cost"],
+}
+
+ANNUAL_SHEET_MAP = {
+    "Sermaye Yeterliliği": {
+        "car_ratio": ["sermaye yeterliliği oranı", "sermaye yeterliligi orani"],
+    },
+    "Aktif Kalitesi": {
+        "npl_ratio": ["donuk alacaklar / toplam krediler", "donuk alacaklar", "takipteki"],
+    },
+    "Karlılık": {
+        "roa": ["ortalama aktif karlılığı", "ortalama aktif karliligi"],
+        "roe": ["ortalama özkaynak karlılığı", "ortalama ozkaynak karliligi"],
+    },
+    "Gelir-Gider Yapısı": {
+        "nim": [
+            "özel karşılıklar sonrası net faiz geliri / toplam varlıklar",
+            "ozel karsiliklar sonrasi net faiz geliri / toplam varliklar",
+            "net faiz geliri / toplam varlıklar",
+            "net faiz geliri / toplam varliklar",
+        ],
+        "cost_to_income": [
+            "diğer faaliyet giderleri / faaliyet brüt karı",
+            "diger faaliyet giderleri / faaliyet brut kari",
+        ],
+    },
 }
 
 # Bank short-name fragment → BIST ticker (TBB lists full bank names).
@@ -41,15 +69,110 @@ BANK_NAME_TO_TICKER = {
 }
 
 
+def _norm_text(v: object) -> str:
+    text = unicodedata.normalize("NFKD", str(v).casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _ticker_from_bank_name(name: object) -> str | None:
+    low = _norm_text(name)
+    return next((t for frag, t in BANK_NAME_TO_TICKER.items() if _norm_text(frag) in low), None)
+
+
 def _norm_fraction(v: float | None) -> float | None:
     if v is None:
         return None
     return v / 100.0 if abs(v) > 1.5 else v  # TBB gives %; store as fraction
 
 
+def _available_at_for_period(period: str, period_end: datetime) -> datetime:
+    delay = ANNUAL_DISCLOSURE_DELAY_DAYS if period.endswith("Y") else DISCLOSURE_DELAY_DAYS
+    return period_end + timedelta(days=delay)
+
+
+def _year_cell(v: object) -> int | None:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_tbb_annual_workbook(xl, period: str, period_end: datetime) -> list[dict]:
+    import pandas as pd
+
+    year_match = re.match(r"(\d{4})", period)
+    if not year_match:
+        return []
+    target_year = int(year_match.group(1))
+    docs: dict[str, dict] = {}
+    available_at = _available_at_for_period(period, period_end)
+
+    for sheet, field_map in ANNUAL_SHEET_MAP.items():
+        if sheet not in xl.sheet_names:
+            continue
+        raw = pd.read_excel(xl, sheet_name=sheet, header=None)
+        if raw.empty:
+            continue
+
+        year_row = None
+        for i in range(min(10, len(raw))):
+            years = [_year_cell(v) for v in raw.iloc[i].tolist()]
+            if years.count(target_year) >= 1:
+                year_row = i
+                break
+        if year_row is None or year_row == 0:
+            continue
+        metric_row = year_row - 1
+
+        field_cols: dict[str, int] = {}
+        active_metric = ""
+        for col in range(1, raw.shape[1]):
+            metric = raw.iat[metric_row, col]
+            if pd.notna(metric) and str(metric).strip():
+                active_metric = _norm_text(metric)
+            if _year_cell(raw.iat[year_row, col]) != target_year:
+                continue
+            for field, fragments in field_map.items():
+                if any(_norm_text(fragment) in active_metric for fragment in fragments):
+                    field_cols.setdefault(field, col)
+
+        if not field_cols:
+            continue
+
+        for _, row in raw.iloc[year_row + 1:].iterrows():
+            ticker = _ticker_from_bank_name(row.iloc[0])
+            if not ticker:
+                continue
+            doc = docs.setdefault(
+                ticker,
+                {
+                    "symbol": ticker,
+                    "period": period,
+                    "period_end": period_end,
+                    "available_at": available_at,
+                    "source": "tbb",
+                },
+            )
+            for field, col in field_cols.items():
+                try:
+                    val = float(row.iloc[col]) / 100.0
+                except (ValueError, TypeError):
+                    val = None
+                if val is not None:
+                    doc[field] = val
+
+    return [d for d in docs.values() if any(k in d for k in ("car_ratio", "npl_ratio", "roe", "roa", "nim", "cost_to_income"))]
+
+
 def parse_tbb_excel(path: str, period: str, period_end: datetime) -> list[dict]:
     """Parse one TBB per-bank ratios workbook. Best-effort header matching."""
     import pandas as pd
+
+    xl = pd.ExcelFile(path)
+    annual_docs = _parse_tbb_annual_workbook(xl, period, period_end)
+    if annual_docs:
+        return annual_docs
 
     raw = pd.read_excel(path, header=None)
     # find the header row (the one containing 'banka' or the ratio names)
@@ -74,10 +197,9 @@ def parse_tbb_excel(path: str, period: str, period_end: datetime) -> list[dict]:
     field_cols = {f: find_col(fr) for f, fr in COLUMN_MAP.items()}
 
     out = []
-    avail = period_end + timedelta(days=DISCLOSURE_DELAY_DAYS)
+    avail = _available_at_for_period(period, period_end)
     for _, row in df.iterrows():
-        name = str(row.get(name_col, "")).lower().strip()
-        ticker = next((t for frag, t in BANK_NAME_TO_TICKER.items() if frag in name), None)
+        ticker = _ticker_from_bank_name(row.get(name_col, ""))
         if not ticker:
             continue
         doc = {"symbol": ticker, "period": period, "period_end": period_end,
@@ -156,19 +278,24 @@ async def bootstrap_bank_ratios() -> dict:
     """Ingest any TBB workbooks dropped in data/seed/ + İş Yatırım UFRS ROE/ROA fallback."""
     await init_db()
     iy = await ingest_isyatirim_bank_ratios()
-    files = sorted(glob.glob(str(SEED_DIR / "tbb_*.xlsx")))
+    files = sorted(glob.glob(str(SEED_DIR / "tbb_*.xlsx")) + glob.glob(str(SEED_DIR / "tbb_*.xls")))
     total = 0
     for f in files:
-        # expect period in filename, e.g. tbb_secilmis_rasyolar_2025Q1.xlsx
-        import re
+        # expect period in filename: tbb_secilmis_rasyolar_2025Q1.xlsx or tbb_2024Y.xls
         m = re.search(r"(\d{4})Q([1-4])", f)
+        annual = re.search(r"(\d{4})(?:Y)?(?=\.[^.]+$)", f)
         if not m:
-            print(f"  ! {f}: filename needs YYYYQn period; skipped")
-            continue
-        y, q = int(m.group(1)), int(m.group(2))
-        period_end = datetime(y, q * 3, 1, tzinfo=UTC) + timedelta(days=31)
-        period_end = period_end.replace(day=1) - timedelta(days=1)  # quarter month-end-ish
-        n = await ingest_tbb_file(f, f"{y}Q{q}", period_end)
+            if not annual:
+                print(f"  ! {f}: filename needs YYYYQn or YYYY period; skipped")
+                continue
+            y = int(annual.group(1))
+            period, period_end = f"{y}Y", datetime(y, 12, 31, tzinfo=UTC)
+        else:
+            y, q = int(m.group(1)), int(m.group(2))
+            period = f"{y}Q{q}"
+            period_end = datetime(y, q * 3, 1, tzinfo=UTC) + timedelta(days=31)
+            period_end = period_end.replace(day=1) - timedelta(days=1)  # quarter month-end-ish
+        n = await ingest_tbb_file(f, period, period_end)
         print(f"  {f} → {n} banks")
         total += n
     if not files:

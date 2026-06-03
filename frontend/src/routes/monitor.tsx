@@ -487,7 +487,19 @@ export function MonitorPage() {
   })
   const applyLive = (p: SignalRow): SignalRow => {
     const q = quotesQ.data?.[p.symbol]
-    return q ? { ...p, last_price: q.price ?? p.last_price, return_1d: q.change_pct ?? p.return_1d } : p
+    const hasPrice = typeof q?.price === 'number' && Number.isFinite(q.price)
+    if (!q || !hasPrice) {
+      return { ...p, quote_source: null, quote_ts: null, quote_previous_close: null }
+    }
+    const hasChange = typeof q.change_pct === 'number' && Number.isFinite(q.change_pct)
+    return {
+      ...p,
+      last_price: q.price,
+      return_1d: hasChange ? q.change_pct : null,
+      quote_source: q.source,
+      quote_ts: q.ts ?? null,
+      quote_previous_close: q.previous_close,
+    }
   }
 
   const primaryPicks = (picksQ.data?.primary_picks ?? picksQ.data?.picks ?? []).map(applyLive)
@@ -721,6 +733,31 @@ function tintFromReturn(r1d: number | null): CardTint {
       }
 }
 
+function priceSourceMeta(pick: SignalRow) {
+  if (pick.quote_source === 'intraday') {
+    return {
+      returnLabel: 'canlı 1g getiri',
+      title: 'YFinance intraday quote. Ücretsiz kaynak olduğu için borsa verisine göre gecikmeli olabilir.',
+    }
+  }
+  if (pick.quote_source === 'daily_close') {
+    return {
+      returnLabel: 'son kapanış getirisi',
+      title: 'Intraday quote gelmedi; YFinance son günlük kapanış fallback olarak kullanılıyor.',
+    }
+  }
+  if (pick.quote_source) {
+    return {
+      returnLabel: 'quote 1g getiri',
+      title: `Fiyat quote kaynağından geldi: ${pick.quote_source}.`,
+    }
+  }
+  return {
+    returnLabel: 'sinyal 1g getirisi',
+    title: 'Canlı quote henüz gelmedi; sinyal üretilirken kaydedilen kapanış fiyatı gösteriliyor.',
+  }
+}
+
 function SignalCard({
   pick,
   selected,
@@ -738,6 +775,7 @@ function SignalCard({
     .map(([slug]) => ({ slug, label: ALGO_BADGE_LABELS[slug] ?? slug.slice(0, 3).toUpperCase() }))
 
   const narrative = buildPickNarrative(pick)
+  const sourceMeta = priceSourceMeta(pick)
 
   // Kart yüzeyini kapsayan directional tint — diagonal gradient bg + border
   // accent. Blob/halo yok; tüm kart yumuşak bir yön karakteri kazanır.
@@ -792,7 +830,7 @@ function SignalCard({
         {/* PRICE + RETURNS — price is primary; period returns sit in fixed badges. */}
         <div className="mt-3 flex min-h-[38px] items-start justify-between gap-3 font-mono">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-base font-semibold tabular text-foreground">
+            <span className="text-base font-semibold tabular text-foreground" title={sourceMeta.title}>
               ₺{formatNumber(pick.last_price, 2)}
             </span>
             <span
@@ -807,7 +845,7 @@ function SignalCard({
                       : 'border-border/35 bg-muted/20',
                 returnTone(pick.return_1d),
               )}
-              title={returnTooltip(pick.return_1d, 'canlı 1g getiri')}
+              title={returnTooltip(pick.return_1d, sourceMeta.returnLabel)}
             >
               1g {formatReturnDisplay(pick.return_1d, 0)}
             </span>
@@ -846,7 +884,11 @@ function SignalCard({
             Stop/hedef bar'ı sidebar'da zaten var; kart için günlük
             hareket daha hızlı tarama bilgisi. */}
         {pick.return_1d !== null && (
-          <CardDailyPriceBar current={pick.last_price} return1d={pick.return_1d} />
+          <CardDailyPriceBar
+            current={pick.last_price}
+            previousClose={pick.quote_previous_close}
+            return1d={pick.return_1d}
+          />
         )}
 
         {/* SIZING (pay/risk) Signal Tower kartından kaldırıldı — Advisor
@@ -919,17 +961,24 @@ function SignalCard({
  * kadar hareket etti bugün?" */
 function CardDailyPriceBar({
   current,
+  previousClose,
   return1d,
 }: {
   current: number
+  previousClose?: number | null
   return1d: number
 }) {
-  const prev = current / (1 + return1d)
-  const pct = return1d * 100
+  const fallbackPrev = return1d > -0.999001 ? current / (1 + return1d) : current
+  const prev =
+    typeof previousClose === 'number' && Number.isFinite(previousClose) && previousClose > 0
+      ? previousClose
+      : fallbackPrev
+  const effectiveReturn = prev > 0 ? current / prev - 1 : return1d
+  const pct = effectiveReturn * 100
   const MAX_SCALE_PCT = 5 // ±5% bar range
   const magnitude = Math.min(Math.abs(pct), MAX_SCALE_PCT)
   const fillFrac = (magnitude / MAX_SCALE_PCT) * 50 // half-bar = 50%
-  const up = return1d >= 0
+  const up = effectiveReturn >= 0
   const fillLeft = up ? 50 : 50 - fillFrac
   const markerLeft = up ? 50 + fillFrac : 50 - fillFrac
 
@@ -957,7 +1006,7 @@ function CardDailyPriceBar({
             title={`Önceki kapanış ₺${formatNumber(prev, 2)}`}
           />
           {/* day move fill */}
-          {return1d !== 0 && (
+          {effectiveReturn !== 0 && (
             <div
               className={cn('absolute h-full rounded-full', up ? 'bg-pos/50' : 'bg-neg/50')}
               style={{ left: `${fillLeft}%`, width: `${fillFrac}%` }}

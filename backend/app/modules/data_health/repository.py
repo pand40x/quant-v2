@@ -176,18 +176,27 @@ async def probe_capital_events() -> SourceProbe:
     syms = await _distinct_symbols(coll)
     latest = await _max_date(coll, "event_date")
     pit_null = await _db()[coll].count_documents({"event_date": None})
-    # ratios in [0,1000] %.
-    bad = await _db()[coll].count_documents({
-        "$or": [
-            {"rights_ratio": {"$lt": 0}}, {"rights_ratio": {"$gt": 1000}},
-            {"bonus_ratio": {"$lt": 0}}, {"bonus_ratio": {"$gt": 1000}},
-            {"cash_dividend_ratio": {"$lt": 0}}, {"cash_dividend_ratio": {"$gt": 1000}},
-        ]
-    })
+    bad = await _db()[coll].count_documents(capital_event_range_violation_query())
     return SourceProbe(
         source_id="capital_events", exists=True, count=count, present_symbols=syms,
         latest_date=latest, pit_null=pit_null, range_violations=bad, range_checked=count,
     )
+
+
+def capital_event_range_violation_query() -> dict:
+    """Capital event ratios/amounts are non-negative.
+
+    İş Yatırım can legitimately report very large positive bonus/cash figures
+    (high nominal dividend or large bonus issue). Treating >1000 as a parse error
+    made valid events fail Data Health; negative values are the impossible case.
+    """
+    return {
+        "$or": [
+            {"rights_ratio": {"$lt": 0}},
+            {"bonus_ratio": {"$lt": 0}},
+            {"cash_dividend_ratio": {"$lt": 0}},
+        ]
+    }
 
 
 async def probe_bank_ratios() -> SourceProbe:
@@ -197,9 +206,12 @@ async def probe_bank_ratios() -> SourceProbe:
         return SourceProbe(source_id="bank_ratios", exists=False, count=0)
     syms = await _distinct_symbols(coll)
     latest = await _max_date(coll, "available_at")
+    now = datetime.now(UTC)
     pit_null = await _db()[coll].count_documents({"available_at": None})
+    pit_bad = await _db()[coll].count_documents(bank_ratio_pit_violation_query(now))
     # fraction bounds: car (0,1), npl [0,1), roe (-1,2), roa (-0.2,0.2),
-    # nim/cost_to_income (0,1). nulls are not violations.
+    # nim (0,1). cost_to_income can exceed 1 for weak/loss-making banks; flag
+    # only absurd parses.
     bad = await _db()[coll].count_documents({
         "$or": [
             {"car_ratio": {"$lte": 0}}, {"car_ratio": {"$gte": 1}},
@@ -207,13 +219,23 @@ async def probe_bank_ratios() -> SourceProbe:
             {"roe": {"$lte": -1}}, {"roe": {"$gte": 2}},
             {"roa": {"$lte": -0.2}}, {"roa": {"$gte": 0.2}},
             {"nim": {"$lte": 0}}, {"nim": {"$gte": 1}},
-            {"cost_to_income": {"$lte": 0}}, {"cost_to_income": {"$gte": 1}},
+            {"cost_to_income": {"$lte": 0}}, {"cost_to_income": {"$gte": 5}},
         ]
     })
     return SourceProbe(
         source_id="bank_ratios", exists=True, count=count, present_symbols=syms,
-        latest_date=latest, pit_null=pit_null, range_violations=bad, range_checked=count,
+        latest_date=latest, pit_null=pit_null, pit_future_or_inverted=pit_bad,
+        range_violations=bad, range_checked=count,
     )
+
+
+def bank_ratio_pit_violation_query(now: datetime) -> dict:
+    return {
+        "$or": [
+            {"available_at": {"$gt": now}},
+            {"$expr": {"$gt": ["$period_end", "$available_at"]}},
+        ]
+    }
 
 
 async def probe_analyst(spec: SourceSpec) -> SourceProbe:

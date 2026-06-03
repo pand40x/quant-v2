@@ -127,7 +127,12 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   isyatirim_financials, foreign_ratio_history, capital_events. DIAGNOSTİK artık 11 gözlem faktörü (Faz 4).
   İş Yatırım resmî olmayan endpoint (SSL verify kapalı, cari değerler look-ahead'li → canlı/gözlem;
   PIT'e yalnız MaliTablo available_at + capital_events tarihi girer). TBB per-banka Excel statik
-  link değil → parser hazır, dosya `data/seed/tbb_*_YYYYQn.xlsx` bırakılınca genişler.
+  link değil → parser hazır. **2026-06-03 veri temizliği:** TBB resmi `2024 Yıllık - Seçilmiş
+  Rasyolar` `.xls` dosyası `data/seed/tbb_secilmis_rasyolar_2024.xls` olarak alındı; parser artık
+  `.xls` + yıllık çok-sheet formatını destekliyor (`2024Y`, available_at=2025-06-29 konservatif).
+  `bank_quarterly_ratios`: 27 satır = 7 IR seed + 10 İşY UFRS ROE/ROA + 10 TBB resmi yıllık; PIT
+  ihlali 0. TSB sigorta şirket tabloları resmi sayfada var ama indirme akışı kullanıcı bilgisi/OTP
+  içeriyor; otomatik sigorta ingest hâlâ açık iş.
 - **Yabancı oran tarihçesi:** kaynaklar cari-değer veriyor; gerçek tarihçe yok (İşY HisseTekil'de
   yabancı alanı yok, MKK JS portal). Geçici: `backfill-foreign` (chg_1w/1m'den ~1h/1ay nokta
   rekonstrüksiyonu, ince) + günlük snapshot ileri-biriktirme. Gerçek backfill ertelendi
