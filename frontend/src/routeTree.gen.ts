@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VeriSagligiRouteImport } from './routes/veri-sagligi'
+import { Route as StratejiRouteImport } from './routes/strateji'
 import { Route as MonitorRouteImport } from './routes/monitor'
 import { Route as BacktestRouteImport } from './routes/backtest'
 import { Route as AlgorithmsRouteImport } from './routes/algorithms'
@@ -19,6 +20,11 @@ import { Route as StocksSymbolRouteImport } from './routes/stocks.$symbol'
 const VeriSagligiRoute = VeriSagligiRouteImport.update({
   id: '/veri-sagligi',
   path: '/veri-sagligi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StratejiRoute = StratejiRouteImport.update({
+  id: '/strateji',
+  path: '/strateji',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MonitorRoute = MonitorRouteImport.update({
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/algorithms': typeof AlgorithmsRoute
   '/backtest': typeof BacktestRoute
   '/monitor': typeof MonitorRoute
+  '/strateji': typeof StratejiRoute
   '/veri-sagligi': typeof VeriSagligiRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/algorithms': typeof AlgorithmsRoute
   '/backtest': typeof BacktestRoute
   '/monitor': typeof MonitorRoute
+  '/strateji': typeof StratejiRoute
   '/veri-sagligi': typeof VeriSagligiRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
 }
@@ -69,6 +77,7 @@ export interface FileRoutesById {
   '/algorithms': typeof AlgorithmsRoute
   '/backtest': typeof BacktestRoute
   '/monitor': typeof MonitorRoute
+  '/strateji': typeof StratejiRoute
   '/veri-sagligi': typeof VeriSagligiRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
 }
@@ -79,6 +88,7 @@ export interface FileRouteTypes {
     | '/algorithms'
     | '/backtest'
     | '/monitor'
+    | '/strateji'
     | '/veri-sagligi'
     | '/stocks/$symbol'
   fileRoutesByTo: FileRoutesByTo
@@ -87,6 +97,7 @@ export interface FileRouteTypes {
     | '/algorithms'
     | '/backtest'
     | '/monitor'
+    | '/strateji'
     | '/veri-sagligi'
     | '/stocks/$symbol'
   id:
@@ -95,6 +106,7 @@ export interface FileRouteTypes {
     | '/algorithms'
     | '/backtest'
     | '/monitor'
+    | '/strateji'
     | '/veri-sagligi'
     | '/stocks/$symbol'
   fileRoutesById: FileRoutesById
@@ -104,6 +116,7 @@ export interface RootRouteChildren {
   AlgorithmsRoute: typeof AlgorithmsRoute
   BacktestRoute: typeof BacktestRoute
   MonitorRoute: typeof MonitorRoute
+  StratejiRoute: typeof StratejiRoute
   VeriSagligiRoute: typeof VeriSagligiRoute
   StocksSymbolRoute: typeof StocksSymbolRoute
 }
@@ -115,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/veri-sagligi'
       fullPath: '/veri-sagligi'
       preLoaderRoute: typeof VeriSagligiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/strateji': {
+      id: '/strateji'
+      path: '/strateji'
+      fullPath: '/strateji'
+      preLoaderRoute: typeof StratejiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/monitor': {
@@ -160,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlgorithmsRoute: AlgorithmsRoute,
   BacktestRoute: BacktestRoute,
   MonitorRoute: MonitorRoute,
+  StratejiRoute: StratejiRoute,
   VeriSagligiRoute: VeriSagligiRoute,
   StocksSymbolRoute: StocksSymbolRoute,
 }

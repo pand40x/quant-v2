@@ -1,5 +1,5 @@
 export interface ProductNavItem {
-  to: '/' | '/backtest' | '/veri-sagligi'
+  to: '/' | '/strateji' | '/backtest' | '/veri-sagligi'
   label: string
   title: string
 }
@@ -18,6 +18,11 @@ export const PRODUCT_NAV_ITEMS: ProductNavItem[] = [
     to: '/',
     label: 'MONİTÖR',
     title: 'Anasayfa — MarketPulse + signal tower + master-detail',
+  },
+  {
+    to: '/strateji',
+    label: 'STRATEJİ',
+    title: 'Aylık açılış sepeti, eşit ağırlık ve stop disiplini',
   },
   {
     to: '/backtest',

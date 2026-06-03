@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.routes import _month_bounds, _monthly_strategy_pick, _same_day
+
+
+def test_month_bounds_accepts_year_month():
+    start, end = _month_bounds("2026-06", datetime(2026, 5, 29))
+
+    assert start.strftime("%Y-%m-%d") == "2026-06-01"
+    assert end.strftime("%Y-%m-%d") == "2026-07-01"
+
+
+def test_month_bounds_defaults_to_latest_month():
+    start, end = _month_bounds(None, datetime(2026, 6, 3))
+
+    assert start.strftime("%Y-%m-%d") == "2026-06-01"
+    assert end.strftime("%Y-%m-%d") == "2026-07-01"
+
+
+def test_month_bounds_rejects_invalid_month():
+    with pytest.raises(HTTPException):
+        _month_bounds("2026-13", datetime(2026, 6, 3))
+
+
+def test_same_day_ignores_intraday_time():
+    assert _same_day(datetime(2026, 6, 3, 10, 30), datetime(2026, 6, 3, 18, 10))
+    assert not _same_day(datetime(2026, 6, 3), datetime(2026, 6, 4))
+
+
+def test_monthly_strategy_pick_uses_precise_equal_weight_and_stop():
+    pick = _monthly_strategy_pick({"symbol": "ASELS", "last_price": 100.0}, rank=1, n_picks=12)
+
+    assert pick["rank"] == 1
+    assert pick["target_weight"] == pytest.approx(1 / 12, rel=0, abs=0.000001)
+    assert pick["entry_price"] == 100.0
+    assert pick["stop_price"] == 90.0

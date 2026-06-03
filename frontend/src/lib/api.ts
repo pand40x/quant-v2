@@ -175,6 +175,68 @@ export interface PicksSummary {
   sector_distribution: Record<string, number>
 }
 
+interface V2MonthlyStrategyPick extends V2Signal {
+  rank: number
+  target_weight: number
+  entry_price: number | null
+  stop_price: number | null
+  execution_note?: string
+}
+
+export interface MonthlyStrategyPick extends SignalRow {
+  rank: number
+  target_weight: number
+  entry_price: number | null
+  stop_price: number | null
+  execution_note?: string
+}
+
+export interface MonthlyStrategyCompactPick {
+  rank: number
+  symbol: string
+  company_name?: string | null
+  combined_score?: number | null
+  label?: Label | null
+  sector?: string | null
+}
+
+export interface MonthlyStrategyResponse {
+  strategy_id: StrategyId
+  month: string
+  opening_trading_date: string | null
+  snapshot_date: string | null
+  latest_signal_date: string | null
+  opening_snapshot_available: boolean
+  regime: Regime | null
+  top_n: number
+  sector_cap: number
+  weighting: 'equal'
+  stop_loss_pct: number
+  rebalance_time: string
+  execution_rule: string
+  risk_rule: string
+  cash_rule: string
+  picks: MonthlyStrategyPick[]
+  current_picks: MonthlyStrategyCompactPick[]
+  drift: {
+    overlap_count: number
+    changed_count: number
+    removed_from_latest: string[]
+    added_in_latest: string[]
+    is_latest_same_snapshot: boolean
+  }
+  warnings: string[]
+  evidence: {
+    baseline_final_equity_x: number
+    baseline_cagr: number
+    baseline_max_drawdown: number
+    stop_cash_final_equity_x: number
+    stop_cash_cagr: number
+    stop_cash_max_drawdown: number
+    note: string
+  }
+}
+
 export interface ScannerResponse {
   date: string | null
   rows: SignalRow[]
@@ -206,6 +268,27 @@ export async function fetchPicks(limit = 10, _strategyId: StrategyId = DEFAULT_S
   const d = (await r.json()) as { date: string | null; picks: V2Signal[] }
   const picks = (d.picks ?? []).slice(0, limit).map(mapV2Signal)
   return { date: d.date, picks, primary_picks: picks, supplemental_picks: [], last_compute_at: d.date }
+}
+
+function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPick {
+  return {
+    ...mapV2Signal(pick),
+    rank: pick.rank,
+    target_weight: pick.target_weight,
+    entry_price: pick.entry_price,
+    stop_price: pick.stop_price,
+    execution_note: pick.execution_note,
+  }
+}
+
+export async function fetchMonthlyStrategy(month?: string): Promise<MonthlyStrategyResponse> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : ''
+  const r = await fetch(`${API_BASE}/api/strategy/monthly${qs}`)
+  if (!r.ok) throw new Error(`Aylık strateji alınamadı: ${r.status}`)
+  const d = (await r.json()) as Omit<MonthlyStrategyResponse, 'picks'> & {
+    picks: V2MonthlyStrategyPick[]
+  }
+  return { ...d, picks: (d.picks ?? []).map(mapMonthlyStrategyPick) }
 }
 
 export async function fetchScanner(opts: {

@@ -9,7 +9,10 @@ from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings
 from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
-from app.modules.backtest.experiments import run_broad_underperformance_search, run_underperformance_experiments
+from app.modules.backtest.experiments import (
+    run_broad_underperformance_search,
+    run_underperformance_experiments,
+)
 from app.modules.backtest.repository import latest_calibration, latest_run
 from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_series
@@ -17,12 +20,15 @@ from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
 from app.modules.signals.repository import latest_date, signals_for_date
-from app.modules.strategy.risk_adjustments import inverse_vol_weights
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 router = APIRouter(prefix="/api")
 
 _BUYABLE = {"STRONG_BUY", "BUY"}
+_MONTHLY_STRATEGY_ID = "momentum_breakout"
+_MONTHLY_MODE = "live"
+_MONTHLY_STOP_LOSS_PCT = 0.10
 
 
 async def _latest_signals() -> tuple[str | None, list[dict]]:
@@ -60,6 +66,62 @@ def _select_picks(rows: list[dict], top_n: int, cap: int) -> list[dict]:
     return picks
 
 
+def _month_bounds(month: str | None, fallback: datetime) -> tuple[pd.Timestamp, pd.Timestamp]:
+    if month:
+        try:
+            start = pd.Period(month, freq="M").to_timestamp()
+        except ValueError as exc:
+            raise HTTPException(400, "month must be formatted as YYYY-MM") from exc
+    else:
+        start = pd.Timestamp(fallback).to_period("M").to_timestamp()
+    return start, start + pd.DateOffset(months=1)
+
+
+async def _signal_dates_between(start: pd.Timestamp, end: pd.Timestamp) -> list[datetime]:
+    col = Signal.get_pymongo_collection()
+    dates = await col.distinct(
+        "date",
+        {
+            "strategy_id": _MONTHLY_STRATEGY_ID,
+            "mode": _MONTHLY_MODE,
+            "date": {"$gte": start.to_pydatetime(), "$lt": end.to_pydatetime()},
+        },
+    )
+    return sorted(pd.Timestamp(d).to_pydatetime() for d in dates)
+
+
+async def _first_trading_day_between(start: pd.Timestamp, end: pd.Timestamp) -> datetime | None:
+    benchmark = await load_series(BENCHMARK)
+    if benchmark.empty:
+        return None
+    month_index = benchmark[(benchmark.index >= start) & (benchmark.index < end)].index
+    if len(month_index) == 0:
+        return None
+    return pd.Timestamp(month_index.min()).to_pydatetime()
+
+
+def _same_day(a: datetime | None, b: datetime | None) -> bool:
+    if a is None or b is None:
+        return False
+    return pd.Timestamp(a).date() == pd.Timestamp(b).date()
+
+
+def _monthly_strategy_pick(row: dict, rank: int, n_picks: int) -> dict:
+    entry_price = row.get("last_price")
+    target_weight = 1.0 / n_picks if n_picks else 0.0
+    stop_price = None
+    if isinstance(entry_price, (int, float)) and entry_price > 0:
+        stop_price = round(float(entry_price) * (1 - _MONTHLY_STOP_LOSS_PCT), 2)
+    return {
+        **row,
+        "rank": rank,
+        "target_weight": round(target_weight, 6),
+        "entry_price": entry_price,
+        "stop_price": stop_price,
+        "execution_note": "Ayın açılış sepeti; -10% kapanış stopu dışında ay içinde dokunma.",
+    }
+
+
 @router.get("/picks")
 async def picks():
     date, rows = await _latest_signals()
@@ -70,11 +132,121 @@ async def picks():
         weights = inverse_vol_weights([p.get("features", {}).get("realized_vol_120d") for p in picks])
     else:
         weights = [1.0 / len(picks)] * len(picks) if picks else []
-    for p, w in zip(picks, weights):
+    for p, w in zip(picks, weights, strict=False):
         p["portfolio_weight"] = round(float(w), 4)
     regime = rows[0]["regime"] if rows else None
     return {"date": date, "regime": regime, "top_n": settings.recommendation_top_n,
             "position_sizing": settings.position_sizing, "picks": picks}
+
+
+@router.get("/strategy/monthly")
+async def monthly_strategy(month: str | None = None):
+    latest_dt = await latest_date(_MONTHLY_STRATEGY_ID, _MONTHLY_MODE)
+    if latest_dt is None:
+        raise HTTPException(404, "no signal snapshots found")
+
+    start, end = _month_bounds(month, latest_dt)
+    signal_dates, first_trading_day = await asyncio.gather(
+        _signal_dates_between(start, end),
+        _first_trading_day_between(start, end),
+    )
+    if not signal_dates:
+        raise HTTPException(404, f"no signal snapshots found for {start.strftime('%Y-%m')}")
+
+    opening_snapshot = None
+    if first_trading_day is not None:
+        opening_snapshot = next((d for d in signal_dates if _same_day(d, first_trading_day)), None)
+    snapshot_dt = opening_snapshot or signal_dates[0]
+
+    latest_in_month = (
+        latest_dt
+        if start <= pd.Timestamp(latest_dt) < end
+        else signal_dates[-1]
+    )
+
+    names = await load_company_name_map()
+    opening_rows, latest_rows = await asyncio.gather(
+        signals_for_date(snapshot_dt, _MONTHLY_STRATEGY_ID, _MONTHLY_MODE),
+        signals_for_date(latest_in_month, _MONTHLY_STRATEGY_ID, _MONTHLY_MODE),
+    )
+    opening_rows = _with_company_names(opening_rows, names)
+    latest_rows = _with_company_names(latest_rows, names)
+
+    top_n = settings.recommendation_top_n
+    sector_cap = settings.backtest_sector_cap
+    opening_picks = _select_picks(opening_rows, top_n, sector_cap)
+    latest_picks = _select_picks(latest_rows, top_n, sector_cap)
+    picks = [
+        _monthly_strategy_pick(dict(row), rank, len(opening_picks))
+        for rank, row in enumerate(opening_picks, start=1)
+    ]
+
+    opening_symbols = [p["symbol"] for p in opening_picks]
+    latest_symbols = [p["symbol"] for p in latest_picks]
+    opening_set, latest_set = set(opening_symbols), set(latest_symbols)
+    removed = [s for s in opening_symbols if s not in latest_set]
+    added = [s for s in latest_symbols if s not in opening_set]
+    overlap = [s for s in opening_symbols if s in latest_set]
+
+    warnings = []
+    if first_trading_day is None:
+        warnings.append("benchmark_first_trading_day_missing")
+    elif opening_snapshot is None:
+        warnings.append("opening_snapshot_missing_using_earliest_month_signal")
+    if len(opening_picks) < top_n:
+        warnings.append("sector_cap_or_buyable_pool_returned_fewer_than_top_n")
+    if not _same_day(snapshot_dt, latest_in_month):
+        warnings.append("latest_production_picks_differ_from_opening_snapshot")
+
+    def fmt(d: datetime | None) -> str | None:
+        return pd.Timestamp(d).strftime("%Y-%m-%d") if d is not None else None
+
+    return {
+        "strategy_id": _MONTHLY_STRATEGY_ID,
+        "month": start.strftime("%Y-%m"),
+        "opening_trading_date": fmt(first_trading_day),
+        "snapshot_date": fmt(snapshot_dt),
+        "latest_signal_date": fmt(latest_in_month),
+        "opening_snapshot_available": opening_snapshot is not None,
+        "regime": opening_rows[0].get("regime") if opening_rows else None,
+        "top_n": top_n,
+        "sector_cap": sector_cap,
+        "weighting": "equal",
+        "stop_loss_pct": _MONTHLY_STOP_LOSS_PCT,
+        "rebalance_time": "10:30",
+        "execution_rule": "Ayın ilk işlem günü 10:30 civarı al; ay sonuna kadar tut.",
+        "risk_rule": "Bir hisse ay içindeki kapanışta girişe göre -10% altına inerse sat, payı nakitte beklet.",
+        "cash_rule": "Stop sonrası aynı ay içinde yeni hisseye dönme; sonraki ayın ilk işlem günü sepeti yenile.",
+        "picks": picks,
+        "current_picks": [
+            {
+                "rank": rank,
+                "symbol": row.get("symbol"),
+                "company_name": row.get("company_name"),
+                "combined_score": row.get("combined_score"),
+                "label": row.get("label"),
+                "sector": row.get("sector"),
+            }
+            for rank, row in enumerate(latest_picks, start=1)
+        ],
+        "drift": {
+            "overlap_count": len(overlap),
+            "changed_count": len(removed),
+            "removed_from_latest": removed,
+            "added_in_latest": added,
+            "is_latest_same_snapshot": _same_day(snapshot_dt, latest_in_month),
+        },
+        "warnings": warnings,
+        "evidence": {
+            "baseline_final_equity_x": 8.23,
+            "baseline_cagr": 1.018,
+            "baseline_max_drawdown": -0.179,
+            "stop_cash_final_equity_x": 7.72,
+            "stop_cash_cagr": 0.976,
+            "stop_cash_max_drawdown": -0.098,
+            "note": "Yerel 2023-2026 simülasyonu; TRY nominal, garanti performans değildir.",
+        },
+    }
 
 
 @router.get("/scanner")

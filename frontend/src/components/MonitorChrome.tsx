@@ -83,6 +83,19 @@ export function GlobalTopBar() {
           </button>
         </div>
       </div>
+      <nav className="flex gap-1 overflow-x-auto border-t border-border px-4 py-2 font-mono text-[10px] md:hidden">
+        {PRODUCT_NAV_ITEMS.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            title={item.title}
+            className="shrink-0 rounded px-2 py-1 uppercase tracking-widest text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            activeProps={{ className: 'bg-accent/15 text-accent' }}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </header>
   )
 }

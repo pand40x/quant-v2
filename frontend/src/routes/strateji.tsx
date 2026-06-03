@@ -1,0 +1,546 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  CalendarDays,
+  ClipboardCheck,
+  RotateCcw,
+  Scale,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+
+import {
+  fetchMonthlyStrategy,
+  fetchQuotes,
+  type LiveQuote,
+  type MonthlyStrategyPick,
+  type MonthlyStrategyResponse,
+} from '@/lib/api'
+import { MonitorPageShell } from '@/components/MonitorChrome'
+import { cn, formatNumber, formatPct, formatTryAmount, labelColor, scoreColor } from '@/lib/format'
+
+export const Route = createFileRoute('/strateji')({
+  component: () => <StrategyPage />,
+})
+
+const DEFAULT_CAPITAL = 1_000_000
+
+function StrategyPage() {
+  const [selectedMonth, setSelectedMonth] = useState('')
+  const [capital, setCapital] = useState(DEFAULT_CAPITAL)
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['monthly-strategy', selectedMonth || 'latest'],
+    queryFn: () => fetchMonthlyStrategy(selectedMonth || undefined),
+  })
+
+  const symbols = useMemo(() => data?.picks.map((pick) => pick.symbol) ?? [], [data])
+  const { data: quotes = {} } = useQuery({
+    queryKey: ['monthly-strategy-quotes', symbols.join(',')],
+    queryFn: () => fetchQuotes(symbols),
+    enabled: symbols.length > 0,
+    refetchInterval: 60_000,
+  })
+
+  return (
+    <MonitorPageShell className="max-w-[1500px]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            Aylık disiplin · açılış sepeti
+          </div>
+          <h1 className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground">
+            Strateji Paneli
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+            <CalendarDays size={14} className="text-muted-foreground" />
+            <input
+              type="month"
+              value={selectedMonth || data?.month || ''}
+              onChange={(event) => setSelectedMonth(event.target.value)}
+              className="w-[132px] bg-transparent font-mono text-xs text-foreground outline-none"
+              aria-label="Ay seç"
+            />
+          </label>
+          {selectedMonth && (
+            <button
+              type="button"
+              onClick={() => setSelectedMonth('')}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Son strateji ayına dön"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isLoading && <div className="mt-5 font-mono text-xs text-muted-foreground">strateji sepeti yükleniyor...</div>}
+      {isError && <div className="mt-5 font-mono text-xs text-neg-soft">Aylık strateji sepeti yüklenemedi.</div>}
+
+      {data && (
+        <>
+          <StrategySummary data={data} />
+          <SingleWarning data={data} />
+
+          <div className="mt-5 grid gap-4 xl:grid-cols-[0.95fr_1.55fr]">
+            <ExecutionPanel data={data} />
+            <AllocationPanel
+              capital={capital}
+              setCapital={setCapital}
+              data={data}
+              quotes={quotes}
+            />
+          </div>
+
+          <BasketTable capital={capital} picks={data.picks} quotes={quotes} />
+
+          <div className="mt-5 grid gap-4 xl:grid-cols-[1fr_1fr]">
+            <DriftPanel data={data} />
+            <EvidencePanel data={data} />
+          </div>
+
+          <p className="mt-4 font-mono text-[11px] text-muted-foreground">
+            Bu ekran model kuralını uygulatır; işlem kararı ve gerçekleşen fiyat sorumluluğu kullanıcıdadır.
+          </p>
+        </>
+      )}
+    </MonitorPageShell>
+  )
+}
+
+function StrategySummary({ data }: { data: MonthlyStrategyResponse }) {
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricTile
+        icon={<CalendarDays size={15} />}
+        label="Açılış"
+        value={data.snapshot_date ?? '—'}
+        sub={`${data.month} · ${data.rebalance_time}`}
+        tone={data.opening_snapshot_available ? 'text-pos' : 'text-warn'}
+      />
+      <MetricTile
+        icon={<Scale size={15} />}
+        label="Sepet"
+        value={`${data.picks.length}/${data.top_n}`}
+        sub={`eşit ağırlık · sektör cap ${data.sector_cap}`}
+      />
+      <MetricTile
+        icon={<ShieldCheck size={15} />}
+        label="Stop"
+        value={formatPct(-data.stop_loss_pct, true, 0)}
+        sub="kapanış bazlı, nakitte bekle"
+        tone="text-warn"
+      />
+      <MetricTile
+        icon={<ArrowRightLeft size={15} />}
+        label="Kayma"
+        value={`${data.drift.changed_count}`}
+        sub={`son prod: ${data.latest_signal_date ?? '—'} · rejim ${data.regime ?? '—'}`}
+        tone={data.drift.changed_count > 0 ? 'text-warn' : 'text-pos'}
+      />
+    </div>
+  )
+}
+
+function MetricTile({
+  icon,
+  label,
+  value,
+  sub,
+  tone = 'text-foreground',
+}: {
+  icon: ReactNode
+  label: string
+  value: string
+  sub: string
+  tone?: string
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</span>
+        <span className="text-muted-foreground">{icon}</span>
+      </div>
+      <div className={cn('mt-2 font-mono text-xl font-bold tabular-nums', tone)}>{value}</div>
+      <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{sub}</div>
+    </div>
+  )
+}
+
+function SingleWarning({ data }: { data: MonthlyStrategyResponse }) {
+  const message = (() => {
+    if (!data.opening_snapshot_available) {
+      return `Bu ay ilk işlem günü snapshotı bulunamadı; ekran ${data.snapshot_date ?? 'en erken kayıt'} tarihli listeyi kullanıyor.`
+    }
+    if (!data.drift.is_latest_same_snapshot) {
+      return `Son prod listesi ${data.latest_signal_date ?? 'güncel tarih'} itibarıyla değişmiş olabilir; aylık stratejide ${data.snapshot_date} sepeti sabit kalır.`
+    }
+    return 'Açılış snapshotı güncel listeyle aynı; emir fiyatını yine 10:30 civarında kontrol et.'
+  })()
+
+  return (
+    <div className="mt-4 flex items-start gap-3 rounded-lg border border-warn/35 bg-warn/10 px-4 py-3">
+      <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" />
+      <div>
+        <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-warn">Tek uyarı</div>
+        <p className="mt-1 font-mono text-xs leading-relaxed text-foreground">{message}</p>
+      </div>
+    </div>
+  )
+}
+
+function ExecutionPanel({ data }: { data: MonthlyStrategyResponse }) {
+  const steps = [
+    { k: '01', title: 'Sepeti kilitle', body: `${data.snapshot_date ?? 'açılış'} listesindeki ${data.picks.length} hisse dışına çıkma.` },
+    { k: '02', title: 'Eşit böl', body: `Her hisseye yaklaşık ${formatPct(data.picks[0]?.target_weight ?? 0, false, 2)} ayır.` },
+    { k: '03', title: 'Ay içinde bekle', body: 'Yeni gelen prod hisselerini aynı ay içinde kovalamadan sepeti tut.' },
+    { k: '04', title: 'Stopu uygula', body: `${formatPct(-data.stop_loss_pct, true, 0)} kapanış stopu çalışırsa o pay nakitte kalır.` },
+    { k: '05', title: 'Sonraki ay yenile', body: 'Yeni ayın ilk işlem günü düşeni sat, yeni gireni al.' },
+  ]
+
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <ClipboardCheck size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Uygulama Akışı
+        </h2>
+      </div>
+      <div className="divide-y divide-border/70">
+        {steps.map((step) => (
+          <div key={step.k} className="grid grid-cols-[42px_1fr] gap-3 px-4 py-3">
+            <span className="font-mono text-[11px] text-muted-foreground">{step.k}</span>
+            <div>
+              <div className="font-mono text-xs font-semibold text-foreground">{step.title}</div>
+              <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-muted-foreground">{step.body}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function AllocationPanel({
+  capital,
+  setCapital,
+  data,
+  quotes,
+}: {
+  capital: number
+  setCapital: (value: number) => void
+  data: MonthlyStrategyResponse
+  quotes: Record<string, LiveQuote>
+}) {
+  const targetWeight = data.picks[0]?.target_weight ?? 0
+  const targetPerName = capital * targetWeight
+  const estimatedUsed = data.picks.reduce((sum, pick) => {
+    const price = livePrice(pick, quotes)
+    if (!price || price <= 0) return sum
+    return sum + Math.floor(targetPerName / price) * price
+  }, 0)
+
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Wallet size={15} className="text-muted-foreground" />
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Sermaye ve lot
+          </h2>
+        </div>
+        <label className="flex items-center gap-2 rounded border border-border bg-background/45 px-3 py-1.5">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">TL</span>
+          <input
+            type="number"
+            min={0}
+            step={10_000}
+            value={capital}
+            onChange={(event) => setCapital(Math.max(0, Number(event.target.value) || 0))}
+            className="w-32 bg-transparent text-right font-mono text-sm font-semibold tabular-nums text-foreground outline-none"
+            aria-label="Sermaye tutarı"
+          />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
+        <MiniStat label="Hisse başı" value={formatTryAmount(targetPerName)} />
+        <MiniStat label="Hedef ağırlık" value={formatPct(targetWeight, false, 2)} />
+        <MiniStat label="Tahmini kullanım" value={formatTryAmount(estimatedUsed)} />
+        <MiniStat label="Yuvarlama nakdi" value={formatTryAmount(Math.max(0, capital - estimatedUsed))} />
+      </div>
+
+      <div className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        Lotlar canlı fiyat varsa canlıya, yoksa sinyal kapanış fiyatına göre aşağı yuvarlanır. Kalan nakit bir sonraki aya kadar
+        zorla dağıtılmaz.
+      </div>
+    </section>
+  )
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-border bg-background/35 px-3 py-2">
+      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">{value}</div>
+    </div>
+  )
+}
+
+function BasketTable({
+  capital,
+  picks,
+  quotes,
+}: {
+  capital: number
+  picks: MonthlyStrategyPick[]
+  quotes: Record<string, LiveQuote>
+}) {
+  const targetWeight = picks[0]?.target_weight ?? 0
+  const rows = picks.map((pick) => {
+    const quote = quotes[pick.symbol]
+    const price = livePrice(pick, quotes)
+    const entry = pick.entry_price ?? pick.last_price
+    const targetTl = capital * (pick.target_weight || targetWeight)
+    const lots = price && price > 0 ? Math.floor(targetTl / price) : null
+    const move = price && entry ? price / entry - 1 : null
+    const status = stopStatus(price, pick.stop_price)
+    return { pick, quote, price, entry, targetTl, lots, move, status }
+  })
+
+  return (
+    <section className="mt-5 rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Ayın açılış sepeti
+        </h2>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {picks.length} hisse · eşit ağırlık · kapanış stopu
+        </span>
+      </div>
+
+      <div className="divide-y divide-border/60 md:hidden">
+        {rows.map(({ pick, quote, price, entry, targetTl, lots, move, status }) => (
+          <div key={pick.symbol} className="px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] text-muted-foreground">{pick.rank}</span>
+                  <Link
+                    to="/stocks/$symbol"
+                    params={{ symbol: pick.symbol }}
+                    className="font-mono text-sm font-semibold text-foreground transition-colors hover:text-accent"
+                  >
+                    {pick.symbol}
+                  </Link>
+                  <span className={cn('rounded px-1.5 py-0.5 font-mono text-[9px]', labelColor(pick.label))}>
+                    {pick.label}
+                  </span>
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                  {pick.company_name ?? pick.sector ?? '—'}
+                </div>
+              </div>
+              <span className={cn('shrink-0 rounded border px-2 py-1 font-mono text-[10px]', status.tone)}>
+                {status.label}
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <MobileField label="Canlı" value={formatTryAmount(price)} sub={quote?.change_pct !== null && quote?.change_pct !== undefined ? formatPct(quote.change_pct) : undefined} tone={quote?.change_pct !== undefined && quote.change_pct !== null ? returnTone(quote.change_pct) : undefined} />
+              <MobileField label="Girişe göre" value={formatPct(move)} tone={returnTone(move)} />
+              <MobileField label="Stop" value={formatTryAmount(pick.stop_price)} tone={status.label === 'Stop' ? 'text-neg' : status.label === 'Yakın' ? 'text-warn' : undefined} />
+              <MobileField label="Giriş" value={formatTryAmount(entry)} />
+              <MobileField label="Hedef TL" value={formatTryAmount(targetTl)} />
+              <MobileField label="Lot" value={lots?.toLocaleString('tr-TR') ?? '—'} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[1120px] font-mono text-xs">
+          <thead>
+            <tr className="border-b border-border text-left text-[10px] uppercase tracking-widest text-muted-foreground">
+              <th className="px-4 py-2">#</th>
+              <th className="px-4 py-2">Hisse</th>
+              <th className="px-4 py-2">Sektör</th>
+              <th className="px-4 py-2 text-right">Skor</th>
+              <th className="px-4 py-2 text-right">Giriş</th>
+              <th className="px-4 py-2 text-right">Canlı</th>
+              <th className="px-4 py-2 text-right">Girişe göre</th>
+              <th className="px-4 py-2 text-right">Hedef TL</th>
+              <th className="px-4 py-2 text-right">Lot</th>
+              <th className="px-4 py-2 text-right">Stop</th>
+              <th className="px-4 py-2 text-right">Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ pick, quote, price, entry, targetTl, lots, move, status }) => {
+              return (
+                <tr key={pick.symbol} className="border-b border-border/55 align-middle last:border-b-0">
+                  <td className="px-4 py-3 text-muted-foreground">{pick.rank}</td>
+                  <td className="px-4 py-3">
+                    <Link
+                      to="/stocks/$symbol"
+                      params={{ symbol: pick.symbol }}
+                      className="font-semibold text-foreground transition-colors hover:text-accent"
+                    >
+                      {pick.symbol}
+                    </Link>
+                    <div className="mt-0.5 max-w-[240px] truncate text-[11px] text-muted-foreground">
+                      {pick.company_name ?? '—'}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{pick.sector ?? '—'}</td>
+                  <td className="px-4 py-3 text-right">
+                    <div className={cn('font-bold tabular-nums', scoreColor(pick.combined_score))}>
+                      {formatNumber(pick.combined_score, 1)}
+                    </div>
+                    <span className={cn('mt-1 inline-flex rounded px-1.5 py-0.5 text-[10px]', labelColor(pick.label))}>
+                      {pick.label}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{formatTryAmount(entry)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">
+                    <span className="font-semibold text-foreground">{formatTryAmount(price)}</span>
+                    {quote?.change_pct !== null && quote?.change_pct !== undefined && (
+                      <div className={cn('mt-0.5 text-[11px]', quote.change_pct >= 0 ? 'text-pos' : 'text-neg-soft')}>
+                        {formatPct(quote.change_pct)}
+                      </div>
+                    )}
+                  </td>
+                  <td className={cn('px-4 py-3 text-right font-semibold tabular-nums', returnTone(move))}>
+                    {formatPct(move)}
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{formatTryAmount(targetTl)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{lots?.toLocaleString('tr-TR') ?? '—'}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{formatTryAmount(pick.stop_price)}</td>
+                  <td className="px-4 py-3 text-right">
+                    <span className={cn('inline-flex rounded border px-2 py-1 text-[10px]', status.tone)}>
+                      {status.label}
+                    </span>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function MobileField({
+  label,
+  value,
+  sub,
+  tone = 'text-foreground',
+}: {
+  label: string
+  value: string
+  sub?: string
+  tone?: string
+}) {
+  return (
+    <div className="min-w-0 rounded border border-border bg-background/30 px-2 py-1.5">
+      <div className="truncate font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className={cn('mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums', tone)}>{value}</div>
+      {sub && <div className={cn('mt-0.5 truncate font-mono text-[10px] tabular-nums', tone)}>{sub}</div>}
+    </div>
+  )
+}
+
+function DriftPanel({ data }: { data: MonthlyStrategyResponse }) {
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <ArrowRightLeft size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Prod kayması
+        </h2>
+      </div>
+      <div className="grid gap-4 p-4 sm:grid-cols-2">
+        <SymbolGroup title="Açılışta vardı, son listede yok" symbols={data.drift.removed_from_latest} tone="warn" />
+        <SymbolGroup title="Son listede var, açılışta yok" symbols={data.drift.added_in_latest} tone="pos" />
+      </div>
+      <div className="border-t border-border px-4 py-3 font-mono text-[11px] text-muted-foreground">
+        Örtüşen hisse: {data.drift.overlap_count}/{data.picks.length}. Aylık modelde bu kayma işlem tetiklemez; sadece izleme
+        uyarısıdır.
+      </div>
+    </section>
+  )
+}
+
+function SymbolGroup({ title, symbols, tone }: { title: string; symbols: string[]; tone: 'warn' | 'pos' }) {
+  return (
+    <div>
+      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{title}</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {symbols.length === 0 && <span className="font-mono text-xs text-muted-foreground">yok</span>}
+        {symbols.map((symbol) => (
+          <span
+            key={symbol}
+            className={cn(
+              'rounded border px-2 py-1 font-mono text-[11px]',
+              tone === 'warn' ? 'border-warn/35 bg-warn/10 text-warn' : 'border-pos/30 bg-pos/10 text-pos',
+            )}
+          >
+            {symbol}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function EvidencePanel({ data }: { data: MonthlyStrategyResponse }) {
+  const e = data.evidence
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <ShieldCheck size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Backtest notu
+        </h2>
+      </div>
+      <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-3">
+        <MiniStat label="Baz final" value={`${formatNumber(e.baseline_final_equity_x, 2)}x`} />
+        <MiniStat label="Stop final" value={`${formatNumber(e.stop_cash_final_equity_x, 2)}x`} />
+        <MiniStat label="DD iyileşme" value={`${formatPct(e.baseline_max_drawdown, true, 1)} → ${formatPct(e.stop_cash_max_drawdown, true, 1)}`} />
+        <MiniStat label="Baz CAGR" value={formatPct(e.baseline_cagr, false, 1)} />
+        <MiniStat label="Stop CAGR" value={formatPct(e.stop_cash_cagr, false, 1)} />
+        <MiniStat label="Kural" value="-10% cash" />
+      </div>
+      <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        {e.note}
+      </p>
+    </section>
+  )
+}
+
+function livePrice(pick: MonthlyStrategyPick, quotes: Record<string, LiveQuote>): number | null {
+  return quotes[pick.symbol]?.price ?? pick.last_price ?? pick.entry_price ?? null
+}
+
+function stopStatus(price: number | null, stop: number | null): { label: string; tone: string } {
+  if (!price || !stop) return { label: 'Veri yok', tone: 'border-border bg-muted text-muted-foreground' }
+  if (price <= stop) return { label: 'Stop', tone: 'border-neg/35 bg-neg/10 text-neg' }
+  if (price / stop - 1 <= 0.03) return { label: 'Yakın', tone: 'border-warn/35 bg-warn/10 text-warn' }
+  return { label: 'Tut', tone: 'border-pos/30 bg-pos/10 text-pos' }
+}
+
+function returnTone(value: number | null): string {
+  if (value === null) return 'text-muted-foreground'
+  if (value > 0) return 'text-pos'
+  if (value < 0) return 'text-neg-soft'
+  return 'text-muted-foreground'
+}
