@@ -4,25 +4,30 @@
 # GitHub push -> autoDeploy. The domain quant.anilsahin.tr is managed by Dokploy
 # (domainType=compose, serviceName=frontend, container port 8080, Let's Encrypt) — so
 # there are deliberately NO traefik labels here; Dokploy injects routing + dokploy-network.
-# Cron runs via Dokploy Schedules that exec `cron run <job>` inside the `backend` service
+# Cron runs via Dokploy Schedules that exec `cron run <job>` inside quant_v2_backend
 # (PLAN-CRON-MONITORING §6.5 option B) — no separate cron container needed.
-# No container_name on purpose: Dokploy names containers uniquely per project, which
-# avoids cross-deploy collisions; the nginx proxy targets the `backend` service name.
+#
+# IMPORTANT — service names are quant_v2_* on purpose. Dokploy attaches every compose to
+# the shared `dokploy-network`, where generic names like `backend`/`mongo` COLLIDE with
+# other stacks (v1 bist-scanner also exposes a `backend` + `mongo`). With a generic name
+# the frontend's nginx `proxy_pass http://backend` resolved to v1's backend instead of
+# ours — serving v1 data. Unique names make resolution unambiguous and keep v2 fully
+# independent from v1. No container_name: Dokploy names containers uniquely per project.
 services:
-  mongo:
+  quant_v2_mongo:
     image: mongo:7
     restart: unless-stopped
     networks: [ internal ]
     volumes:
       - quant_v2_mongo_data:/data/db
 
-  backend:
+  quant_v2_backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
     environment:
-      QUANT_MONGO_URI: mongodb://mongo:27017
+      QUANT_MONGO_URI: mongodb://quant_v2_mongo:27017   # unique host -> never v1's mongo
       QUANT_MONGO_DB: quant_v2
       QUANT_RUN_DIR: /data/run          # cron locks + rotating per-job logs persist here
       TZ: UTC                            # prod cron table is UTC (summer IST = UTC+3)
@@ -32,17 +37,17 @@ services:
     volumes:
       - quant_v2_run_data:/data/run
     networks: [ internal ]
-    depends_on: [ mongo ]
+    depends_on: [ quant_v2_mongo ]
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ""           # same-origin; nginx proxies /api + /health -> backend:8000
+        VITE_API_BASE_URL: ""           # same-origin; nginx proxies /api + /health -> quant_v2_backend:8000
     restart: unless-stopped
     networks: [ internal, dokploy-network ]
-    depends_on: [ backend ]
+    depends_on: [ quant_v2_backend ]
 
 networks:
   internal:
