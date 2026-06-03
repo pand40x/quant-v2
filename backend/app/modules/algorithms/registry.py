@@ -11,6 +11,7 @@ from app.modules.algorithms.observability.bank_quality import BankQuality
 from app.modules.algorithms.observability.dilution_flag import DilutionFlag
 from app.modules.algorithms.observability.foreign_flow import ForeignFlow
 from app.modules.algorithms.observability.gross_profitability import GrossProfitability
+from app.modules.algorithms.observability.health_score import HealthScore
 from app.modules.algorithms.observability.low_risk_momentum import LowRiskMomentum
 from app.modules.algorithms.observability.low_volatility import LowVolatility
 from app.modules.algorithms.observability.piotroski import PiotroskiFScore
@@ -54,6 +55,8 @@ OBSERVABILITY: list[Algorithm] = [
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),
+    HealthScore(),  # 6-component health composite — tested for scoring (regime-cond + flat),
+                    # neither passed the OOS gate; kept as observation (defensive-tilt research)
 ]
 
 ALL: list[Algorithm] = SCORING + OBSERVABILITY

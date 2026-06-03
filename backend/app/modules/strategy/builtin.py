@@ -49,6 +49,7 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "foreign_flow",
         "dilution_flag",
         "bank_quality",
+        "health_score",
     ],
 )
 
