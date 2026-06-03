@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     backtest_slippage_bps: float = 10.0  # per side; stock commission = 0
     backtest_top_n: int = 12
     backtest_sector_cap: int = 2  # sector-aware soft cap per rebalance
+    position_sizing: str = "inverse_vol"  # "equal" | "inverse_vol" — basket weighting of the picks
 
     # Data lookback for the engine (trading days). 420 ≈ needed for 52w + 12-1.
     price_lookback_days: int = 460

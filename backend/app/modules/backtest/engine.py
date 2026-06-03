@@ -23,6 +23,7 @@ from app.modules.backtest.repository import save_run
 from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.pipeline.selection import select_sector_aware
+from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 
 def _price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
@@ -69,6 +70,7 @@ async def run_standard_backtest() -> dict:
         picks = select_sector_aware(scored, top_n, cap)
 
         rets = []
+        vols = []
         for p in picks:
             df = panel.get(p.symbol)
             if df is None:
@@ -77,7 +79,14 @@ async def run_standard_backtest() -> dict:
             exit_ = _price_at(df, t_next)
             if entry and exit_ and entry > 0:
                 rets.append(exit_ / entry - 1.0 - round_trip_cost)
-        period_ret = sum(rets) / len(rets) if rets else 0.0  # equal weight, else cash
+                vols.append(p.features.get("realized_vol_120d"))
+        if not rets:
+            period_ret = 0.0  # cash
+        elif settings.position_sizing == "inverse_vol":
+            w = inverse_vol_weights(vols)
+            period_ret = sum(wi * ri for wi, ri in zip(w, rets))
+        else:
+            period_ret = sum(rets) / len(rets)  # equal weight
 
         b_entry, b_exit = _price_at(bench, t), _price_at(bench, t_next)
         b_ret = (b_exit / b_entry - 1.0) if b_entry and b_exit else 0.0

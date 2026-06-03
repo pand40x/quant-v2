@@ -17,6 +17,7 @@ from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
 from app.modules.signals.repository import latest_date, signals_for_date
+from app.modules.strategy.risk_adjustments import inverse_vol_weights
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 
 router = APIRouter(prefix="/api")
@@ -64,8 +65,16 @@ async def picks():
     date, rows = await _latest_signals()
     rows = _with_company_names(rows, await load_company_name_map())
     picks = _select_picks(rows, settings.recommendation_top_n, settings.backtest_sector_cap)
+    # Basket weighting: inverse-vol (trims single-name dispersion drag) or equal.
+    if settings.position_sizing == "inverse_vol":
+        weights = inverse_vol_weights([p.get("features", {}).get("realized_vol_120d") for p in picks])
+    else:
+        weights = [1.0 / len(picks)] * len(picks) if picks else []
+    for p, w in zip(picks, weights):
+        p["portfolio_weight"] = round(float(w), 4)
     regime = rows[0]["regime"] if rows else None
-    return {"date": date, "regime": regime, "top_n": settings.recommendation_top_n, "picks": picks}
+    return {"date": date, "regime": regime, "top_n": settings.recommendation_top_n,
+            "position_sizing": settings.position_sizing, "picks": picks}
 
 
 @router.get("/scanner")

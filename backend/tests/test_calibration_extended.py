@@ -87,7 +87,7 @@ def test_period_returns_apply_production_atr_soft_penalty():
         date=pd.Timestamp("2024-01-01"),
         regime="BULL",
         scores=np.array([[90.0], [80.0], [75.0]], dtype=float),
-        atr_pct=np.array([2.0, 5.5, 2.0], dtype=float),
+        atr_pct=np.array([2.0, 7.0, 2.0], dtype=float),  # >5.5 → penalty demotes it below the 75-score name
         sector_codes=np.array([0, 1, 2], dtype=int),
         symbol_codes=np.array([0, 1, 2], dtype=int),
         fwd_ret=np.array([0.10, -0.40, 0.05], dtype=float),

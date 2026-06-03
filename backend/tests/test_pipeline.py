@@ -55,7 +55,8 @@ def test_runner_is_deterministic_and_ranks():
 def test_runner_applies_production_atr_soft_penalty(monkeypatch):
     class FixedScoreAlgo:
         def compute(self, ctx):
-            atr_pct = 5.5 if ctx.symbol == "HIGH_ATR" else 3.5
+            # 6.0 ∈ (5.5 penalty threshold, 6.0 high-vol veto] → soft penalty only, no hard veto.
+            atr_pct = 6.0 if ctx.symbol == "HIGH_ATR" else 3.5
             return AlgorithmResult(score=80.0, features={"atr_pct": atr_pct})
 
     monkeypatch.setitem(runner.BY_ID, "fixed_score", FixedScoreAlgo())
@@ -75,5 +76,5 @@ def test_runner_applies_production_atr_soft_penalty(monkeypatch):
     by_symbol = {s.symbol: s for s in run_strategy(ctxs, cfg)}
 
     assert by_symbol["LOW_ATR"].combined_score == 80.0
-    assert by_symbol["HIGH_ATR"].combined_score == 71.0
+    assert by_symbol["HIGH_ATR"].combined_score == 77.0  # 80 - (6.0-5.5)*6.0
     assert "atr_score_penalty" in by_symbol["HIGH_ATR"].veto_reasons
