@@ -114,6 +114,46 @@ describe('fetchPicks', () => {
 
     expect(data.picks[0].company_name).toBe('Türkiye Garanti Bankası A.Ş.')
   })
+
+  it('normalizes canonical v2 score ids into legacy UI aliases', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        date: '2026-05-15',
+        picks: [{
+          symbol: 'RYGYO',
+          combined_score: 72,
+          label: 'STRONG_BUY',
+          last_price: 100,
+          stop_loss: null,
+          take_profit: null,
+          sector: 'GYO',
+          regime: 'BULL',
+          scores: {
+            momentum_12_1: 93.85,
+            momentum_acceleration: 86.15,
+            mean_reversion_rsi: 33.06,
+            piotroski_fscore: 62,
+            analyst_consensus: 55,
+            bank_quality: 48,
+          },
+        }],
+      }),
+    } as Response)
+
+    const data = await fetchPicks(10)
+    const scores = data.picks[0].scores
+
+    expect(scores.momentum_12_1).toBe(93.85)
+    expect(scores.momentum).toBe(93.85)
+    expect(scores.momentum_acceleration).toBe(86.15)
+    expect(scores.mom_acc).toBe(86.15)
+    expect(scores.mean_reversion_rsi).toBe(33.06)
+    expect(scores.mean_rev).toBe(33.06)
+    expect(scores.fscore).toBe(62)
+    expect(scores.analyst).toBe(55)
+    expect(scores.bank_fscore).toBe(48)
+  })
 })
 
 describe('fetchScanner', () => {

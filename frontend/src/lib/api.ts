@@ -24,6 +24,33 @@ interface V2Signal {
   health?: { score: number | null; label: string; components: Record<string, number | null> } | null
 }
 
+const SCORE_ALIASES: Record<string, string[]> = {
+  momentum_12_1: ['momentum'],
+  momentum_acceleration: ['mom_acc'],
+  mean_reversion_rsi: ['mean_rev'],
+  short_momentum_3_1: ['mom_3_1'],
+  piotroski_fscore: ['fscore'],
+  analyst_consensus: ['analyst'],
+  bank_quality: ['bank_fscore'],
+}
+
+function isFiniteScore(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v)
+}
+
+function normalizeScores(scores: V2Signal['scores']): Record<string, number> {
+  const out: Record<string, number> = { ...(scores ?? {}) }
+  for (const [canonical, aliases] of Object.entries(SCORE_ALIASES)) {
+    const canonicalScore = out[canonical]
+    const aliasScore = aliases.map((key) => out[key]).find(isFiniteScore)
+    const value = isFiniteScore(canonicalScore) ? canonicalScore : aliasScore
+    if (!isFiniteScore(value)) continue
+    out[canonical] = value
+    for (const alias of aliases) out[alias] ??= value
+  }
+  return out
+}
+
 function mapV2Health(h: V2Signal['health']): SignalHealth | null {
   if (!h) return null
   const label: HealthLabel = (() => {
@@ -51,7 +78,7 @@ function mapV2Signal(s: V2Signal): SignalRow {
     stop_loss: s.stop_loss,
     take_profit: s.take_profit,
     exit_reason: null,
-    scores: s.scores ?? {},
+    scores: normalizeScores(s.scores),
     features: s.features ?? {},
     veto_reasons: s.veto_reasons ?? [],
     regime: s.regime,
@@ -917,7 +944,7 @@ export const STRATEGY_OPTIONS: StrategyOption[] = [
     id: 'momentum_breakout',
     label: 'Momentum Breakout (Production)',
     description:
-      'Production stratejisi — 8 algoritma (core %87.5 + rally-catch sleeve %12.5). Momentum + Trend + 52 Hafta + Sektör Rotasyonu + Momentum Hızlanma + Mean Rev + Kısa Momentum + Endeks Kırılım. 36 ay backtest: +546pp alpha, FELAKET 0.',
+      'Production stratejisi — 9 algoritma, top-12 cohort, sektör cap 2, ATR>5.5 soft ceza.',
     group: 'production',
     chip: '✦ Production',
   },

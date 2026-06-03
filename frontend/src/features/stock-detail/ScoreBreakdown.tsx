@@ -66,7 +66,7 @@ function firstFailingGate(features: Record<string, unknown>, gates: GateCheck[])
 type SectorGate = 'non-bank-non-insurance' | 'bank' | 'insurance' | null
 
 interface AlgoSlot {
-  key: string                              // Signal.scores dict key (legacy)
+  key: string                              // Signal.scores dict key
   label: string
   plain: { good: string; neutral: string; bad: string }
   sectorGate: SectorGate
@@ -79,7 +79,7 @@ interface AlgoSlot {
 
 const SCORING_SLOTS: AlgoSlot[] = [
   {
-    key: 'momentum',
+    key: 'momentum_12_1',
     label: 'Momentum 12-1',
     sectorGate: null,
     fallbackMissingNote: 'Yeterli fiyat geçmişi yok (12+ ay gerekli)',
@@ -148,7 +148,7 @@ const SCORING_SLOTS: AlgoSlot[] = [
     },
   },
   {
-    key: 'mean_rev',
+    key: 'mean_reversion_rsi',
     label: 'Mean Reversion (RSI)',
     sectorGate: null,
     fallbackMissingNote: 'RSI/Z hesaplanamadı',
@@ -181,6 +181,18 @@ const SCORING_SLOTS: AlgoSlot[] = [
       good: 'Endeksten bağımsız güçlü kırılım — rotasyon lideri.',
       neutral: 'Endekse göre kırılım nötr.',
       bad: 'Endekse göre zayıf — genel piyasa arkasında.',
+    },
+  },
+  {
+    key: 'residual_momentum',
+    label: 'Residual Momentum',
+    sectorGate: null,
+    fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
+    gates: [],
+    plain: {
+      good: 'Piyasa beta etkisinden arındırılmış momentum güçlü.',
+      neutral: 'Residual momentum nötr.',
+      bad: 'Momentum büyük ölçüde endeks hareketinden geliyor.',
     },
   },
 ]
@@ -510,7 +522,7 @@ export default function ScoreBreakdown({ signal }: { signal: SignalRow }) {
       <div className="space-y-5">
         <Section
           title="Üretim Skoru"
-          hint="combined_score'a girer · 8 algoritma (core %87.5 + sleeve %12.5)"
+          hint="combined_score'a girer · 9 algoritma (core + rally-catch + residual momentum)"
           slots={SCORING_SLOTS}
           scores={scores}
           features={features}

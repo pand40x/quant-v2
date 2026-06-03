@@ -134,6 +134,7 @@ export function InsuranceIcon({ className, size = 16, title }: IconProps) {
 
 const ICONS: Record<string, (p: IconProps) => JSX.Element> = {
   momentum: MomentumIcon,
+  momentum_12_1: MomentumIcon,
   mean_rev: MeanReversionIcon,
   vol_filter: VolFilterIcon,
   fscore: FScoreIcon,
@@ -151,10 +152,12 @@ const ICONS: Record<string, (p: IconProps) => JSX.Element> = {
   short_momentum_3_1: MomentumIcon,
   relative_breakout_vs_index: MomentumIcon,
   mean_reversion_rsi: MeanReversionIcon,
+  residual_momentum: MomentumIcon,
 }
 
 const TITLES: Record<string, string> = {
   momentum: 'Momentum 12-1',
+  momentum_12_1: 'Momentum 12-1',
   mean_rev: 'Mean Reversion (RSI+Z)',
   vol_filter: 'Volatility Filter (ATR)',
   fscore: 'Piotroski F-Score',
@@ -172,6 +175,7 @@ const TITLES: Record<string, string> = {
   short_momentum_3_1: 'Kısa Momentum 3-1',
   relative_breakout_vs_index: 'Endeks Kırılımı',
   mean_reversion_rsi: 'Mean Reversion RSI',
+  residual_momentum: 'Residual Momentum',
 }
 
 /** Resolve algorithm slug → icon component. Falls back to null for unknown slugs. */
@@ -195,8 +199,10 @@ export function AlgorithmIcon({
 export function algorithmColor(slug: string): string {
   switch (slug) {
     case 'momentum':
+    case 'momentum_12_1':
       return 'text-pos'
     case 'mean_rev':
+    case 'mean_reversion_rsi':
       return 'text-warn'
     case 'vol_filter':
       return 'text-accent'
@@ -228,8 +234,8 @@ export function algorithmColor(slug: string): string {
       return 'text-pos-soft'
     case 'relative_breakout_vs_index':
       return 'text-accent'
-    case 'mean_reversion_rsi':
-      return 'text-warn'
+    case 'residual_momentum':
+      return 'text-accent'
     default:
       return 'text-muted-foreground'
   }

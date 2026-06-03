@@ -70,7 +70,7 @@ Davranış (PLAN §2/§3/§5):
   (Dockerfile'a `cron` kur + `COPY deploy/crontab /etc/cron.d/quant`).
 
 ## Deploy (Dokploy)
-- Panel: **https://dokploy.anilsahin.tr** · compose `YYM1NRJpzWil0af2Ifk9w` ·
+- Panel: **https://dokploy.anilsahin.tr** · compose `8uTrsWrdBJMDaM43NtUlD` ·
   env `g3Td1IlKR0f57SSbHzejY`. Kimlik bilgileri macOS keychain'de
   (`DOKPLOY_*` servis adları).
 - Compose: `deploy/docker-compose.prod.yml` (build context = repo kökü).

@@ -84,28 +84,33 @@ const fmtNum = (v: number, digits = 2) => v.toFixed(digits)
 // Production scoring algos — weights kept in sync with backend
 // `pipeline/strategies/builtin.py` momentum_breakout.combiner_weights.
 const PROD_WEIGHTS: Record<string, number> = {
-  momentum: 0.305,
+  momentum_12_1: 0.305,
   trend_leaders: 0.22,
   fifty_two_week: 0.175,
   sector_rotation_short: 0.175,
-  mean_rev: 0.02,
   momentum_acceleration: 0.07,
+  mean_reversion_rsi: 0.02,
   short_momentum_3_1: 0.02,
   relative_breakout_vs_index: 0.015,
+  residual_momentum: 0.03,
 }
+const PROD_WEIGHT_DENOM = Object.values(PROD_WEIGHTS).reduce((sum, weight) => sum + weight, 0)
 
 /** 3-letter algo badges used in the tower card algo chip row. Mirrors
  * the legacy PickCard convention so users moving from /BUGÜN to /monitor
  * recognize the same vocabulary. */
 const ALGO_BADGE_LABELS: Record<string, string> = {
   momentum: 'MOM',
+  momentum_12_1: 'MOM',
   trend_leaders: 'TRE',
   fifty_two_week: 'FIF',
   sector_rotation_short: 'SRS',
   momentum_acceleration: 'ACC',
   mean_rev: 'MR',
+  mean_reversion_rsi: 'MR',
   short_momentum_3_1: 'SM3',
   relative_breakout_vs_index: 'RBI',
+  residual_momentum: 'RES',
   volume_breakout: 'VOL',
   vol_filter: 'LOW',
   fscore: 'F',
@@ -151,7 +156,7 @@ function buildPickNarrative(pick: SignalRow): string {
 
 const PROD_ALGOS: AlgoMeta[] = [
   {
-    key: 'momentum',
+    key: 'momentum_12_1',
     label: 'Momentum 12-1',
     sectorGate: null,
     fallbackMissingNote: 'Yeterli fiyat geçmişi yok (12+ ay gerekli)',
@@ -220,7 +225,7 @@ const PROD_ALGOS: AlgoMeta[] = [
     },
   },
   {
-    key: 'mean_rev',
+    key: 'mean_reversion_rsi',
     label: 'Mean Reversion (RSI)',
     sectorGate: null,
     fallbackMissingNote: 'RSI/Z hesaplanamadı',
@@ -253,6 +258,18 @@ const PROD_ALGOS: AlgoMeta[] = [
       good: 'Endeksten bağımsız güçlü kırılım — rotasyon lideri.',
       neutral: 'Endekse göre kırılım nötr.',
       bad: 'Endekse göre zayıf — genel piyasa arkasında.',
+    },
+  },
+  {
+    key: 'residual_momentum',
+    label: 'Residual Momentum',
+    sectorGate: null,
+    fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
+    gates: [],
+    plain: {
+      good: 'Piyasa beta etkisinden arındırılmış momentum güçlü.',
+      neutral: 'Residual momentum nötr.',
+      bad: 'Momentum büyük ölçüde endeks hareketinden geliyor.',
     },
   },
 ]
@@ -1074,7 +1091,7 @@ function AlgoWaterfall({ pick }: { pick: SignalRow }) {
       label: meta.label,
       weight,
       raw: has ? (raw as number) : null,
-      contribution: has ? (raw as number) * weight : 0,
+      contribution: has && PROD_WEIGHT_DENOM > 0 ? ((raw as number) * weight) / PROD_WEIGHT_DENOM : 0,
       explanation: expl.text,
       explanationTone: expl.tone,
     }

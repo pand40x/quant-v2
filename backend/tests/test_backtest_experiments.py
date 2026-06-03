@@ -148,4 +148,10 @@ def test_generate_candidate_specs_covers_wide_search_families():
     families = {spec.family for spec in specs}
 
     assert len(specs) >= 150
-    assert {"selection_grid", "tail_guard", "factor_tilt", "quality_lowvol_sleeve"} <= families
+    assert {
+        "selection_grid",
+        "tail_guard",
+        "factor_tilt",
+        "wake_up_tilt",
+        "quality_lowvol_sleeve",
+    } <= families

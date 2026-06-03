@@ -189,11 +189,12 @@ aylar yüksek-momentum tepelerinin hemen ardından kümeleniyor (2023-12 boğa-t
 (briefing §1.3, §3.3). → **H6 (residüel momentum)**, ayrıca **H5 (düşük-vol)** ve rejim-duyarlı
 vol-hedefleme.
 
-**Ö3 — Küçük-cap yüksek-vol kuyruk riski + küçük-n (top_n=8).** En kötü pick'ler tutarlı biçimde
+**Ö3 — Küçük-cap yüksek-vol kuyruk riski + küçük-n (eski top_n=8).** En kötü pick'ler tutarlı biçimde
 küçük-orta cap, yüksek-ATR isimler (KATMR −30, TEZOL −25, IMASM −24, MANAS −44, BMSCH −44).
 Top-8 eşit-ağırlıkta tek bir blow-up **−%5.5 ay-etkisi** (=−44%/8). 2026-01'de +127/−44 birlikte →
 geniş kuyruk. `vol_filter` yalnız **veto/stop** için kullanılıyor; **skorda düşük-vol tercihi yok**.
-→ **H5 (düşük-vol skoru)**; düşük-öncelikli: top_n'i büyütmek (ama bu kişisel tarayıcıda 8 makul).
+→ 2026-06-03 deneyleri sonrası üretime alınan aksiyon: **top_n=12, sector_cap=2, ATR soft-ceza eşiği 5.5**.
+H5 (düşük-vol skoru) hâlâ izleme adayı.
 
 **Ö4 — Aşırı turnover (ölçülmüyor, doğru maliyetlenmiyor).** Aylar arası isim örtüşmesi
 **ortalama %85.4, medyan %87.5** (sık sık 8/8 değişim). 10 bps slipaj var ama backtest maliyeti

@@ -34,8 +34,8 @@ class CandidateSpec:
     family: str
     hypothesis: str
     frame_set: str = "base"
-    top_n: int = 8
-    cap: int = 2
+    top_n: int = settings.backtest_top_n
+    cap: int = settings.backtest_sector_cap
     buy_threshold: float | None = None
     atr_exclude_above: float | None = None
     atr_veto_above: float | None = None
@@ -66,9 +66,13 @@ def period_returns_variant(
     for f in frames:
         sf = np.where(np.isnan(f.scores), 0.0, f.scores)
         combined = (sf * w).sum(axis=1) / denom
-        if atr_penalty_above is not None and atr_penalty_per_pct is not None:
-            atr = np.where(np.isnan(f.atr_pct), atr_penalty_above, f.atr_pct)
-            combined = combined - np.maximum(0.0, atr - atr_penalty_above) * atr_penalty_per_pct
+        penalty_above = settings.atr_score_penalty_above if atr_penalty_above is None else atr_penalty_above
+        penalty_per_pct = (
+            settings.atr_score_penalty_per_pct if atr_penalty_per_pct is None else atr_penalty_per_pct
+        )
+        if penalty_per_pct > 0:
+            atr = np.where(np.isnan(f.atr_pct), penalty_above, f.atr_pct)
+            combined = combined - np.maximum(0.0, atr - penalty_above) * penalty_per_pct
 
         capv = np.full(combined.shape, 100.0)
         if f.regime == "PANIC":
@@ -226,8 +230,8 @@ def generate_candidate_specs() -> list[CandidateSpec]:
         hypothesis: str,
         *,
         frame_set: str = "base",
-        top_n: int = 8,
-        cap: int = 2,
+        top_n: int = settings.backtest_top_n,
+        cap: int = settings.backtest_sector_cap,
         buy_threshold: float | None = None,
         weights: np.ndarray | None = None,
         algo_ids: list[str] | tuple[str, ...] | None = None,
@@ -259,7 +263,11 @@ def generate_candidate_specs() -> list[CandidateSpec]:
     for top_n in (6, 8, 10, 12, 14, 16):
         for cap in (1, 2, 3, 4):
             for buy_threshold in (35.0, 38.0, 40.0, 42.0, 45.0):
-                if top_n == 8 and cap == 2 and buy_threshold == settings.label_buy:
+                if (
+                    top_n == settings.backtest_top_n
+                    and cap == settings.backtest_sector_cap
+                    and buy_threshold == settings.label_buy
+                ):
                     continue
                 add(
                     f"sel_top{top_n}_cap{cap}_buy{_fmt_number(buy_threshold)}",
@@ -410,6 +418,73 @@ def generate_candidate_specs() -> list[CandidateSpec]:
                         algo_ids=ALGO_IDS,
                     )
 
+    wake_up_defs = [
+        (
+            "early_accel",
+            "Uzun momentum gecikmesini azaltıp yeni hızlanan hisseleri yakalamayı dener.",
+            {
+                "momentum_12_1": 0.65,
+                "fifty_two_week": 0.85,
+                "momentum_acceleration": 1.85,
+                "short_momentum_3_1": 1.45,
+                "relative_breakout_vs_index": 1.65,
+                "sector_rotation_short": 1.25,
+                "mean_reversion_rsi": 0.55,
+            },
+        ),
+        (
+            "fresh_breakout",
+            "Endeksten bağımsız taze kırılım ve sektör uyanışını uzun geçmişe üstün tutar.",
+            {
+                "momentum_12_1": 0.70,
+                "trend_leaders": 1.15,
+                "relative_breakout_vs_index": 2.10,
+                "sector_rotation_short": 1.45,
+                "short_momentum_3_1": 1.20,
+                "residual_momentum": 1.20,
+            },
+        ),
+        (
+            "rally_breadth",
+            "Genişleyen ralli dönemlerinde sektör rotasyonu ve benchmark kırılımını büyütür.",
+            {
+                "sector_rotation_short": 1.70,
+                "relative_breakout_vs_index": 1.55,
+                "trend_leaders": 1.25,
+                "fifty_two_week": 1.05,
+                "mean_reversion_rsi": 0.50,
+            },
+        ),
+        (
+            "late_joiners",
+            "Yeni uyanan ama 12-1 geçmişi henüz güçlü olmayan hisseleri daha erken içeri alır.",
+            {
+                "momentum_12_1": 0.55,
+                "fifty_two_week": 0.70,
+                "momentum_acceleration": 2.10,
+                "short_momentum_3_1": 1.70,
+                "relative_breakout_vs_index": 1.35,
+                "residual_momentum": 1.10,
+                "mean_reversion_rsi": 0.45,
+            },
+        ),
+    ]
+    for tilt_name, hypothesis, multipliers in wake_up_defs:
+        tilted = weights_with_multipliers(ALGO_IDS, DEFAULT_W, multipliers)
+        for top_n in (8, 10, 12, 14):
+            for cap in (2, 3, 4):
+                for buy_threshold in (35.0, 38.0, 40.0, 42.0):
+                    add(
+                        f"wake_{tilt_name}_top{top_n}_cap{cap}_buy{_fmt_number(buy_threshold)}",
+                        "wake_up_tilt",
+                        hypothesis,
+                        top_n=top_n,
+                        cap=cap,
+                        buy_threshold=buy_threshold,
+                        weights=tilted,
+                        algo_ids=ALGO_IDS,
+                    )
+
     sleeve_splits = [
         ("balanced", 0.50, 0.50, "Quality ve low-vol faktörlerini dengeli sleeve olarak ekler."),
         ("lowvol_defensive", 0.25, 0.75, "Tek hisse kuyruğunu low-vol kalite filtresiyle bastırır."),
@@ -459,7 +534,7 @@ def _spec_payload(spec: CandidateSpec) -> dict:
         "atr_penalty_above": spec.atr_penalty_above,
         "atr_penalty_per_pct": spec.atr_penalty_per_pct,
     }
-    if spec.family in {"factor_tilt", "quality_lowvol_sleeve"}:
+    if spec.family in {"factor_tilt", "quality_lowvol_sleeve", "wake_up_tilt"}:
         payload["weights"] = weights_dict(_spec_weights(spec), list(spec.algo_ids))
     return payload
 
@@ -626,18 +701,22 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
     factor_frames = await precompute_frames_factors(years=settings.backtest_years)
 
     base_baseline = CandidateSpec(
-        name="baseline_top8_cap2",
+        name=f"baseline_top{settings.backtest_top_n}_cap{settings.backtest_sector_cap}",
         family="baseline",
         hypothesis="Mevcut üretim seçim mimarisi.",
+        top_n=settings.backtest_top_n,
+        cap=settings.backtest_sector_cap,
         weights=tuple(float(x) for x in DEFAULT_W),
         algo_ids=tuple(ALGO_IDS),
     )
     factor_baseline_w = np.r_[DEFAULT_W, np.zeros(max(0, len(FACTOR_IDS) - len(DEFAULT_W)))]
     factor_baseline = CandidateSpec(
-        name="baseline_factor_frame_top8_cap2",
+        name=f"baseline_factor_frame_top{settings.backtest_top_n}_cap{settings.backtest_sector_cap}",
         family="baseline",
         hypothesis="Faktör frame üzerinde mevcut üretim ağırlıkları; yeni faktör ağırlıkları sıfır.",
         frame_set="factor",
+        top_n=settings.backtest_top_n,
+        cap=settings.backtest_sector_cap,
         weights=tuple(float(x) for x in factor_baseline_w),
         algo_ids=tuple(FACTOR_IDS),
     )
@@ -720,7 +799,13 @@ async def run_underperformance_experiments() -> dict:
     await init_db()
     frames = await precompute_frames(years=settings.backtest_years)
     variants = [
-        evaluate_variant("baseline_top8_cap2", frames, DEFAULT_W, 8, 2),
+        evaluate_variant(
+            f"baseline_top{settings.backtest_top_n}_cap{settings.backtest_sector_cap}",
+            frames,
+            DEFAULT_W,
+            settings.backtest_top_n,
+            settings.backtest_sector_cap,
+        ),
         evaluate_variant("diversify_top10_cap2", frames, DEFAULT_W, 10, 2),
         evaluate_variant("diversify_top12_cap2", frames, DEFAULT_W, 12, 2),
         evaluate_variant("sector_tighter_top8_cap1", frames, DEFAULT_W, 8, 1),

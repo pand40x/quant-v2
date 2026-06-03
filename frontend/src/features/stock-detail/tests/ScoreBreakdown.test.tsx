@@ -12,7 +12,7 @@ const sample: SignalRow = {
   stop_loss: 116.80,
   take_profit: null,
   exit_reason: null,
-  scores: { momentum: 92, mean_rev: 54, vol_filter: 88, fscore: 89 },
+  scores: { momentum_12_1: 92, mean_reversion_rsi: 54, vol_filter: 88, fscore: 89 },
   features: {},
   veto_reasons: [],
   regime: 'BULL',
@@ -62,9 +62,9 @@ describe('ScoreBreakdown', () => {
   it('shows a scoring-coverage badge when not all scoring algos contributed', () => {
     render(<ScoreBreakdown signal={{
       ...sample,
-      scores: { momentum: 100 }, // only 1 of 8 production scoring algos
+      scores: { momentum_12_1: 100 }, // only 1 of 9 production scoring algos
     }} />)
-    expect(screen.getByText(/1\/8 algo/)).toBeInTheDocument()
+    expect(screen.getByText(/1\/9 algo/)).toBeInTheDocument()
     expect(screen.getByText(/desteksiz/i)).toBeInTheDocument()
   })
 

@@ -24,10 +24,12 @@ def test_veto_caps_sit_below_strong_buy():
 
 
 def test_production_atr_soft_penalty_defaults():
-    assert settings.backtest_sector_cap == 3
-    assert settings.atr_score_penalty_above == 4.0
+    assert settings.backtest_top_n == 12
+    assert settings.backtest_sector_cap == 2
+    assert settings.recommendation_top_n == 12
+    assert settings.atr_score_penalty_above == 5.5
     assert settings.atr_score_penalty_per_pct == 6.0
 
-    assert apply_atr_score_penalty(70.0, 3.5) == 70.0
-    assert apply_atr_score_penalty(70.0, 5.5) == 61.0
+    assert apply_atr_score_penalty(70.0, 5.5) == 70.0
+    assert apply_atr_score_penalty(70.0, 6.0) == 67.0
     assert apply_atr_score_penalty(5.0, 7.0) == 0.0
