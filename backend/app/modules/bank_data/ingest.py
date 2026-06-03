@@ -91,6 +91,19 @@ def _available_at_for_period(period: str, period_end: datetime) -> datetime:
     return period_end + timedelta(days=delay)
 
 
+def _period_end_from_str(period: str) -> datetime | None:
+    """Derive a period-end date from a label like '2026Q1', '2024Y' or '2024Y-IY'."""
+    qm = re.match(r"(\d{4})Q([1-4])", period)
+    if qm:
+        y, q = int(qm.group(1)), int(qm.group(2))
+        end = datetime(y, q * 3, 1, tzinfo=UTC) + timedelta(days=31)
+        return end.replace(day=1) - timedelta(days=1)
+    ym = re.match(r"(\d{4})Y", period)
+    if ym:
+        return datetime(int(ym.group(1)), 12, 31, tzinfo=UTC)
+    return None
+
+
 def _year_cell(v: object) -> int | None:
     try:
         return int(float(v))
@@ -302,4 +315,22 @@ async def bootstrap_bank_ratios() -> dict:
         existing = await BankRatio.find_all().count()
         print("  No TBB .xlsx in data/seed/ (drop 'tbb_*_YYYYQn.xlsx' to expand).")
         print(f"  bank_quality currently runs on {existing} seed rows.")
-    return {"isyatirim_banks": iy["isyatirim_banks"], "tbb_files": len(files), "tbb_rows": total}
+    # PIT integrity: stamp available_at on any row missing it (legacy IR-seed rows store
+    # None = "seed/unknown"). Derive period_end from the period label, then cap at today —
+    # if we already hold the row it is public now, so available_at must be <= today.
+    col = BankRatio.get_pymongo_collection()
+    now = datetime.now(UTC)
+    backfilled = 0
+    async for d in col.find({"available_at": None}):
+        pe = d.get("period_end") or _period_end_from_str(d.get("period", ""))
+        if pe is None:
+            continue
+        if pe.tzinfo is None:
+            pe = pe.replace(tzinfo=UTC)
+        avail = min(_available_at_for_period(d.get("period", ""), pe), now)
+        await col.update_one({"_id": d["_id"]}, {"$set": {"period_end": pe, "available_at": avail}})
+        backfilled += 1
+    if backfilled:
+        print(f"  PIT backfill: stamped available_at on {backfilled} row(s)")
+    return {"isyatirim_banks": iy["isyatirim_banks"], "tbb_files": len(files),
+            "tbb_rows": total, "pit_backfilled": backfilled}
