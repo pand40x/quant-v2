@@ -6,6 +6,7 @@ from datetime import datetime
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
@@ -29,6 +30,17 @@ _BUYABLE = {"STRONG_BUY", "BUY"}
 _MONTHLY_STRATEGY_ID = "momentum_breakout"
 _MONTHLY_MODE = "live"
 _MONTHLY_STOP_LOSS_PCT = 0.10
+
+
+def _no_store_json(content: dict) -> JSONResponse:
+    return JSONResponse(
+        content=content,
+        headers={
+            "Cache-Control": "no-store, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 async def _latest_signals() -> tuple[str | None, list[dict]]:
@@ -201,7 +213,7 @@ async def monthly_strategy(month: str | None = None):
     def fmt(d: datetime | None) -> str | None:
         return pd.Timestamp(d).strftime("%Y-%m-%d") if d is not None else None
 
-    return {
+    return _no_store_json({
         "strategy_id": _MONTHLY_STRATEGY_ID,
         "month": start.strftime("%Y-%m"),
         "opening_trading_date": fmt(first_trading_day),
@@ -246,7 +258,7 @@ async def monthly_strategy(month: str | None = None):
             "stop_cash_max_drawdown": -0.098,
             "note": "Yerel 2023-2026 simülasyonu; TRY nominal, garanti performans değildir.",
         },
-    }
+    })
 
 
 @router.get("/scanner")

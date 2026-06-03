@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 from fastapi import HTTPException
 
-from app.api.routes import _month_bounds, _monthly_strategy_pick, _same_day
+from app.api.routes import _month_bounds, _monthly_strategy_pick, _no_store_json, _same_day
 
 
 def test_month_bounds_accepts_year_month():
@@ -39,3 +39,11 @@ def test_monthly_strategy_pick_uses_precise_equal_weight_and_stop():
     assert pick["target_weight"] == pytest.approx(1 / 12, rel=0, abs=0.000001)
     assert pick["entry_price"] == 100.0
     assert pick["stop_price"] == 90.0
+
+
+def test_no_store_json_disables_strategy_response_cache():
+    response = _no_store_json({"ok": True})
+
+    assert response.headers["cache-control"] == "no-store, max-age=0"
+    assert response.headers["pragma"] == "no-cache"
+    assert response.headers["expires"] == "0"

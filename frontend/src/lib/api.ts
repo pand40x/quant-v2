@@ -283,7 +283,7 @@ function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPic
 
 export async function fetchMonthlyStrategy(month?: string): Promise<MonthlyStrategyResponse> {
   const qs = month ? `?month=${encodeURIComponent(month)}` : ''
-  const r = await fetch(`${API_BASE}/api/strategy/monthly${qs}`)
+  const r = await fetch(`${API_BASE}/api/strategy/monthly${qs}`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`Aylık strateji alınamadı: ${r.status}`)
   const d = (await r.json()) as Omit<MonthlyStrategyResponse, 'picks'> & {
     picks: V2MonthlyStrategyPick[]
