@@ -17,7 +17,7 @@ from app.modules.backtest.experiments import (
 from app.modules.backtest.horizon import run_horizon_backtests
 from app.modules.backtest.repository import latest_calibration, latest_run
 from app.modules.fundamentals.repository import load_company_name_map
-from app.modules.market_data.repository import BENCHMARK, FX, load_series
+from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
@@ -219,10 +219,11 @@ async def monthly_strategy(month: str | None = None):
     if not _same_day(snapshot_dt, latest_in_month):
         warnings.append("latest_production_picks_differ_from_opening_snapshot")
 
-    benchmark, fx, backtest_run = await asyncio.gather(
+    benchmark, fx, backtest_run, pick_price_panel = await asyncio.gather(
         load_series(BENCHMARK),
         load_series(FX),
         latest_run(),
+        load_panel(opening_symbols, start=(start - pd.DateOffset(days=80)).to_pydatetime()),
     )
 
     def fmt(d: datetime | None) -> str | None:
@@ -232,7 +233,7 @@ async def monthly_strategy(month: str | None = None):
     latest_signal_date = fmt(latest_in_month)
     latest_by_symbol = {row.get("symbol"): row for row in latest_rows}
     stop_monitor = build_stop_monitor(picks, latest_by_symbol)
-    liquidity = build_liquidity_report(picks)
+    liquidity = build_liquidity_report(picks, price_panel=pick_price_panel)
     macro_risk = build_macro_risk(opening_rows[0].get("regime") if opening_rows else None, benchmark, fx)
     monthly_journal = build_monthly_journal(start.strftime("%Y-%m"), backtest_run.rebalances if backtest_run else [])
 

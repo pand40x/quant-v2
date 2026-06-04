@@ -137,6 +137,7 @@ def build_liquidity_report(
     picks: Sequence[Mapping],
     reference_capital: float = REFERENCE_CAPITAL,
     min_avg_volume_tl: float = MIN_AVG_VOLUME_TL,
+    price_panel: Mapping[str, pd.DataFrame] | None = None,
 ) -> dict:
     rows = []
     for pick in picks:
@@ -144,6 +145,8 @@ def build_liquidity_report(
         target_order_tl = reference_capital * weight
         features = pick.get("features") if isinstance(pick.get("features"), Mapping) else {}
         avg_volume_tl = _number(features.get("avg_volume_tl"))
+        if avg_volume_tl is None and price_panel is not None:
+            avg_volume_tl = _avg_volume_tl(price_panel.get(str(pick.get("symbol") or "")))
         order_adv_pct = target_order_tl / avg_volume_tl if avg_volume_tl and avg_volume_tl > 0 else None
 
         if avg_volume_tl is None or avg_volume_tl < min_avg_volume_tl or (order_adv_pct is not None and order_adv_pct >= 0.05):
@@ -178,6 +181,19 @@ def build_liquidity_report(
         "medium_risk_count": counts.get("medium", 0),
         "rows": rows,
     }
+
+
+def _avg_volume_tl(df: pd.DataFrame | None, days: int = 20) -> float | None:
+    if df is None or df.empty or "volume" not in df.columns:
+        return None
+    price_col = "close" if "close" in df.columns else "adj_close" if "adj_close" in df.columns else None
+    if price_col is None:
+        return None
+    window = df.tail(days)
+    if window.empty:
+        return None
+    traded = window[price_col].astype(float) * window["volume"].astype(float)
+    return float(traded.mean())
 
 
 def _series_return(df: pd.DataFrame | None, days: int) -> float | None:

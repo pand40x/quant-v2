@@ -76,6 +76,25 @@ def test_liquidity_report_uses_adv_and_reference_order_size():
     assert by_symbol["THIN"]["order_adv_pct"] == 0.05
 
 
+def test_liquidity_report_falls_back_to_price_panel_adv():
+    dates = pd.date_range("2026-05-01", periods=20, freq="B")
+    panel = {
+        "PANEL": pd.DataFrame(
+            {
+                "close": [10.0] * 20,
+                "volume": [20_000_000] * 20,
+            },
+            index=dates,
+        )
+    }
+    picks = [{"rank": 1, "symbol": "PANEL", "target_weight": 0.1, "features": {}}]
+
+    report = build_liquidity_report(picks, reference_capital=1_000_000, price_panel=panel)
+
+    assert report["rows"][0]["avg_volume_tl"] == 200_000_000
+    assert report["rows"][0]["risk"] == "low"
+
+
 def test_macro_risk_is_indicator_not_an_auto_trade_rule():
     dates = pd.date_range("2026-01-01", periods=80, freq="B")
     benchmark = pd.DataFrame(
