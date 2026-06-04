@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from app.modules.backtest.horizon import (
+    _cached_pick_symbols,
     _daily_metrics,
     _horizon_rebalance_dates,
     _sleeve_path,
@@ -44,3 +45,18 @@ def test_daily_metrics_uses_daily_drawdown_not_period_end_only():
 
     assert metrics["final_equity_x"] == 3.0
     assert metrics["max_drawdown"] == -0.5
+
+
+def test_cached_pick_symbols_does_not_call_loader_when_date_exists():
+    date = pd.Timestamp("2026-01-01")
+    calls = 0
+
+    def loader() -> list[str]:
+        nonlocal calls
+        calls += 1
+        return ["ASELS"]
+
+    cache = {date: ["THYAO"]}
+
+    assert _cached_pick_symbols(cache, date, loader) == ["THYAO"]
+    assert calls == 0

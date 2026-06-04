@@ -137,6 +137,16 @@ def _pick_symbols(
     return [p.symbol for p in picks]
 
 
+def _cached_pick_symbols(
+    pick_cache: dict[pd.Timestamp, list[str]],
+    at: pd.Timestamp,
+    loader,
+) -> list[str]:
+    if at not in pick_cache:
+        pick_cache[at] = loader()
+    return pick_cache[at]
+
+
 def _run_horizon_with_panel(
     panel: dict[str, pd.DataFrame],
     sector_of: dict[str, str],
@@ -157,9 +167,10 @@ def _run_horizon_with_panel(
 
     for idx in range(len(rebal) - 1):
         entry_date, exit_date = rebal[idx], rebal[idx + 1]
-        symbols = pick_cache.setdefault(
+        symbols = _cached_pick_symbols(
+            pick_cache,
             entry_date,
-            _pick_symbols(panel, sector_of, candidates, entry_date),
+            lambda at=entry_date: _pick_symbols(panel, sector_of, candidates, at),
         )
         if previous is not None and symbols:
             turnovers.append(1.0 - len(previous.intersection(symbols)) / len(symbols))
