@@ -1,0 +1,254 @@
+"""Research-only holding-period backtests for the monthly strategy basket."""
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+
+import numpy as np
+import pandas as pd
+
+from app.core.config import settings
+from app.core.db import init_db
+from app.modules.backtest.engine import _price_at, _rebalance_dates
+from app.modules.market_data.repository import BENCHMARK
+from app.modules.pipeline.engine import load_full_panel, run_at
+from app.modules.pipeline.selection import select_sector_aware
+
+
+@dataclass(slots=True)
+class HorizonPeriod:
+    date: str
+    exit_date: str
+    ret: float
+    benchmark_ret: float
+    picks: list[str]
+    stopped: list[str]
+
+
+def _horizon_rebalance_dates(monthly_rebal: list[pd.Timestamp], horizon_months: int) -> list[pd.Timestamp]:
+    if horizon_months <= 0:
+        raise ValueError("horizon_months must be positive")
+    if len(monthly_rebal) < horizon_months + 1:
+        return []
+    last_complete = ((len(monthly_rebal) - 1) // horizon_months) * horizon_months
+    return [pd.Timestamp(monthly_rebal[i]) for i in range(0, last_complete + 1, horizon_months)]
+
+
+def _series_price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
+    return _price_at(df, at)
+
+
+def _sleeve_path(
+    df: pd.DataFrame,
+    dates: pd.DatetimeIndex,
+    entry_date: pd.Timestamp,
+    exit_date: pd.Timestamp,
+    stop_loss: float | None,
+    one_side_cost: float,
+) -> tuple[np.ndarray, str | None]:
+    entry = _series_price_at(df, entry_date)
+    if entry is None or entry <= 0:
+        return np.ones(len(dates), dtype=float), None
+
+    stop_date: pd.Timestamp | None = None
+    stop_value: float | None = None
+    if stop_loss is not None:
+        window = df[(df.index > entry_date) & (df.index <= exit_date)]
+        hit = window[window["adj_close"] <= entry * (1.0 - stop_loss)]
+        if not hit.empty:
+            stop_date = pd.Timestamp(hit.index[0])
+            stop_value = float(hit["adj_close"].iloc[0]) / entry - 2.0 * one_side_cost
+
+    values: list[float] = []
+    for d in dates:
+        if stop_date is not None and d >= stop_date and stop_value is not None:
+            values.append(stop_value)
+            continue
+        price = _series_price_at(df, d)
+        rel = (price / entry) if price and price > 0 else 1.0
+        cost = 2.0 * one_side_cost if d >= exit_date else one_side_cost
+        values.append(rel - cost)
+    return np.asarray(values, dtype=float), (str(stop_date.date()) if stop_date is not None else None)
+
+
+def _daily_metrics(curve: pd.Series, benchmark_curve: pd.Series) -> dict:
+    curve = curve.dropna()
+    benchmark_curve = benchmark_curve.reindex(curve.index).ffill().dropna()
+    years = (curve.index[-1] - curve.index[0]).days / 365.25
+    final = float(curve.iloc[-1] / curve.iloc[0])
+    total = final - 1.0
+    cagr = final ** (1.0 / years) - 1.0 if final > 0 and years > 0 else -1.0
+    daily = curve.pct_change().dropna().to_numpy(dtype=float)
+    std = float(daily.std(ddof=1)) if len(daily) > 1 else 0.0
+    vol = std * math.sqrt(252)
+    sharpe = float(daily.mean() / std * math.sqrt(252)) if std > 0 else 0.0
+    drawdown = curve / curve.cummax() - 1.0
+
+    bench_final = float(benchmark_curve.iloc[-1] / benchmark_curve.iloc[0])
+    bench_cagr = bench_final ** (1.0 / years) - 1.0 if bench_final > 0 and years > 0 else -1.0
+    bench_drawdown = benchmark_curve / benchmark_curve.cummax() - 1.0
+
+    return {
+        "start": str(curve.index[0].date()),
+        "end": str(curve.index[-1].date()),
+        "years": round(years, 2),
+        "final_equity_x": round(final, 4),
+        "total_return": round(total, 4),
+        "cagr": round(cagr, 4),
+        "vol_annual": round(vol, 4),
+        "sharpe": round(sharpe, 3),
+        "max_drawdown": round(float(drawdown.min()), 4),
+        "benchmark_final_equity_x": round(bench_final, 4),
+        "benchmark_cagr": round(bench_cagr, 4),
+        "benchmark_max_drawdown": round(float(bench_drawdown.min()), 4),
+        "excess_cagr": round(cagr - bench_cagr, 4),
+    }
+
+
+def _benchmark_curve(bench: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+    series = bench[(bench.index >= start) & (bench.index <= end)]["adj_close"].copy()
+    return series / float(series.iloc[0]) if not series.empty else pd.Series(dtype=float)
+
+
+def _period_summary(periods: list[HorizonPeriod], turnovers: list[float]) -> dict:
+    returns = np.array([p.ret for p in periods], dtype=float)
+    excess = np.array([p.ret - p.benchmark_ret for p in periods], dtype=float)
+    return {
+        "avg_period_return": round(float(returns.mean()), 4) if len(returns) else 0.0,
+        "median_period_return": round(float(np.median(returns)), 4) if len(returns) else 0.0,
+        "best_period": round(float(returns.max()), 4) if len(returns) else 0.0,
+        "worst_period": round(float(returns.min()), 4) if len(returns) else 0.0,
+        "beat_periods": int((excess > 0).sum()) if len(excess) else 0,
+        "beat_rate": round(float((excess > 0).mean()), 3) if len(excess) else 0.0,
+        "avg_turnover": round(float(np.mean(turnovers)), 3) if turnovers else 0.0,
+        "total_stopped_names": int(sum(len(p.stopped) for p in periods)),
+    }
+
+
+def _pick_symbols(
+    panel: dict[str, pd.DataFrame],
+    sector_of: dict[str, str],
+    candidates: list[str],
+    at: pd.Timestamp,
+) -> list[str]:
+    scored = run_at(panel, sector_of, candidates, at)
+    picks = select_sector_aware(scored, settings.backtest_top_n, settings.backtest_sector_cap)
+    return [p.symbol for p in picks]
+
+
+def _run_horizon_with_panel(
+    panel: dict[str, pd.DataFrame],
+    sector_of: dict[str, str],
+    candidates: list[str],
+    monthly_rebal: list[pd.Timestamp],
+    horizon_months: int,
+    stop_loss: float | None,
+    pick_cache: dict[pd.Timestamp, list[str]],
+) -> dict:
+    bench = panel[BENCHMARK]
+    rebal = _horizon_rebalance_dates(monthly_rebal, horizon_months)
+    one_side_cost = settings.backtest_slippage_bps / 10_000.0
+    equity = 1.0
+    curve_parts: list[pd.Series] = []
+    periods: list[HorizonPeriod] = []
+    previous: set[str] | None = None
+    turnovers: list[float] = []
+
+    for idx in range(len(rebal) - 1):
+        entry_date, exit_date = rebal[idx], rebal[idx + 1]
+        symbols = pick_cache.setdefault(
+            entry_date,
+            _pick_symbols(panel, sector_of, candidates, entry_date),
+        )
+        if previous is not None and symbols:
+            turnovers.append(1.0 - len(previous.intersection(symbols)) / len(symbols))
+        previous = set(symbols)
+
+        dates = bench[(bench.index >= entry_date) & (bench.index <= exit_date)].index
+        if idx > 0:
+            dates = dates[1:]
+        if len(dates) == 0:
+            continue
+
+        stopped: list[str] = []
+        if not symbols:
+            relative = np.ones(len(dates), dtype=float)
+        else:
+            sleeves = []
+            for symbol in symbols:
+                df = panel.get(symbol)
+                if df is None:
+                    sleeves.append(np.ones(len(dates), dtype=float))
+                    continue
+                path, stop_date = _sleeve_path(df, dates, entry_date, exit_date, stop_loss, one_side_cost)
+                if stop_date is not None:
+                    stopped.append(symbol)
+                sleeves.append(path)
+            relative = np.mean(np.vstack(sleeves), axis=0)
+
+        curve_parts.append(pd.Series(equity * relative, index=dates))
+        period_ret = float(relative[-1] - 1.0)
+        b_entry = _price_at(bench, entry_date)
+        b_exit = _price_at(bench, exit_date)
+        benchmark_ret = (b_exit / b_entry - 1.0) if b_entry and b_exit else 0.0
+        periods.append(
+            HorizonPeriod(
+                date=str(entry_date.date()),
+                exit_date=str(exit_date.date()),
+                ret=period_ret,
+                benchmark_ret=float(benchmark_ret),
+                picks=symbols,
+                stopped=stopped,
+            )
+        )
+        equity *= 1.0 + period_ret
+
+    curve = pd.concat(curve_parts)
+    curve = curve[~curve.index.duplicated(keep="last")]
+    benchmark = _benchmark_curve(bench, curve.index[0], curve.index[-1])
+    metrics = _daily_metrics(curve, benchmark)
+
+    return {
+        "horizon_months": horizon_months,
+        "stop_loss": stop_loss,
+        "periods": len(periods),
+        "metrics": metrics,
+        "period_summary": _period_summary(periods, turnovers),
+        "last_period": asdict(periods[-1]) if periods else None,
+    }
+
+
+async def run_horizon_backtests(
+    horizons: Iterable[int] = (1, 3, 6),
+    stop_losses: Iterable[float | None] = (None, 0.10),
+) -> dict:
+    await init_db()
+    panel, sector_of, candidates = await load_full_panel()
+    bench = panel[BENCHMARK]
+    end = pd.Timestamp(bench.index.max())
+    start = end - pd.DateOffset(years=settings.backtest_years)
+    monthly_rebal = _rebalance_dates(bench.index, start, end)
+    pick_cache: dict[pd.Timestamp, list[str]] = {}
+    results = [
+        _run_horizon_with_panel(
+            panel,
+            sector_of,
+            candidates,
+            monthly_rebal,
+            horizon,
+            stop_loss,
+            pick_cache,
+        )
+        for stop_loss in stop_losses
+        for horizon in horizons
+    ]
+    return {
+        "strategy_id": "momentum_breakout",
+        "top_n": settings.backtest_top_n,
+        "sector_cap": settings.backtest_sector_cap,
+        "weighting": "equal",
+        "slippage_bps_per_side": settings.backtest_slippage_bps,
+        "rebalance_anchor": "month_first_trading_day",
+        "results": results,
+    }

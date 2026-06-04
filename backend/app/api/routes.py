@@ -14,6 +14,7 @@ from app.modules.backtest.experiments import (
     run_broad_underperformance_search,
     run_underperformance_experiments,
 )
+from app.modules.backtest.horizon import run_horizon_backtests
 from app.modules.backtest.repository import latest_calibration, latest_run
 from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_series
@@ -259,6 +260,11 @@ async def monthly_strategy(month: str | None = None):
             "note": "Yerel 2023-2026 simülasyonu; TRY nominal, garanti performans değildir.",
         },
     })
+
+
+@router.get("/strategy/horizon-backtest")
+async def strategy_horizon_backtest():
+    return _no_store_json(await run_horizon_backtests())
 
 
 @router.get("/scanner")
