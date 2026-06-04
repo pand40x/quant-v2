@@ -6,6 +6,7 @@ from app.modules.backtest.horizon import (
     _cached_pick_symbols,
     _daily_metrics,
     _horizon_rebalance_dates,
+    _pick_cache_from_rebalances,
     _sleeve_path,
 )
 
@@ -60,3 +61,16 @@ def test_cached_pick_symbols_does_not_call_loader_when_date_exists():
 
     assert _cached_pick_symbols(cache, date, loader) == ["THYAO"]
     assert calls == 0
+
+
+def test_pick_cache_from_rebalances_adds_final_exit_date():
+    rebalances = [
+        {"date": "2026-01-01", "picks": ["ASELS", "THYAO"]},
+        {"date": "2026-02-02", "picks": ["KRDMB"]},
+    ]
+
+    dates, cache, symbols = _pick_cache_from_rebalances(rebalances, "2026-03-02")
+
+    assert [str(d.date()) for d in dates] == ["2026-01-01", "2026-02-02", "2026-03-02"]
+    assert cache[pd.Timestamp("2026-01-01")] == ["ASELS", "THYAO"]
+    assert symbols == {"ASELS", "KRDMB", "THYAO"}

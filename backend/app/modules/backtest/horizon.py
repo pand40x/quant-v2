@@ -11,7 +11,8 @@ import pandas as pd
 from app.core.config import settings
 from app.core.db import init_db
 from app.modules.backtest.engine import _price_at, _rebalance_dates
-from app.modules.market_data.repository import BENCHMARK
+from app.modules.backtest.repository import latest_run
+from app.modules.market_data.repository import BENCHMARK, load_panel
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.pipeline.selection import select_sector_aware
 
@@ -147,6 +148,23 @@ def _cached_pick_symbols(
     return pick_cache[at]
 
 
+def _pick_cache_from_rebalances(
+    rebalances: list[dict],
+    final_exit_date: str,
+) -> tuple[list[pd.Timestamp], dict[pd.Timestamp, list[str]], set[str]]:
+    dates: list[pd.Timestamp] = []
+    cache: dict[pd.Timestamp, list[str]] = {}
+    symbols: set[str] = set()
+    for row in rebalances:
+        date = pd.Timestamp(row["date"])
+        picks = [str(symbol) for symbol in row.get("picks", [])]
+        dates.append(date)
+        cache[date] = picks
+        symbols.update(picks)
+    dates.append(pd.Timestamp(final_exit_date))
+    return dates, cache, symbols
+
+
 def _run_horizon_with_panel(
     panel: dict[str, pd.DataFrame],
     sector_of: dict[str, str],
@@ -235,12 +253,24 @@ async def run_horizon_backtests(
     stop_losses: Iterable[float | None] = (None, 0.10),
 ) -> dict:
     await init_db()
-    panel, sector_of, candidates = await load_full_panel()
-    bench = panel[BENCHMARK]
-    end = pd.Timestamp(bench.index.max())
-    start = end - pd.DateOffset(years=settings.backtest_years)
-    monthly_rebal = _rebalance_dates(bench.index, start, end)
-    pick_cache: dict[pd.Timestamp, list[str]] = {}
+    run = await latest_run()
+    source = "saved_monthly_backtest_rebalances"
+    if run and run.rebalances:
+        monthly_rebal, pick_cache, symbols = _pick_cache_from_rebalances(
+            run.rebalances,
+            pd.Timestamp(run.end).strftime("%Y-%m-%d"),
+        )
+        panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
+        sector_of: dict[str, str] = {}
+        candidates: list[str] = []
+    else:
+        source = "live_recompute"
+        panel, sector_of, candidates = await load_full_panel()
+        bench = panel[BENCHMARK]
+        end = pd.Timestamp(bench.index.max())
+        start = end - pd.DateOffset(years=settings.backtest_years)
+        monthly_rebal = _rebalance_dates(bench.index, start, end)
+        pick_cache: dict[pd.Timestamp, list[str]] = {}
     results = [
         _run_horizon_with_panel(
             panel,
@@ -261,5 +291,6 @@ async def run_horizon_backtests(
         "weighting": "equal",
         "slippage_bps_per_side": settings.backtest_slippage_bps,
         "rebalance_anchor": "month_first_trading_day",
+        "pick_source": source,
         "results": results,
     }
