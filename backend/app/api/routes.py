@@ -23,6 +23,14 @@ from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
 from app.modules.signals.repository import latest_date, signals_for_date
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+from app.modules.strategy.monthly_ops import (
+    build_liquidity_report,
+    build_macro_risk,
+    build_monthly_journal,
+    build_rebalance_checklist,
+    build_stop_monitor,
+    operation_summary,
+)
 from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 router = APIRouter(prefix="/api")
@@ -211,15 +219,29 @@ async def monthly_strategy(month: str | None = None):
     if not _same_day(snapshot_dt, latest_in_month):
         warnings.append("latest_production_picks_differ_from_opening_snapshot")
 
+    benchmark, fx, backtest_run = await asyncio.gather(
+        load_series(BENCHMARK),
+        load_series(FX),
+        latest_run(),
+    )
+
     def fmt(d: datetime | None) -> str | None:
         return pd.Timestamp(d).strftime("%Y-%m-%d") if d is not None else None
+
+    snapshot_date = fmt(snapshot_dt)
+    latest_signal_date = fmt(latest_in_month)
+    latest_by_symbol = {row.get("symbol"): row for row in latest_rows}
+    stop_monitor = build_stop_monitor(picks, latest_by_symbol)
+    liquidity = build_liquidity_report(picks)
+    macro_risk = build_macro_risk(opening_rows[0].get("regime") if opening_rows else None, benchmark, fx)
+    monthly_journal = build_monthly_journal(start.strftime("%Y-%m"), backtest_run.rebalances if backtest_run else [])
 
     return _no_store_json({
         "strategy_id": _MONTHLY_STRATEGY_ID,
         "month": start.strftime("%Y-%m"),
         "opening_trading_date": fmt(first_trading_day),
-        "snapshot_date": fmt(snapshot_dt),
-        "latest_signal_date": fmt(latest_in_month),
+        "snapshot_date": snapshot_date,
+        "latest_signal_date": latest_signal_date,
         "opening_snapshot_available": opening_snapshot is not None,
         "regime": opening_rows[0].get("regime") if opening_rows else None,
         "top_n": top_n,
@@ -258,6 +280,22 @@ async def monthly_strategy(month: str | None = None):
             "stop_cash_cagr": 0.976,
             "stop_cash_max_drawdown": -0.098,
             "note": "Yerel 2023-2026 simülasyonu; TRY nominal, garanti performans değildir.",
+        },
+        "operations": {
+            "summary": operation_summary(stop_monitor, liquidity, macro_risk),
+            "checklist": build_rebalance_checklist(
+                month=start.strftime("%Y-%m"),
+                opening_snapshot_available=opening_snapshot is not None,
+                picks_len=len(picks),
+                top_n=top_n,
+                snapshot_date=snapshot_date,
+                latest_signal_date=latest_signal_date,
+                drift_changed_count=len(removed),
+            ),
+            "stop_monitor": stop_monitor,
+            "liquidity": liquidity,
+            "macro_risk": macro_risk,
+            "monthly_journal": monthly_journal,
         },
     })
 

@@ -200,6 +200,90 @@ export interface MonthlyStrategyCompactPick {
   sector?: string | null
 }
 
+export type MonthlyOperationStatus = 'done' | 'attention' | 'manual'
+export type StopMonitorStatus = 'breached' | 'near' | 'watch' | 'ok' | 'missing'
+export type LiquidityRisk = 'low' | 'medium' | 'high'
+export type MacroRiskLevel = 'normal' | 'elevated' | 'high'
+
+export interface MonthlyStrategyChecklistItem {
+  id: string
+  title: string
+  status: MonthlyOperationStatus
+  detail: string
+}
+
+export interface MonthlyStrategyStopRow {
+  rank: number | null
+  symbol: string
+  entry_price: number | null
+  current_price: number | null
+  stop_price: number | null
+  drawdown_from_entry: number | null
+  distance_to_stop: number | null
+  status: StopMonitorStatus
+  action: string
+}
+
+export interface MonthlyStrategyStopMonitor {
+  breached_count: number
+  near_count: number
+  watch_count: number
+  rows: MonthlyStrategyStopRow[]
+}
+
+export interface MonthlyStrategyLiquidityRow {
+  rank: number | null
+  symbol: string
+  avg_volume_tl: number | null
+  target_order_tl: number | null
+  order_adv_pct: number | null
+  risk: LiquidityRisk
+  note: string
+}
+
+export interface MonthlyStrategyLiquidity {
+  reference_capital: number
+  min_avg_volume_tl: number
+  high_risk_count: number
+  medium_risk_count: number
+  rows: MonthlyStrategyLiquidityRow[]
+}
+
+export interface MonthlyStrategyMacroRisk {
+  level: MacroRiskLevel
+  score: number
+  auto_trade: boolean
+  exposure_band?: [number, number]
+  recommended_action: string
+  indicators: Array<{ id: string; label: string; value: string | number | null }>
+}
+
+export interface MonthlyStrategyJournal {
+  month: string
+  status: 'open' | 'closed'
+  date?: string
+  strategy_ret?: number
+  benchmark_ret?: number
+  excess_ret?: number
+  beat_benchmark?: boolean
+  picks?: string[]
+  note: string
+}
+
+export interface MonthlyStrategyOperations {
+  summary: {
+    status: 'ok' | 'attention'
+    risk_items: string[]
+    next_action: string
+    generated_at: string
+  }
+  checklist: MonthlyStrategyChecklistItem[]
+  stop_monitor: MonthlyStrategyStopMonitor
+  liquidity: MonthlyStrategyLiquidity
+  macro_risk: MonthlyStrategyMacroRisk
+  monthly_journal: MonthlyStrategyJournal
+}
+
 export interface MonthlyStrategyResponse {
   strategy_id: StrategyId
   month: string
@@ -235,6 +319,7 @@ export interface MonthlyStrategyResponse {
     stop_cash_max_drawdown: number
     note: string
   }
+  operations?: MonthlyStrategyOperations
 }
 
 export interface ScannerResponse {

@@ -1,13 +1,21 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Activity,
   AlertTriangle,
   ArrowRightLeft,
+  BellRing,
   CalendarDays,
+  CheckCircle2,
+  CircleDashed,
   ClipboardCheck,
+  Gauge,
+  ListChecks,
+  RadioTower,
   RotateCcw,
   Scale,
   ShieldCheck,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -16,9 +24,12 @@ import type { ReactNode } from 'react'
 import {
   fetchMonthlyStrategy,
   fetchQuotes,
+  type LiquidityRisk,
   type LiveQuote,
+  type MacroRiskLevel,
   type MonthlyStrategyPick,
   type MonthlyStrategyResponse,
+  type StopMonitorStatus,
 } from '@/lib/api'
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { cn, formatNumber, formatPct, formatTryAmount, labelColor, scoreColor } from '@/lib/format'
@@ -99,6 +110,8 @@ function StrategyPage() {
               quotes={quotes}
             />
           </div>
+
+          <OperationsDashboard data={data} capital={capital} quotes={quotes} />
 
           <BasketTable capital={capital} picks={data.picks} quotes={quotes} />
 
@@ -291,6 +304,320 @@ function MiniStat({ label, value }: { label: string; value: string }) {
     <div className="rounded border border-border bg-background/35 px-3 py-2">
       <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">{value}</div>
+    </div>
+  )
+}
+
+function OperationsDashboard({
+  data,
+  capital,
+  quotes,
+}: {
+  data: MonthlyStrategyResponse
+  capital: number
+  quotes: Record<string, LiveQuote>
+}) {
+  if (!data.operations) return null
+
+  const live = buildLiveOperations(data.picks, quotes, capital)
+  const summary = data.operations.summary
+  const liquidityRows = buildLiquidityRows(data, capital)
+  const highLiquidity = liquidityRows.filter((row) => row.risk === 'high').length
+  const nextAction = live.breached > 0
+    ? 'Stop ihlali var; kapanış fiyatını teyit et.'
+    : live.near > 0
+      ? 'Stopa yaklaşan hisseleri kapanışta kontrol et.'
+      : summary.next_action
+
+  return (
+    <section className="mt-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <OperationMetric
+          icon={<Activity size={15} />}
+          label="Canlı sepet"
+          value={formatPct(live.basketMove)}
+          sub={formatTryAmount(live.estimatedPnl)}
+          tone={returnTone(live.basketMove)}
+        />
+        <OperationMetric
+          icon={<BellRing size={15} />}
+          label="Stop alarmı"
+          value={`${live.breached + live.near}`}
+          sub={`${live.breached} stop · ${live.near} yakın`}
+          tone={live.breached > 0 ? 'text-neg' : live.near > 0 ? 'text-warn' : 'text-pos'}
+        />
+        <OperationMetric
+          icon={<Gauge size={15} />}
+          label="Likidite"
+          value={`${highLiquidity}`}
+          sub="yüksek dikkat"
+          tone={highLiquidity > 0 ? 'text-warn' : 'text-pos'}
+        />
+        <OperationMetric
+          icon={<RadioTower size={15} />}
+          label="Makro risk"
+          value={macroRiskLabel(data.operations.macro_risk.level)}
+          sub={`skor ${data.operations.macro_risk.score}/100`}
+          tone={macroRiskTone(data.operations.macro_risk.level)}
+        />
+        <OperationMetric
+          icon={<ListChecks size={15} />}
+          label="Audit"
+          value={summary.status === 'attention' ? 'Dikkat' : 'Temiz'}
+          sub={nextAction}
+          tone={summary.status === 'attention' || live.breached + live.near + highLiquidity > 0 ? 'text-warn' : 'text-pos'}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_0.95fr]">
+        <StopWatchPanel picks={data.picks} quotes={quotes} />
+        <ChecklistPanel data={data} />
+      </div>
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <LiquidityPanel data={data} capital={capital} />
+        <MacroRiskPanel data={data} />
+        <MonthlyJournalPanel data={data} />
+      </div>
+    </section>
+  )
+}
+
+function OperationMetric({
+  icon,
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  icon: ReactNode
+  label: string
+  value: string
+  sub: string
+  tone: string
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</span>
+        <span className="text-muted-foreground">{icon}</span>
+      </div>
+      <div className={cn('mt-2 font-mono text-xl font-bold tabular-nums', tone)}>{value}</div>
+      <div className="mt-1 line-clamp-2 font-mono text-[11px] leading-snug text-muted-foreground">{sub}</div>
+    </div>
+  )
+}
+
+function StopWatchPanel({
+  picks,
+  quotes,
+}: {
+  picks: MonthlyStrategyPick[]
+  quotes: Record<string, LiveQuote>
+}) {
+  const rows = picks
+    .map((pick) => {
+      const price = livePrice(pick, quotes)
+      const entry = pick.entry_price ?? pick.last_price
+      const distance = price && pick.stop_price ? price / pick.stop_price - 1 : null
+      const move = price && entry ? price / entry - 1 : null
+      const status = stopStatusCode(price, pick.stop_price)
+      return { pick, price, distance, move, status }
+    })
+    .sort((a, b) => stopPriority(a.status) - stopPriority(b.status) || (a.distance ?? 99) - (b.distance ?? 99))
+
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <BellRing size={15} className="text-muted-foreground" />
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Canlı stop takibi
+          </h2>
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground">kapanış bazlı karar</span>
+      </div>
+      <div className="divide-y divide-border/60">
+        {rows.map(({ pick, price, distance, move, status }) => (
+          <div key={pick.symbol} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_110px_110px_92px] sm:items-center">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/stocks/$symbol"
+                  params={{ symbol: pick.symbol }}
+                  className="font-mono text-sm font-semibold text-foreground transition-colors hover:text-accent"
+                >
+                  {pick.symbol}
+                </Link>
+                <span className={cn('rounded border px-2 py-0.5 font-mono text-[10px]', stopCodeTone(status))}>
+                  {stopCodeLabel(status)}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                stop {formatTryAmount(pick.stop_price)} · {stopAction(status)}
+              </div>
+            </div>
+            <CompactValue label="Canlı" value={formatTryAmount(price)} />
+            <CompactValue label="Girişe göre" value={formatPct(move)} tone={returnTone(move)} />
+            <CompactValue label="Stop mesafe" value={formatPct(distance, false, 1)} tone={status === 'ok' ? 'text-pos' : status === 'watch' || status === 'near' ? 'text-warn' : 'text-neg'} />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ChecklistPanel({ data }: { data: MonthlyStrategyResponse }) {
+  const items = data.operations?.checklist ?? []
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <ClipboardCheck size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Ay başı kontrolü
+        </h2>
+      </div>
+      <div className="divide-y divide-border/60">
+        {items.map((item) => (
+          <div key={item.id} className="grid grid-cols-[24px_1fr] gap-3 px-4 py-3">
+            <span className={cn('mt-0.5', operationStatusTone(item.status))}>
+              {item.status === 'done' ? <CheckCircle2 size={16} /> : item.status === 'attention' ? <AlertTriangle size={16} /> : <CircleDashed size={16} />}
+            </span>
+            <div className="min-w-0">
+              <div className="font-mono text-xs font-semibold text-foreground">{item.title}</div>
+              <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-muted-foreground">{item.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function LiquidityPanel({ data, capital }: { data: MonthlyStrategyResponse; capital: number }) {
+  const rows = buildLiquidityRows(data, capital)
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <Gauge size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Emir riski
+        </h2>
+      </div>
+      <div className="divide-y divide-border/60">
+        {rows.slice(0, 6).map((row) => (
+          <div key={row.symbol} className="grid grid-cols-[1fr_82px_78px] gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-foreground">{row.symbol}</span>
+                <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px]', liquidityTone(row.risk))}>
+                  {liquidityLabel(row.risk)}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                ADV {formatTryAmount(row.avg_volume_tl)}
+              </div>
+            </div>
+            <CompactValue label="Emir" value={formatTryAmount(row.target_order_tl)} />
+            <CompactValue label="ADV payı" value={formatPct(row.order_adv_pct, false, 2)} tone={liquidityTextTone(row.risk)} />
+          </div>
+        ))}
+      </div>
+      <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        Yüksek risk satırlarında tek fiyatı kovalamadan limitli ve parçalı emir daha sağlıklı olur.
+      </p>
+    </section>
+  )
+}
+
+function MacroRiskPanel({ data }: { data: MonthlyStrategyResponse }) {
+  const risk = data.operations?.macro_risk
+  if (!risk) return null
+  const band = risk.exposure_band
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <RadioTower size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Makro risk
+        </h2>
+      </div>
+      <div className="p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className={cn('rounded border px-2.5 py-1 font-mono text-xs font-semibold', macroRiskBadge(risk.level))}>
+            {macroRiskLabel(risk.level)}
+          </span>
+          <span className="font-mono text-lg font-bold tabular-nums text-foreground">{risk.score}/100</span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {risk.indicators.map((indicator) => (
+            <CompactValue
+              key={indicator.id}
+              label={indicator.label}
+              value={formatMacroIndicator(indicator.id, indicator.value)}
+            />
+          ))}
+        </div>
+        {band && (
+          <div className="mt-3 rounded border border-border bg-background/35 px-3 py-2 font-mono text-[11px] text-muted-foreground">
+            Araştırma bandı: {formatPct(band[0], false, 0)} - {formatPct(band[1], false, 0)}. Sepet otomatik değişmez.
+          </div>
+        )}
+      </div>
+      <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        {risk.recommended_action}
+      </p>
+    </section>
+  )
+}
+
+function MonthlyJournalPanel({ data }: { data: MonthlyStrategyResponse }) {
+  const journal = data.operations?.monthly_journal
+  if (!journal) return null
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <TrendingUp size={15} className="text-muted-foreground" />
+        <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Aylık günlük
+        </h2>
+      </div>
+      {journal.status === 'closed' ? (
+        <div className="grid grid-cols-2 gap-3 p-4">
+          <MiniStat label="Strateji" value={formatPct(journal.strategy_ret)} />
+          <MiniStat label="BIST" value={formatPct(journal.benchmark_ret)} />
+          <MiniStat label="Fark" value={formatPct(journal.excess_ret)} />
+          <MiniStat label="Sonuç" value={journal.beat_benchmark ? 'Yendi' : 'Geride'} />
+        </div>
+      ) : (
+        <div className="p-4">
+          <div className="flex items-center gap-2 text-warn">
+            <CircleDashed size={16} />
+            <span className="font-mono text-sm font-semibold">Ay açık</span>
+          </div>
+          <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{journal.note}</p>
+        </div>
+      )}
+      <div className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        {journal.status === 'closed' ? journal.note : `Snapshot: ${data.snapshot_date ?? '—'} · son prod: ${data.latest_signal_date ?? '—'}`}
+      </div>
+    </section>
+  )
+}
+
+function CompactValue({
+  label,
+  value,
+  tone = 'text-foreground',
+}: {
+  label: string
+  value: string
+  tone?: string
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className={cn('mt-0.5 truncate font-mono text-xs font-semibold tabular-nums', tone)}>{value}</div>
     </div>
   )
 }
@@ -525,6 +852,159 @@ function EvidencePanel({ data }: { data: MonthlyStrategyResponse }) {
       </p>
     </section>
   )
+}
+
+function buildLiveOperations(
+  picks: MonthlyStrategyPick[],
+  quotes: Record<string, LiveQuote>,
+  capital: number,
+) {
+  let basketMove = 0
+  let breached = 0
+  let near = 0
+  let watch = 0
+
+  for (const pick of picks) {
+    const price = livePrice(pick, quotes)
+    const entry = pick.entry_price ?? pick.last_price
+    if (price && entry) {
+      basketMove += (pick.target_weight ?? 0) * (price / entry - 1)
+    }
+    const status = stopStatusCode(price, pick.stop_price)
+    if (status === 'breached') breached += 1
+    if (status === 'near') near += 1
+    if (status === 'watch') watch += 1
+  }
+
+  return {
+    basketMove,
+    estimatedPnl: capital * basketMove,
+    breached,
+    near,
+    watch,
+  }
+}
+
+function buildLiquidityRows(data: MonthlyStrategyResponse, capital: number) {
+  const rows = data.operations?.liquidity.rows ?? []
+  const bySymbol = new Map(data.picks.map((pick) => [pick.symbol, pick]))
+  return rows
+    .map((row) => {
+      const pick = bySymbol.get(row.symbol)
+      const targetWeight = pick?.target_weight ?? (data.picks.length ? 1 / data.picks.length : 0)
+      const targetOrderTl = capital * targetWeight
+      const orderAdvPct = row.avg_volume_tl && row.avg_volume_tl > 0 ? targetOrderTl / row.avg_volume_tl : null
+      const risk = liquidityRisk(row.avg_volume_tl, orderAdvPct, data.operations?.liquidity.min_avg_volume_tl ?? 50_000_000)
+      return {
+        ...row,
+        target_order_tl: targetOrderTl,
+        order_adv_pct: orderAdvPct,
+        risk,
+      }
+    })
+    .sort((a, b) => liquidityPriority(a.risk) - liquidityPriority(b.risk) || (a.rank ?? 99) - (b.rank ?? 99))
+}
+
+function stopStatusCode(price: number | null, stop: number | null): StopMonitorStatus {
+  if (!price || !stop) return 'missing'
+  if (price <= stop) return 'breached'
+  const distance = price / stop - 1
+  if (distance <= 0.03) return 'near'
+  if (distance <= 0.08) return 'watch'
+  return 'ok'
+}
+
+function stopPriority(status: StopMonitorStatus): number {
+  return { breached: 0, near: 1, watch: 2, missing: 3, ok: 4 }[status]
+}
+
+function stopCodeLabel(status: StopMonitorStatus): string {
+  return {
+    breached: 'Stop',
+    near: 'Yakın',
+    watch: 'İzle',
+    ok: 'Tut',
+    missing: 'Veri yok',
+  }[status]
+}
+
+function stopCodeTone(status: StopMonitorStatus): string {
+  return {
+    breached: 'border-neg/35 bg-neg/10 text-neg',
+    near: 'border-warn/35 bg-warn/10 text-warn',
+    watch: 'border-warn/25 bg-warn/5 text-warn',
+    ok: 'border-pos/30 bg-pos/10 text-pos',
+    missing: 'border-border bg-muted text-muted-foreground',
+  }[status]
+}
+
+function stopAction(status: StopMonitorStatus): string {
+  return {
+    breached: 'kapanışı teyit et',
+    near: 'yakın takip',
+    watch: 'alarm açık',
+    ok: 'kural değişmedi',
+    missing: 'manuel kontrol',
+  }[status]
+}
+
+function operationStatusTone(status: 'done' | 'attention' | 'manual'): string {
+  if (status === 'done') return 'text-pos'
+  if (status === 'attention') return 'text-warn'
+  return 'text-muted-foreground'
+}
+
+function liquidityRisk(
+  avgVolumeTl: number | null,
+  orderAdvPct: number | null,
+  minAvgVolumeTl: number,
+): LiquidityRisk {
+  if (!avgVolumeTl || avgVolumeTl < minAvgVolumeTl || (orderAdvPct !== null && orderAdvPct >= 0.05)) return 'high'
+  if (orderAdvPct !== null && orderAdvPct >= 0.02) return 'medium'
+  return 'low'
+}
+
+function liquidityPriority(risk: LiquidityRisk): number {
+  return { high: 0, medium: 1, low: 2 }[risk]
+}
+
+function liquidityLabel(risk: LiquidityRisk): string {
+  return { high: 'Dikkat', medium: 'Orta', low: 'Rahat' }[risk]
+}
+
+function liquidityTone(risk: LiquidityRisk): string {
+  return {
+    high: 'border-warn/35 bg-warn/10 text-warn',
+    medium: 'border-accent/30 bg-accent/10 text-accent',
+    low: 'border-pos/30 bg-pos/10 text-pos',
+  }[risk]
+}
+
+function liquidityTextTone(risk: LiquidityRisk): string {
+  return { high: 'text-warn', medium: 'text-accent', low: 'text-pos' }[risk]
+}
+
+function macroRiskLabel(level: MacroRiskLevel): string {
+  return { normal: 'Normal', elevated: 'Yüksek', high: 'Sert' }[level]
+}
+
+function macroRiskTone(level: MacroRiskLevel): string {
+  return { normal: 'text-pos', elevated: 'text-warn', high: 'text-neg' }[level]
+}
+
+function macroRiskBadge(level: MacroRiskLevel): string {
+  return {
+    normal: 'border-pos/30 bg-pos/10 text-pos',
+    elevated: 'border-warn/35 bg-warn/10 text-warn',
+    high: 'border-neg/35 bg-neg/10 text-neg',
+  }[level]
+}
+
+function formatMacroIndicator(id: string, value: string | number | null): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'string') return value
+  if (id.includes('return') || id.includes('vol') || id.includes('drawdown')) return formatPct(value)
+  return formatNumber(value, 2)
 }
 
 function livePrice(pick: MonthlyStrategyPick, quotes: Record<string, LiveQuote>): number | null {

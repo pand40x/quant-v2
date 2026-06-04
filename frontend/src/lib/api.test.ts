@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchPicks, fetchScanner, fetchStockHistory, fetchStrategyCatalog } from './api'
+import { fetchMonthlyStrategy, fetchPicks, fetchScanner, fetchStockHistory, fetchStrategyCatalog } from './api'
 
 describe('fetchPicks', () => {
   beforeEach(() => {
@@ -192,6 +192,80 @@ describe('fetchStockHistory', () => {
   it('calls /api/stocks/SYMBOL/history with days param', async () => {
     await fetchStockHistory('GARAN', 90)
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/stocks/GARAN/history?days=90'))
+  })
+})
+
+describe('fetchMonthlyStrategy', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        strategy_id: 'momentum_breakout',
+        month: '2026-06',
+        opening_trading_date: '2026-06-01',
+        snapshot_date: '2026-06-01',
+        latest_signal_date: '2026-06-05',
+        opening_snapshot_available: true,
+        regime: 'BULL',
+        top_n: 12,
+        sector_cap: 2,
+        weighting: 'equal',
+        stop_loss_pct: 0.1,
+        rebalance_time: '10:30',
+        execution_rule: 'Ayın ilk işlem günü al.',
+        risk_rule: 'Stop.',
+        cash_rule: 'Nakit.',
+        picks: [{
+          rank: 1,
+          symbol: 'ASELS',
+          combined_score: 70,
+          label: 'BUY',
+          last_price: 100,
+          stop_loss: null,
+          take_profit: null,
+          sector: 'Savunma',
+          regime: 'BULL',
+          target_weight: 0.083333,
+          entry_price: 100,
+          stop_price: 90,
+        }],
+        current_picks: [],
+        drift: {
+          overlap_count: 1,
+          changed_count: 0,
+          removed_from_latest: [],
+          added_in_latest: [],
+          is_latest_same_snapshot: true,
+        },
+        warnings: [],
+        evidence: {
+          baseline_final_equity_x: 7,
+          baseline_cagr: 0.9,
+          baseline_max_drawdown: -0.2,
+          stop_cash_final_equity_x: 6,
+          stop_cash_cagr: 0.8,
+          stop_cash_max_drawdown: -0.1,
+          note: 'test',
+        },
+        operations: {
+          checklist: [{ id: 'opening_snapshot', title: 'Snapshot', status: 'done', detail: 'tamam' }],
+          stop_monitor: { breached_count: 0, near_count: 0, watch_count: 0, rows: [] },
+          liquidity: { reference_capital: 1000000, high_risk_count: 0, rows: [] },
+          macro_risk: { level: 'normal', score: 10, auto_trade: false, recommended_action: 'İzle.', indicators: [] },
+          monthly_journal: { month: '2026-06', status: 'open', note: 'Açık ay.' },
+        },
+      }),
+    } as Response))
+  })
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('keeps monthly operations payload for the strategy cockpit', async () => {
+    const data = await fetchMonthlyStrategy('2026-06')
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/strategy/monthly?month=2026-06'), { cache: 'no-store' })
+    expect(data.operations?.checklist[0].status).toBe('done')
+    expect(data.operations?.macro_risk.auto_trade).toBe(false)
   })
 })
 
