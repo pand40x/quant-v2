@@ -263,8 +263,11 @@ async def monthly_strategy(month: str | None = None):
 
 
 @router.get("/strategy/horizon-backtest")
-async def strategy_horizon_backtest():
-    return _no_store_json(await run_horizon_backtests())
+async def strategy_horizon_backtest(horizon_months: int | None = None):
+    if horizon_months is not None and horizon_months <= 0:
+        raise HTTPException(400, "horizon_months must be positive")
+    horizons = (horizon_months,) if horizon_months is not None else (3, 6)
+    return _no_store_json(await run_horizon_backtests(horizons=horizons))
 
 
 @router.get("/scanner")
