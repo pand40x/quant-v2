@@ -536,6 +536,44 @@ export async function fetchBacktestLatest(): Promise<V2BacktestLatest> {
   return r.json() as Promise<V2BacktestLatest>
 }
 
+export type V2BenchmarkKind = 'strategy' | 'market' | 'style' | 'macro' | 'hurdle'
+
+export interface V2BenchmarkComparison {
+  beat_months: number | null
+  beat_rate: number | null
+  excess_total_return: number | null
+  excess_cagr: number | null
+}
+
+export interface V2BenchmarkItem {
+  id: string
+  label: string
+  kind: V2BenchmarkKind
+  actual_data: boolean
+  metrics: V2BacktestMetrics
+  comparison: V2BenchmarkComparison
+  monthly_returns: Array<number | null>
+  note_tr: string
+  annual_assumption?: number
+}
+
+export interface V2BacktestBenchmarkSet {
+  strategy_id: string
+  start: string | null
+  end: string | null
+  years: number
+  periods: number
+  items: V2BenchmarkItem[]
+  monthly: Array<Record<string, string | number | null>>
+  notes: string[]
+}
+
+export async function fetchBacktestBenchmarkSet(): Promise<V2BacktestBenchmarkSet> {
+  const r = await fetch(`${API_BASE}/api/backtest/benchmark-set`, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`Benchmark seti alınamadı: ${r.status}`)
+  return r.json() as Promise<V2BacktestBenchmarkSet>
+}
+
 export interface V2BacktestDiagnosticsSummary {
   months: number
   beat_months: number

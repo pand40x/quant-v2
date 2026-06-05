@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchMonthlyStrategy, fetchPicks, fetchScanner, fetchStockHistory, fetchStrategyCatalog } from './api'
+import {
+  fetchBacktestBenchmarkSet,
+  fetchMonthlyStrategy,
+  fetchPicks,
+  fetchScanner,
+  fetchStockHistory,
+  fetchStrategyCatalog,
+} from './api'
 
 describe('fetchPicks', () => {
   beforeEach(() => {
@@ -266,6 +273,58 @@ describe('fetchMonthlyStrategy', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/strategy/monthly?month=2026-06'), { cache: 'no-store' })
     expect(data.operations?.checklist[0].status).toBe('done')
     expect(data.operations?.macro_risk.auto_trade).toBe(false)
+  })
+})
+
+describe('fetchBacktestBenchmarkSet', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        strategy_id: 'momentum_breakout',
+        start: '2023-06-01',
+        end: '2026-06-01',
+        years: 3,
+        periods: 36,
+        items: [
+          {
+            id: 'strategy',
+            label: 'Aylık strateji',
+            kind: 'strategy',
+            actual_data: true,
+            metrics: {
+              cagr: 1.0,
+              total_return: 7.0,
+              sharpe: 2.1,
+              max_drawdown: -0.18,
+              win_rate: 0.72,
+              vol_annual: 0.38,
+              final_equity: 8.0,
+            },
+            comparison: {
+              beat_months: null,
+              beat_rate: null,
+              excess_total_return: null,
+              excess_cagr: null,
+            },
+            monthly_returns: [0.05],
+            note_tr: 'test',
+          },
+        ],
+        monthly: [{ date: '2023-06-01', strategy: 0.05, bist100_price: 0.02 }],
+        notes: ['BIST100 tek karar kriteri değil.'],
+      }),
+    } as Response))
+  })
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('fetches the multi-anchor benchmark set without caching', async () => {
+    const data = await fetchBacktestBenchmarkSet()
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/backtest/benchmark-set'), { cache: 'no-store' })
+    expect(data.items[0].id).toBe('strategy')
+    expect(data.notes[0]).toContain('BIST100')
   })
 })
 

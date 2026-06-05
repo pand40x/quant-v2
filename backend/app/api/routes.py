@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.modules.backtest.benchmark_set import build_benchmark_set
 from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
 from app.modules.backtest.experiments import (
     run_broad_underperformance_search,
@@ -400,6 +401,34 @@ async def backtest_latest():
         if isinstance(d.get(k), datetime):
             d[k] = pd.Timestamp(d[k]).strftime("%Y-%m-%d")
     return d
+
+
+@router.get("/backtest/benchmark-set")
+async def backtest_benchmark_set(cash_annual: float = 0.45, inflation_annual: float = 0.50):
+    if cash_annual <= -1.0 or inflation_annual <= -1.0:
+        raise HTTPException(400, "annual assumptions must be greater than -1.0")
+    run = await latest_run()
+    if run is None:
+        raise HTTPException(404, "no backtest run yet")
+
+    symbols = sorted({
+        str(sym).upper()
+        for row in run.rebalances
+        for sym in (row.get("picks") or [])
+        if sym
+    })
+    start = pd.Timestamp(run.start) - pd.DateOffset(days=10)
+    fx, selected_panel = await asyncio.gather(
+        load_series(FX, start=start.to_pydatetime()),
+        load_panel(symbols, start=start.to_pydatetime()),
+    )
+    return _no_store_json(build_benchmark_set(
+        run.model_dump(exclude={"id"}),
+        fx=fx,
+        selected_panel=selected_panel,
+        cash_annual=cash_annual,
+        inflation_annual=inflation_annual,
+    ))
 
 
 @router.get("/backtest/diagnostics/latest")

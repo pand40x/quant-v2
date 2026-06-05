@@ -2,13 +2,16 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
 import {
+  fetchBacktestBenchmarkSet,
   fetchBacktestDiagnosticsLatest,
   fetchBacktestLatest,
   fetchCalibrationLatest,
+  type V2BacktestBenchmarkSet,
   type V2BacktestDiagnosticRegime,
   type V2BacktestDiagnostics,
   type V2BacktestDiagnosticYearly,
   type V2BacktestMetrics,
+  type V2BenchmarkItem,
   type V2Calibration,
 } from '@/lib/api'
 import { MonitorPageShell } from '@/components/MonitorChrome'
@@ -37,6 +40,9 @@ function retTone(x: number): string {
 function verdictLabel(v: string): string {
   return ({ disaster: 'Felaket', bad: 'Kotu', neutral: 'Notr', good: 'Iyi', excellent: 'Saheser' } as Record<string, string>)[v] ?? v
 }
+function benchmarkKindLabel(kind: V2BenchmarkItem['kind']): string {
+  return ({ strategy: 'Strateji', market: 'Piyasa', style: 'Stil', macro: 'Makro', hurdle: 'Eşik' } as Record<V2BenchmarkItem['kind'], string>)[kind]
+}
 
 function Tile({ label, value, tone = 'text-foreground', sub }: { label: string; value: string; tone?: string; sub?: string }) {
   return (
@@ -50,6 +56,10 @@ function Tile({ label, value, tone = 'text-foreground', sub }: { label: string; 
 
 function BacktestPage() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['backtest'], queryFn: fetchBacktestLatest })
+  const { data: benchmarkSet, isError: benchmarkSetError } = useQuery({
+    queryKey: ['backtest-benchmark-set'],
+    queryFn: fetchBacktestBenchmarkSet,
+  })
   const { data: diagnostics, isError: diagError } = useQuery({
     queryKey: ['backtest-diagnostics'],
     queryFn: fetchBacktestDiagnosticsLatest,
@@ -94,10 +104,12 @@ function BacktestPage() {
             </div>
           )}
 
+          <BenchmarkSetPanel data={benchmarkSet} isError={benchmarkSetError} />
+
           <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_1.4fr]">
             <div className="rounded-lg border border-border bg-card">
               <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Strateji vs BIST100
+                BIST100 Detayı
               </div>
               <ComparisonTable m={data.metrics} b={data.benchmark_metrics} />
             </div>
@@ -141,6 +153,110 @@ function BacktestPage() {
         </>
       )}
     </MonitorPageShell>
+  )
+}
+
+function BenchmarkSetPanel({ data, isError }: { data?: V2BacktestBenchmarkSet; isError: boolean }) {
+  if (isError) {
+    return <div className="mt-6 font-mono text-xs text-neg-soft">Benchmark seti yüklenemedi.</div>
+  }
+  if (!data) return null
+  const strategy = data.items.find((item) => item.id === 'strategy')
+  const anchors = data.items.filter((item) => item.id !== 'strategy')
+  const actualCount = anchors.filter((item) => item.actual_data).length
+  const hurdleCount = anchors.length - actualCount
+  return (
+    <section className="mt-6 rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Benchmark Seti
+            </div>
+            <p className="mt-1 font-mono text-[11px] leading-relaxed text-muted-foreground">
+              BIST100 tek hakem değil; piyasa, stil, makro ve eşik çıpaları aynı pencerede okunur.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {data.periods} ay · {actualCount} gerçek veri · {hurdleCount} varsayım
+          </span>
+        </div>
+      </div>
+
+      {strategy && (
+        <div className="grid border-b border-border/50 sm:grid-cols-4">
+          <BenchmarkStat label="Strateji Final" value={`${num(strategy.metrics.final_equity)}×`} tone="text-pos" sub={`CAGR ${pct(strategy.metrics.cagr)}`} />
+          <BenchmarkStat label="Maks. Düşüş" value={pct(strategy.metrics.max_drawdown)} tone="text-neg" sub={`vol ${pct(strategy.metrics.vol_annual)}`} />
+          <BenchmarkStat label="Sharpe" value={num(strategy.metrics.sharpe)} sub={`win ${pct(strategy.metrics.win_rate, 0)}`} />
+          <BenchmarkStat label="Karar Çıtası" value={String(anchors.length)} sub="tek benchmark yok" />
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[860px] font-mono text-xs">
+          <thead>
+            <tr className="border-b border-border/50 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th className="px-4 py-2">Çıpa</th>
+              <th className="px-4 py-2">Tip</th>
+              <th className="px-4 py-2 text-right">Final</th>
+              <th className="px-4 py-2 text-right">CAGR</th>
+              <th className="px-4 py-2 text-right">MaxDD</th>
+              <th className="px-4 py-2 text-right">Sharpe</th>
+              <th className="px-4 py-2 text-right">Ay Beat</th>
+              <th className="px-4 py-2 text-right">CAGR Fark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {anchors.map((item) => {
+              const excess = item.comparison.excess_cagr
+              return (
+                <tr key={item.id} className="border-b border-border/50 align-top last:border-0">
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-foreground">{item.label}</div>
+                    <div className="mt-1 max-w-[320px] whitespace-normal text-[10px] leading-relaxed text-muted-foreground">
+                      {item.note_tr}
+                      {item.annual_assumption !== undefined && ` · yıllık ${pct(item.annual_assumption, 0)}`}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={cn(
+                      'rounded border px-2 py-1 text-[10px]',
+                      item.actual_data ? 'border-pos/30 bg-pos/10 text-pos' : 'border-warn/30 bg-warn/10 text-warn',
+                    )}>
+                      {benchmarkKindLabel(item.kind)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{num(item.metrics.final_equity)}×</td>
+                  <td className={cn('px-4 py-3 text-right font-semibold tabular-nums', retTone(item.metrics.cagr))}>{pct(item.metrics.cagr)}</td>
+                  <td className={cn('px-4 py-3 text-right tabular-nums', retTone(item.metrics.max_drawdown))}>{pct(item.metrics.max_drawdown)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{num(item.metrics.sharpe)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{pct(item.comparison.beat_rate ?? undefined, 0)}</td>
+                  <td className={cn('px-4 py-3 text-right font-semibold tabular-nums', excess === null ? 'text-muted-foreground' : retTone(excess))}>
+                    {signed(excess ?? undefined)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {data.notes.length > 0 && (
+        <div className="border-t border-border/50 px-4 py-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
+          {data.notes.join(' ')}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function BenchmarkStat({ label, value, tone = 'text-foreground', sub }: { label: string; value: string; tone?: string; sub?: string }) {
+  return (
+    <div className="border-b border-border/50 px-4 py-3 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0">
+      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className={cn('mt-1 font-mono text-xl font-bold tabular-nums', tone)}>{value}</div>
+      {sub && <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{sub}</div>}
+    </div>
   )
 }
 
