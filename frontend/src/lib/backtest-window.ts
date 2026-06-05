@@ -14,11 +14,38 @@ export const BACKTEST_WINDOW_OPTIONS: Array<{ key: BacktestWindowKey; label: str
   { key: 'all', label: 'Tüm', months: null },
 ]
 
+const MONTHS_TR = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+]
+
+const MONTHS_TR_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
+
+export interface BacktestMonthOption {
+  index: number
+  date: string
+  label: string
+  shortLabel: string
+  yearMonth: string
+}
+
 export interface BacktestWindowReport {
   key: BacktestWindowKey
   label: string
   periods: number
   years: number
+  selectedMonth: BacktestMonthOption
+  startMonth: BacktestMonthOption
   metrics: V2BacktestMetrics
   benchmark_metrics: V2BacktestMetrics
   rebalances: V2BacktestLatest['rebalances']
@@ -30,10 +57,16 @@ function optionFor(key: BacktestWindowKey) {
   return BACKTEST_WINDOW_OPTIONS.find((option) => option.key === key) ?? BACKTEST_WINDOW_OPTIONS[2]
 }
 
-function sliceStart(total: number, key: BacktestWindowKey): number {
+function clampEndIndex(total: number, endIndex?: number): number {
+  if (total <= 0) return 0
+  if (endIndex === undefined || !Number.isFinite(endIndex)) return total - 1
+  return Math.max(0, Math.min(total - 1, Math.floor(endIndex)))
+}
+
+function sliceStart(endIndex: number, key: BacktestWindowKey): number {
   const option = optionFor(key)
   if (option.months === null) return 0
-  return Math.max(0, total - option.months)
+  return Math.max(0, endIndex + 1 - option.months)
 }
 
 function round(value: number, digits: number): number {
@@ -48,6 +81,32 @@ function compact(returns: Array<number | null | undefined>): number[] {
 function yearsFor(key: BacktestWindowKey, periods: number, fullYears: number): number {
   if (key === 'all' && fullYears > 0) return fullYears
   return Math.max(periods / 12, 1 / 12)
+}
+
+export function formatBacktestMonthLabel(date: string): string {
+  const parsed = new Date(`${date.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return date
+  return `${MONTHS_TR[parsed.getMonth()]} ${parsed.getFullYear()}`
+}
+
+function formatShortMonthLabel(date: string): string {
+  const parsed = new Date(`${date.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return date
+  return `${MONTHS_TR_SHORT[parsed.getMonth()]} ${parsed.getFullYear()}`
+}
+
+function monthOption(row: V2BacktestLatest['rebalances'][number], index: number): BacktestMonthOption {
+  return {
+    index,
+    date: row.date,
+    label: formatBacktestMonthLabel(row.date),
+    shortLabel: formatShortMonthLabel(row.date),
+    yearMonth: row.date.slice(0, 7),
+  }
+}
+
+export function buildBacktestMonthOptions(data: V2BacktestLatest): BacktestMonthOption[] {
+  return data.rebalances.map((row, index) => monthOption(row, index))
 }
 
 export function metricsFromMonthlyReturns(
@@ -176,23 +235,59 @@ export function buildBacktestWindowReport(
   data: V2BacktestLatest,
   benchmarkSet: V2BacktestBenchmarkSet | undefined,
   key: BacktestWindowKey = '1y',
+  endIndex?: number,
 ): BacktestWindowReport {
   const option = optionFor(key)
-  const start = sliceStart(data.rebalances.length, key)
-  const rebalances = data.rebalances.slice(start)
+  const selectedEnd = clampEndIndex(data.rebalances.length, endIndex)
+  const start = sliceStart(selectedEnd, key)
+  const rebalances = data.rebalances.slice(start, selectedEnd + 1)
   const years = yearsFor(key, rebalances.length, data.years)
+  const monthOptions = buildBacktestMonthOptions(data)
+  const selectedMonth = monthOptions[selectedEnd] ?? {
+    index: 0,
+    date: data.end,
+    label: formatBacktestMonthLabel(data.end),
+    shortLabel: formatShortMonthLabel(data.end),
+    yearMonth: data.end.slice(0, 7),
+  }
+  const startMonth = monthOptions[start] ?? selectedMonth
 
   if (key === 'all') {
+    const allRows = data.rebalances.slice(0, selectedEnd + 1)
+    if (selectedEnd === data.rebalances.length - 1) {
+      return {
+        key,
+        label: option.label,
+        periods: data.rebalances.length,
+        years,
+        selectedMonth,
+        startMonth: monthOptions[0] ?? selectedMonth,
+        metrics: data.metrics,
+        benchmark_metrics: data.benchmark_metrics,
+        rebalances: data.rebalances,
+        equity_curve: data.equity_curve,
+        benchmarkSet,
+      }
+    }
+    const partialYears = yearsFor('1y', allRows.length, data.years)
+    const strategyReturns = allRows.map((row) => row.ret)
+    const benchmarkReturns = allRows.map((row) => row.benchmark_ret)
+    const metrics = metricsFromMonthlyReturns(strategyReturns, partialYears)
+    const benchmarkMetrics = metricsFromMonthlyReturns(benchmarkReturns, partialYears)
     return {
       key,
       label: option.label,
-      periods: data.rebalances.length,
-      years,
-      metrics: data.metrics,
-      benchmark_metrics: data.benchmark_metrics,
-      rebalances: data.rebalances,
-      equity_curve: data.equity_curve,
-      benchmarkSet,
+      periods: allRows.length,
+      years: partialYears,
+      selectedMonth,
+      startMonth: monthOptions[0] ?? selectedMonth,
+      metrics,
+      benchmark_metrics: benchmarkMetrics,
+      rebalances: allRows,
+      equity_curve: buildEquityCurve(allRows, data.equity_curve, 0, selectedMonth.date),
+      benchmarkSet: benchmarkSet
+        ? windowBenchmarkSet(benchmarkSet, '1y', 0, allRows.length, partialYears, strategyReturns, metrics)
+        : undefined,
     }
   }
 
@@ -206,6 +301,8 @@ export function buildBacktestWindowReport(
     label: option.label,
     periods: rebalances.length,
     years,
+    selectedMonth,
+    startMonth,
     metrics,
     benchmark_metrics: benchmarkMetrics,
     rebalances,

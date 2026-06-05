@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildBacktestWindowReport } from './backtest-window'
+import { buildBacktestMonthOptions, buildBacktestWindowReport, formatBacktestMonthLabel } from './backtest-window'
 import type { V2BacktestBenchmarkSet, V2BacktestLatest } from './api'
 
 function runWithReturns(strategy: number[], benchmark: number[]): V2BacktestLatest {
+  const monthDate = (i: number) => {
+    const date = new Date(Date.UTC(2025, i, 1))
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`
+  }
   const rebalances = strategy.map((ret, i) => ({
-    date: `2025-${String(i + 1).padStart(2, '0')}-01`,
+    date: monthDate(i),
     picks: [`S${i}`],
     ret,
     benchmark_ret: benchmark[i],
@@ -105,6 +109,18 @@ function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2Bac
 }
 
 describe('buildBacktestWindowReport', () => {
+  it('builds human month labels for month navigation', () => {
+    const run = runWithReturns([0.1, 0.2], [0.0, 0.1])
+
+    const options = buildBacktestMonthOptions(run)
+
+    expect(formatBacktestMonthLabel('2025-02-03')).toBe('Şubat 2025')
+    expect(options).toEqual([
+      { index: 0, date: '2025-01-01', label: 'Ocak 2025', shortLabel: 'Oca 2025', yearMonth: '2025-01' },
+      { index: 1, date: '2025-02-01', label: 'Şubat 2025', shortLabel: 'Şub 2025', yearMonth: '2025-02' },
+    ])
+  })
+
   it('defaults the headline window to the last 12 monthly rebalances', () => {
     const run = runWithReturns(
       [0.5, -0.2, ...Array(12).fill(0.01)],
@@ -120,6 +136,20 @@ describe('buildBacktestWindowReport', () => {
     expect(report.equity_curve[0].strategy).toBe(1)
     expect(report.equity_curve.at(-1)?.benchmark).toBeCloseTo(1.005 ** 12, 4)
     expect(new Set(report.equity_curve.map((point) => point.date)).size).toBe(report.equity_curve.length)
+  })
+
+  it('can move the selected end month backward and recompute the same window there', () => {
+    const run = runWithReturns(
+      [0.01, 0.02, 0.03, 0.04, 0.05],
+      [0.005, 0.01, 0.015, 0.02, 0.025],
+    )
+
+    const report = buildBacktestWindowReport(run, undefined, '3m', 3)
+
+    expect(report.selectedMonth.label).toBe('Nisan 2025')
+    expect(report.rebalances.map((row) => row.ret)).toEqual([0.02, 0.03, 0.04])
+    expect(report.periods).toBe(3)
+    expect(report.equity_curve.at(-1)?.strategy).toBeCloseTo(1.02 * 1.03 * 1.04, 4)
   })
 
   it('recomputes benchmark set metrics on the selected window', () => {

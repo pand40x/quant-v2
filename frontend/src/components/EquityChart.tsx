@@ -4,6 +4,21 @@ import { useEffect, useRef } from 'react'
 import { getChartColors } from '@/lib/chartColors'
 
 type Point = { date: string; strategy: number; benchmark: number }
+type ChartPoint = { time: number; strategy: number; benchmark: number }
+
+function normalizeChartData(data: Point[]): ChartPoint[] {
+  const byTime = new Map<number, ChartPoint>()
+  data.forEach((point) => {
+    const time = Math.floor(new Date(point.date).getTime() / 1000)
+    if (!Number.isFinite(time)) return
+    byTime.set(time, {
+      time,
+      strategy: point.strategy,
+      benchmark: point.benchmark,
+    })
+  })
+  return [...byTime.values()].sort((a, b) => a.time - b.time)
+}
 
 /** Backtest equity curve — strategy (filled area) vs BIST100 (thin line).
  *  Token-driven colors, solid lines (no dotted). */
@@ -48,9 +63,9 @@ export function EquityChart({ data }: { data: Point[] }) {
       lineStyle: 0,
     })
 
-    const toTime = (d: string) => Math.floor(new Date(d).getTime() / 1000)
-    strat.setData(data.map((p) => ({ time: toTime(p.date), value: p.strategy })) as never)
-    bench.setData(data.map((p) => ({ time: toTime(p.date), value: p.benchmark })) as never)
+    const chartData = normalizeChartData(data)
+    strat.setData(chartData.map((p) => ({ time: p.time, value: p.strategy })) as never)
+    bench.setData(chartData.map((p) => ({ time: p.time, value: p.benchmark })) as never)
     chart.timeScale().fitContent()
 
     const obs = new ResizeObserver((entries) => {
