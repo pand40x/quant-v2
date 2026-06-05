@@ -4,11 +4,13 @@ import {
   Activity,
   AlertTriangle,
   ArrowRightLeft,
+  BarChart3,
   BellRing,
   CalendarDays,
   CheckCircle2,
   CircleDashed,
   ClipboardCheck,
+  DatabaseZap,
   Gauge,
   ListChecks,
   RadioTower,
@@ -33,6 +35,7 @@ import {
 } from '@/lib/api'
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { cn, formatNumber, formatPct, formatTryAmount, labelColor, scoreColor } from '@/lib/format'
+import { buildLiveBasketStats, type LiveBasketStats } from '@/lib/monthly-strategy-stats'
 
 export const Route = createFileRoute('/strateji')({
   component: () => <StrategyPage />,
@@ -320,6 +323,7 @@ function OperationsDashboard({
   if (!data.operations) return null
 
   const live = buildLiveOperations(data.picks, quotes, capital)
+  const stats = buildLiveBasketStats(data.picks, quotes, capital)
   const summary = data.operations.summary
   const liquidityRows = buildLiquidityRows(data, capital)
   const highLiquidity = liquidityRows.filter((row) => row.risk === 'high').length
@@ -335,9 +339,9 @@ function OperationsDashboard({
         <OperationMetric
           icon={<Activity size={15} />}
           label="Canlı sepet"
-          value={formatPct(live.basketMove)}
-          sub={formatTryAmount(live.estimatedPnl)}
-          tone={returnTone(live.basketMove)}
+          value={formatPct(stats.pnlPct)}
+          sub={formatSignedTryAmount(stats.pnlTl)}
+          tone={returnTone(stats.pnlPct)}
         />
         <OperationMetric
           icon={<BellRing size={15} />}
@@ -368,6 +372,8 @@ function OperationsDashboard({
           tone={summary.status === 'attention' || live.breached + live.near + highLiquidity > 0 ? 'text-warn' : 'text-pos'}
         />
       </div>
+
+      <LiveBasketStatsPanel stats={stats} />
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_0.95fr]">
         <StopWatchPanel picks={data.picks} quotes={quotes} />
@@ -404,6 +410,72 @@ function OperationMetric({
       </div>
       <div className={cn('mt-2 font-mono text-xl font-bold tabular-nums', tone)}>{value}</div>
       <div className="mt-1 line-clamp-2 font-mono text-[11px] leading-snug text-muted-foreground">{sub}</div>
+    </div>
+  )
+}
+
+function LiveBasketStatsPanel({ stats }: { stats: LiveBasketStats }) {
+  const sourceSummary = Object.entries(stats.sourceCounts)
+    .map(([source, count]) => `${source}: ${count}`)
+    .join(' · ')
+  const coverageText = `${stats.liveQuoteCount}/${stats.positions.length} canlı`
+  const bestText = stats.best ? `${stats.best.symbol} ${formatPct(stats.best.pnlPct)}` : '—'
+  const worstText = stats.worst ? `${stats.worst.symbol} ${formatPct(stats.worst.pnlPct)}` : '—'
+  const nearestStopText = stats.nearestStop
+    ? `${stats.nearestStop.symbol} ${formatPct(stats.nearestStop.stopDistancePct, false, 1)}`
+    : '—'
+
+  return (
+    <section className="mt-4 rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <BarChart3 size={15} className="text-muted-foreground" />
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Canlı sepet istatistikleri
+          </h2>
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground">
+          fiyatlar 60 sn aralıkla yenilenir
+        </span>
+      </div>
+
+      <div className="grid gap-px bg-border/70 sm:grid-cols-2 xl:grid-cols-4">
+        <LiveStatCell label="Piyasa değeri" value={formatTryAmount(stats.marketValueTl)} sub={`giriş maliyeti ${formatTryAmount(stats.entryCostTl)}`} />
+        <LiveStatCell label="Canlı P/L" value={formatSignedTryAmount(stats.pnlTl)} sub={formatPct(stats.pnlPct)} tone={returnTone(stats.pnlPct)} />
+        <LiveStatCell label="Bugünkü etki" value={formatSignedTryAmount(stats.dailyPnlTl)} sub={formatPct(stats.dailyPctOnEntryCost)} tone={returnTone(stats.dailyPctOnEntryCost)} />
+        <LiveStatCell label="Nakit tamponu" value={formatTryAmount(stats.cashTl)} sub="lot yuvarlama sonrası" />
+        <LiveStatCell label="Veri kapsamı" value={coverageText} sub={formatPct(stats.coveragePct, false, 0)} tone={stats.fallbackCount ? 'text-warn' : 'text-pos'} />
+        <LiveStatCell label="Kazanan / kaybeden" value={`${stats.winners}/${stats.losers}`} sub={`${stats.flat} yatay`} />
+        <LiveStatCell label="En güçlü" value={bestText} tone={stats.best ? returnTone(stats.best.pnlPct) : 'text-muted-foreground'} sub={stats.best ? formatTryAmount(stats.best.marketValueTl) : '—'} />
+        <LiveStatCell label="En zayıf" value={worstText} tone={stats.worst ? returnTone(stats.worst.pnlPct) : 'text-muted-foreground'} sub={stats.worst ? formatTryAmount(stats.worst.marketValueTl) : '—'} />
+        <LiveStatCell label="Stopa en yakın" value={nearestStopText} tone={stats.nearestStop && (stats.nearestStop.stopDistancePct ?? 0) <= 0.03 ? 'text-warn' : 'text-foreground'} sub={stats.nearestStop ? formatTryAmount(stats.nearestStop.currentPrice) : '—'} />
+        <LiveStatCell label="Canlı kaynak" value={sourceSummary || 'fallback'} sub={`${stats.fallbackCount} snapshot fiyatı`} tone={stats.fallbackCount ? 'text-warn' : 'text-foreground'} />
+        <LiveStatCell label="Son quote" value={formatQuoteTs(stats.latestQuoteTs)} sub="borsa/veri sağlayıcı zamanı" />
+        <LiveStatCell label="Pozisyon sayısı" value={`${stats.positions.length}`} sub="aylık sepet" />
+      </div>
+    </section>
+  )
+}
+
+function LiveStatCell({
+  label,
+  value,
+  sub,
+  tone = 'text-foreground',
+}: {
+  label: string
+  value: string
+  sub: string
+  tone?: string
+}) {
+  return (
+    <div className="min-w-0 bg-card px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</span>
+        <DatabaseZap size={13} className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className={cn('mt-1 truncate font-mono text-base font-bold tabular-nums', tone)}>{value}</div>
+      <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{sub}</div>
     </div>
   )
 }
@@ -1005,6 +1077,22 @@ function formatMacroIndicator(id: string, value: string | number | null): string
   if (typeof value === 'string') return value
   if (id.includes('return') || id.includes('vol') || id.includes('drawdown')) return formatPct(value)
   return formatNumber(value, 2)
+}
+
+function formatSignedTryAmount(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  const sign = value > 0 ? '+' : value < 0 ? '-' : ''
+  return `${sign}${formatTryAmount(Math.abs(value))}`
+}
+
+function formatQuoteTs(value: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('tr-TR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }
 
 function livePrice(pick: MonthlyStrategyPick, quotes: Record<string, LiveQuote>): number | null {
