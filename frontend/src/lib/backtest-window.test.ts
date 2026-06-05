@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest'
+
+import { buildBacktestWindowReport } from './backtest-window'
+import type { V2BacktestBenchmarkSet, V2BacktestLatest } from './api'
+
+function runWithReturns(strategy: number[], benchmark: number[]): V2BacktestLatest {
+  const rebalances = strategy.map((ret, i) => ({
+    date: `2025-${String(i + 1).padStart(2, '0')}-01`,
+    picks: [`S${i}`],
+    ret,
+    benchmark_ret: benchmark[i],
+  }))
+  return {
+    strategy_id: 'momentum_breakout',
+    start: '2025-01-01',
+    end: '2026-03-01',
+    years: strategy.length / 12,
+    rebalance: 'monthly',
+    top_n: 12,
+    sector_cap: 2,
+    slippage_bps: 10,
+    created_at: '2026-06-05',
+    metrics: {
+      cagr: 0,
+      total_return: 0,
+      sharpe: 0,
+      max_drawdown: 0,
+      win_rate: 0,
+      vol_annual: 0,
+      final_equity: 1,
+    },
+    benchmark_metrics: {
+      cagr: 0,
+      total_return: 0,
+      sharpe: 0,
+      max_drawdown: 0,
+      win_rate: 0,
+      vol_annual: 0,
+      final_equity: 1,
+    },
+    rebalances,
+    equity_curve: rebalances.reduce<Array<{ date: string; strategy: number; benchmark: number }>>(
+      (curve, row) => {
+        const prev = curve[curve.length - 1]
+        curve.push({
+          date: row.date,
+          strategy: prev.strategy * (1 + row.ret),
+          benchmark: prev.benchmark * (1 + row.benchmark_ret),
+        })
+        return curve
+      },
+      [{ date: '2025-01-01', strategy: 1, benchmark: 1 }],
+    ),
+  }
+}
+
+function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2BacktestBenchmarkSet {
+  return {
+    strategy_id: 'momentum_breakout',
+    start: '2025-01-01',
+    end: '2026-01-01',
+    years: strategyReturns.length / 12,
+    periods: strategyReturns.length,
+    notes: ['test'],
+    monthly: [],
+    items: [
+      {
+        id: 'strategy',
+        label: 'Aylık strateji',
+        kind: 'strategy',
+        actual_data: true,
+        metrics: {
+          cagr: 0,
+          total_return: 0,
+          sharpe: 0,
+          max_drawdown: 0,
+          win_rate: 0,
+          vol_annual: 0,
+          final_equity: 1,
+        },
+        comparison: { beat_months: null, beat_rate: null, excess_total_return: null, excess_cagr: null },
+        monthly_returns: strategyReturns,
+        note_tr: 'strategy',
+      },
+      {
+        id: 'bist100_price',
+        label: 'BIST100 fiyat endeksi',
+        kind: 'market',
+        actual_data: true,
+        metrics: {
+          cagr: 0,
+          total_return: 0,
+          sharpe: 0,
+          max_drawdown: 0,
+          win_rate: 0,
+          vol_annual: 0,
+          final_equity: 1,
+        },
+        comparison: { beat_months: 0, beat_rate: 0, excess_total_return: 0, excess_cagr: 0 },
+        monthly_returns: anchorReturns,
+        note_tr: 'anchor',
+      },
+    ],
+  }
+}
+
+describe('buildBacktestWindowReport', () => {
+  it('defaults the headline window to the last 12 monthly rebalances', () => {
+    const run = runWithReturns(
+      [0.5, -0.2, ...Array(12).fill(0.01)],
+      [0.4, -0.1, ...Array(12).fill(0.005)],
+    )
+
+    const report = buildBacktestWindowReport(run, undefined, '1y')
+
+    expect(report.rebalances).toHaveLength(12)
+    expect(report.label).toBe('1Y')
+    expect(report.metrics.final_equity).toBeCloseTo(1.01 ** 12, 4)
+    expect(report.benchmark_metrics.final_equity).toBeCloseTo(1.005 ** 12, 4)
+    expect(report.equity_curve[0].strategy).toBe(1)
+    expect(report.equity_curve.at(-1)?.benchmark).toBeCloseTo(1.005 ** 12, 4)
+    expect(new Set(report.equity_curve.map((point) => point.date)).size).toBe(report.equity_curve.length)
+  })
+
+  it('recomputes benchmark set metrics on the selected window', () => {
+    const run = runWithReturns([0.1, 0.2, 0.3, 0.4], [0.0, 0.1, 0.2, 0.5])
+    const anchors = benchmarkSet([0.1, 0.2, 0.3, 0.4], [0.0, 0.1, 0.2, 0.5])
+
+    const report = buildBacktestWindowReport(run, anchors, '3m')
+    const bist = report.benchmarkSet?.items.find((item) => item.id === 'bist100_price')
+
+    expect(report.rebalances.map((row) => row.ret)).toEqual([0.2, 0.3, 0.4])
+    expect(report.benchmarkSet?.periods).toBe(3)
+    expect(bist?.monthly_returns).toEqual([0.1, 0.2, 0.5])
+    expect(bist?.comparison.beat_months).toBe(2)
+    expect(bist?.comparison.beat_rate).toBeCloseTo(0.6667, 4)
+  })
+})

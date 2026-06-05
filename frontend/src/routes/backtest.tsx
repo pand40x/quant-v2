@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 
 import {
   fetchBacktestBenchmarkSet,
@@ -14,6 +15,11 @@ import {
   type V2BenchmarkItem,
   type V2Calibration,
 } from '@/lib/api'
+import {
+  BACKTEST_WINDOW_OPTIONS,
+  buildBacktestWindowReport,
+  type BacktestWindowKey,
+} from '@/lib/backtest-window'
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { EquityChart } from '@/components/EquityChart'
 import { cn } from '@/lib/format'
@@ -55,6 +61,7 @@ function Tile({ label, value, tone = 'text-foreground', sub }: { label: string; 
 }
 
 function BacktestPage() {
+  const [windowKey, setWindowKey] = useState<BacktestWindowKey>('1y')
   const { data, isLoading, isError } = useQuery({ queryKey: ['backtest'], queryFn: fetchBacktestLatest })
   const { data: benchmarkSet, isError: benchmarkSetError } = useQuery({
     queryKey: ['backtest-benchmark-set'],
@@ -64,6 +71,7 @@ function BacktestPage() {
     queryKey: ['backtest-diagnostics'],
     queryFn: fetchBacktestDiagnosticsLatest,
   })
+  const windowReport = data ? buildBacktestWindowReport(data, benchmarkSet, windowKey) : undefined
   return (
     <MonitorPageShell>
       <h1 className="font-mono text-2xl font-bold tracking-wider text-foreground">Backtest Raporu</h1>
@@ -79,44 +87,76 @@ function BacktestPage() {
       {isLoading && <div className="mt-4 font-mono text-xs text-muted-foreground">yükleniyor…</div>}
       {isError && <div className="mt-4 font-mono text-xs text-neg-soft">Backtest raporu yüklenemedi.</div>}
 
-      {data && (
+      {data && windowReport && (
         <>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <Tile label="CAGR" value={pct(data.metrics.cagr)} tone="text-pos" sub={`BIST: ${pct(data.benchmark_metrics.cagr)}`} />
-            <Tile label="Toplam Getiri" value={pct(data.metrics.total_return)} tone="text-pos" sub={`BIST: ${pct(data.benchmark_metrics.total_return)}`} />
-            <Tile label="Sharpe" value={num(data.metrics.sharpe)} sub={`BIST: ${num(data.benchmark_metrics.sharpe)}`} />
-            <Tile label="Maks. Düşüş" value={pct(data.metrics.max_drawdown)} tone="text-neg" sub={`BIST: ${pct(data.benchmark_metrics.max_drawdown)}`} />
-            <Tile label="Final Sermaye" value={`${num(data.metrics.final_equity)}×`} tone="text-pos" sub={`BIST: ${num(data.benchmark_metrics.final_equity)}×`} />
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Performans Penceresi
+              </div>
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                Üst istatistikler seçili pencereye göre hesaplanır; varsayılan son 1 yıl.
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg border border-border bg-card p-1" role="tablist" aria-label="Backtest timerange">
+              {BACKTEST_WINDOW_OPTIONS.map((option) => {
+                const active = windowReport.key === option.key
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={active}
+                    className={cn(
+                      'min-w-12 rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors',
+                      active
+                        ? 'bg-foreground text-background'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )}
+                    onClick={() => setWindowKey(option.key)}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          {data.equity_curve && data.equity_curve.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Tile label={`${windowReport.label} CAGR`} value={pct(windowReport.metrics.cagr)} tone="text-pos" sub={`BIST: ${pct(windowReport.benchmark_metrics.cagr)}`} />
+            <Tile label={`${windowReport.label} Getiri`} value={pct(windowReport.metrics.total_return)} tone="text-pos" sub={`BIST: ${pct(windowReport.benchmark_metrics.total_return)}`} />
+            <Tile label="Sharpe" value={num(windowReport.metrics.sharpe)} sub={`BIST: ${num(windowReport.benchmark_metrics.sharpe)}`} />
+            <Tile label="Maks. Düşüş" value={pct(windowReport.metrics.max_drawdown)} tone="text-neg" sub={`BIST: ${pct(windowReport.benchmark_metrics.max_drawdown)}`} />
+            <Tile label="Final Sermaye" value={`${num(windowReport.metrics.final_equity)}×`} tone="text-pos" sub={`BIST: ${num(windowReport.benchmark_metrics.final_equity)}×`} />
+          </div>
+
+          {windowReport.equity_curve && windowReport.equity_curve.length > 0 && (
             <div className="mt-6 rounded-lg border border-border bg-card p-4">
               <div className="mb-2 flex items-baseline justify-between">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Sermaye Eğrisi · 1₺ başlangıç
+                  Sermaye Eğrisi · {windowReport.label} · 1₺ başlangıç
                 </span>
                 <span className="font-mono text-[11px]">
                   <span className="text-pos">Strateji</span>
                   <span className="text-muted-foreground"> · BIST100</span>
                 </span>
               </div>
-              <EquityChart data={data.equity_curve} />
+              <EquityChart data={windowReport.equity_curve} />
             </div>
           )}
 
-          <BenchmarkSetPanel data={benchmarkSet} isError={benchmarkSetError} />
+          <BenchmarkSetPanel data={windowReport.benchmarkSet} isError={benchmarkSetError} />
 
           <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_1.4fr]">
             <div className="rounded-lg border border-border bg-card">
               <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                BIST100 Detayı
+                BIST100 Detayı · {windowReport.label}
               </div>
-              <ComparisonTable m={data.metrics} b={data.benchmark_metrics} />
+              <ComparisonTable m={windowReport.metrics} b={windowReport.benchmark_metrics} />
             </div>
 
             <div className="rounded-lg border border-border bg-card">
               <div className="border-b border-border px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Rebalans Geçmişi · {data.rebalances.length} dönem
+                Rebalans Geçmişi · {windowReport.label} · {windowReport.rebalances.length} dönem
               </div>
               <div className="max-h-[460px] overflow-auto">
                 <table className="w-full font-mono text-xs">
@@ -129,7 +169,7 @@ function BacktestPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {[...data.rebalances].reverse().map((rb) => (
+                    {[...windowReport.rebalances].reverse().map((rb) => (
                       <tr key={rb.date} className="border-b border-border/50 align-top">
                         <td className="whitespace-nowrap px-4 py-2 text-muted-foreground">{rb.date}</td>
                         <td className="px-4 py-2 text-foreground">{rb.picks.join(', ')}</td>
@@ -148,7 +188,7 @@ function BacktestPage() {
           <BacktestValidation />
 
           <p className="mt-4 font-mono text-[11px] text-muted-foreground">
-            Standart sabit 3 yıllık timerange · getiriler TRY nominal, garanti performans değildir.
+            Backtest veri penceresi {data.start} → {data.end}; üst istatistikler seçili timerange ile yeniden hesaplanır. Getiriler TRY nominal, garanti performans değildir.
           </p>
         </>
       )}
