@@ -251,27 +251,43 @@ def classify_regime_candidate(
     raise ValueError(f"unknown regime candidate: {name}")
 
 
-def candidate_regime_report(
-    rebalances: Sequence[Mapping],
+def _candidate_labels_by_month(
+    rows: Sequence[Mapping],
     benchmark: pd.DataFrame | None,
-    fx: pd.DataFrame | None = None,
-    candidates: Sequence[str] = DEFAULT_REGIME_CANDIDATES,
-) -> list[dict]:
-    if benchmark is None or benchmark.empty:
-        return []
+    fx: pd.DataFrame | None,
+    candidates: Sequence[str],
+) -> dict[str, list[str]]:
+    """One look-ahead-safe regime classification per (month, candidate).
 
+    Returns {} when no benchmark is available so the diagnostics payload stays
+    candidate-free, mirroring the historical early-return.
+    """
+    if benchmark is None or benchmark.empty:
+        return {}
+    labels: dict[str, list[str]] = {candidate: [] for candidate in candidates}
+    for row in rows:
+        date = pd.Timestamp(row.get("date"))
+        bench_slice = benchmark[benchmark.index <= date]
+        fx_slice = fx[fx.index <= date] if fx is not None else None
+        for candidate in candidates:
+            labels[candidate].append(classify_regime_candidate(candidate, bench_slice, fx_slice).value)
+    return labels
+
+
+def _candidate_report_from_labels(
+    rows: Sequence[Mapping],
+    labels_by_month: Mapping[str, Sequence[str]],
+    candidates: Sequence[str],
+) -> list[dict]:
     out: list[dict] = []
     for candidate in candidates:
-        labels: list[str] = []
-        agreements = 0
+        if candidate not in labels_by_month:
+            continue
+        labels = list(labels_by_month[candidate])
         usable = 0
-        for rb in rebalances:
-            date = pd.Timestamp(rb.get("date"))
-            bench_slice = benchmark[benchmark.index <= date]
-            fx_slice = fx[fx.index <= date] if fx is not None else None
-            label = classify_regime_candidate(candidate, bench_slice, fx_slice).value
-            labels.append(label)
-            baseline = _regime_value(rb.get("regime"))
+        agreements = 0
+        for row, label in zip(rows, labels, strict=False):
+            baseline = _regime_value(row.get("regime"))
             if baseline != Regime.UNKNOWN.value:
                 usable += 1
                 agreements += int(label == baseline)
@@ -284,6 +300,33 @@ def candidate_regime_report(
             }
         )
     return out
+
+
+def _attach_candidate_regimes(
+    rows: Sequence[Mapping],
+    labels_by_month: Mapping[str, Sequence[str]],
+    candidates: Sequence[str],
+) -> list[dict]:
+    """Embed each month's candidate regime labels so the frontend can window them."""
+    out: list[dict] = []
+    for i, row in enumerate(rows):
+        candidate_regimes = {
+            candidate: labels_by_month[candidate][i]
+            for candidate in candidates
+            if candidate in labels_by_month and i < len(labels_by_month[candidate])
+        }
+        out.append({**dict(row), "candidate_regimes": candidate_regimes})
+    return out
+
+
+def candidate_regime_report(
+    rebalances: Sequence[Mapping],
+    benchmark: pd.DataFrame | None,
+    fx: pd.DataFrame | None = None,
+    candidates: Sequence[str] = DEFAULT_REGIME_CANDIDATES,
+) -> list[dict]:
+    labels_by_month = _candidate_labels_by_month(rebalances, benchmark, fx, candidates)
+    return _candidate_report_from_labels(rebalances, labels_by_month, candidates)
 
 
 def _candidate_labeled_rows(
@@ -476,6 +519,8 @@ def build_diagnostics_payload(
 ) -> dict:
     rebalances = list(run.get("rebalances") or [])
     monthly = _infer_missing_regimes(_monthly_rows(rebalances), benchmark, fx)
+    candidate_labels = _candidate_labels_by_month(monthly, benchmark, fx, DEFAULT_REGIME_CANDIDATES)
+    monthly = _attach_candidate_regimes(monthly, candidate_labels, DEFAULT_REGIME_CANDIDATES)
     return {
         "strategy_id": run.get("strategy_id", "momentum_breakout"),
         "start": _date_str(run.get("start")) if run.get("start") else None,
@@ -484,6 +529,6 @@ def build_diagnostics_payload(
         "monthly": monthly,
         "yearly": _yearly_summary(monthly),
         "regimes": _regime_summary(monthly),
-        "regime_candidates": candidate_regime_report(monthly, benchmark, fx),
+        "regime_candidates": _candidate_report_from_labels(monthly, candidate_labels, DEFAULT_REGIME_CANDIDATES),
         "regime_candidate_tests": candidate_regime_tests(monthly, benchmark, fx),
     }

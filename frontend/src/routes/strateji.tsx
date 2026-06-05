@@ -35,6 +35,7 @@ import {
 } from '@/lib/api'
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { cn, formatNumber, formatPct, formatTryAmount, labelColor, scoreColor } from '@/lib/format'
+import { formatBacktestMonthLabel } from '@/lib/backtest-window'
 import { buildLiveBasketStats, type LiveBasketStats } from '@/lib/monthly-strategy-stats'
 
 export const Route = createFileRoute('/strateji')({
@@ -60,6 +61,9 @@ function StrategyPage() {
     refetchInterval: 60_000,
   })
 
+  const months = data?.available_months ?? []
+  const activeMonth = selectedMonth || data?.month || (months.length ? months[months.length - 1] : '')
+
   return (
     <MonitorPageShell className="max-w-[1500px]">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -72,28 +76,7 @@ function StrategyPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-            <CalendarDays size={14} className="text-muted-foreground" />
-            <input
-              type="month"
-              value={selectedMonth || data?.month || ''}
-              onChange={(event) => setSelectedMonth(event.target.value)}
-              className="w-[132px] bg-transparent font-mono text-xs text-foreground outline-none"
-              aria-label="Ay seç"
-            />
-          </label>
-          {selectedMonth && (
-            <button
-              type="button"
-              onClick={() => setSelectedMonth('')}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Son strateji ayına dön"
-            >
-              <RotateCcw size={14} />
-            </button>
-          )}
-        </div>
+        <MonthPicker months={months} activeMonth={activeMonth} onSelect={setSelectedMonth} />
       </div>
 
       {isLoading && <div className="mt-5 font-mono text-xs text-muted-foreground">strateji sepeti yükleniyor...</div>}
@@ -129,6 +112,74 @@ function StrategyPage() {
         </>
       )}
     </MonitorPageShell>
+  )
+}
+
+function MonthPicker({
+  months,
+  activeMonth,
+  onSelect,
+}: {
+  months: string[]
+  activeMonth: string
+  onSelect: (month: string) => void
+}) {
+  const activeIndex = months.indexOf(activeMonth)
+  const atEarliest = activeIndex <= 0
+  const atLatest = activeIndex < 0 || activeIndex >= months.length - 1
+  const optionMonths = months.length ? months : activeMonth ? [activeMonth] : []
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="rounded-md border border-border bg-card px-2.5 py-2 font-mono text-xs text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40"
+        onClick={() => !atEarliest && onSelect(months[activeIndex - 1])}
+        disabled={atEarliest}
+        title="Önceki ay"
+        aria-label="Önceki ay"
+      >
+        ←
+      </button>
+      <label className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
+        <CalendarDays size={14} className="text-muted-foreground" />
+        <select
+          className="bg-transparent font-mono text-xs text-foreground outline-none disabled:opacity-60"
+          value={activeMonth}
+          onChange={(event) => onSelect(event.target.value)}
+          aria-label="Ay seç"
+          disabled={optionMonths.length === 0}
+        >
+          {optionMonths.length === 0 && <option value="">—</option>}
+          {[...optionMonths].reverse().map((ym) => (
+            <option key={ym} value={ym}>
+              {formatBacktestMonthLabel(`${ym}-01`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="rounded-md border border-border bg-card px-2.5 py-2 font-mono text-xs text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40"
+        onClick={() => !atLatest && onSelect(months[activeIndex + 1])}
+        disabled={atLatest}
+        title="Sonraki ay"
+        aria-label="Sonraki ay"
+      >
+        →
+      </button>
+      {!atLatest && months.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onSelect('')}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="Son strateji ayına dön"
+          aria-label="Son strateji ayına dön"
+        >
+          <RotateCcw size={14} />
+        </button>
+      )}
+    </div>
   )
 }
 

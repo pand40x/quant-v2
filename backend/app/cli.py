@@ -50,6 +50,23 @@ def compute_signals(date: str = typer.Option(None, help="YYYY-MM-DD; default lat
     typer.echo(f"DONE: {out}")
 
 
+@app.command("backfill-signals")
+def backfill_signals_cmd(
+    months: int = typer.Option(
+        36, help="Reconstruct this many recent months (first trading day each); existing months are skipped"
+    ),
+):
+    """Reconstruct historical monthly opening snapshots (look-ahead-safe, price-based)
+    so the strategy page's month picker can show past baskets. Idempotent; never
+    overwrites months that already have live snapshots."""
+    from app.modules.signals.compute import backfill_signals
+
+    out = asyncio.run(backfill_signals(months))
+    typer.echo(f"DONE: months_written={out['months_written']} skipped_existing={out['skipped_existing']}")
+    for r in out["results"]:
+        typer.echo(f"  {r['date']}: scored={r['scored']}/{r['symbols']} written={r['written']}")
+
+
 @app.command()
 def backtest():
     """Run the standardized 3-year backtest over the BIST universe."""

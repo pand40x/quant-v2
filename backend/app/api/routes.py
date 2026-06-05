@@ -22,7 +22,7 @@ from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_s
 from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.pipeline.engine import load_full_panel
 from app.modules.signals.models import Signal
-from app.modules.signals.repository import latest_date, signals_for_date
+from app.modules.signals.repository import available_months, latest_date, signals_for_date
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 from app.modules.strategy.monthly_ops import (
     build_liquidity_report,
@@ -168,7 +168,8 @@ async def monthly_strategy(month: str | None = None):
         raise HTTPException(404, "no signal snapshots found")
 
     start, end = _month_bounds(month, latest_dt)
-    signal_dates, first_trading_day = await asyncio.gather(
+    months_available, signal_dates, first_trading_day = await asyncio.gather(
+        available_months(_MONTHLY_STRATEGY_ID, _MONTHLY_MODE),
         _signal_dates_between(start, end),
         _first_trading_day_between(start, end),
     )
@@ -241,6 +242,7 @@ async def monthly_strategy(month: str | None = None):
     return _no_store_json({
         "strategy_id": _MONTHLY_STRATEGY_ID,
         "month": start.strftime("%Y-%m"),
+        "available_months": months_available,
         "opening_trading_date": fmt(first_trading_day),
         "snapshot_date": snapshot_date,
         "latest_signal_date": latest_signal_date,

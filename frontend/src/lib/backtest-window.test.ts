@@ -152,6 +152,32 @@ describe('buildBacktestWindowReport', () => {
     expect(report.equity_curve.at(-1)?.strategy).toBeCloseTo(1.02 * 1.03 * 1.04, 4)
   })
 
+  it('adds a 1A single-month window and exposes inclusive slice indices', () => {
+    const run = runWithReturns(
+      [0.01, 0.02, 0.03, 0.04, 0.05],
+      [0.005, 0.01, 0.015, 0.02, 0.025],
+    )
+
+    const report = buildBacktestWindowReport(run, undefined, '1m', 3)
+
+    expect(report.label).toBe('1A')
+    expect(report.periods).toBe(1)
+    expect(report.rebalances.map((row) => row.ret)).toEqual([0.04])
+    expect(report.startIndex).toBe(3)
+    expect(report.endIndex).toBe(3)
+    expect(report.metrics.total_return).toBeCloseTo(0.04, 4)
+    expect(report.selectedMonth.label).toBe('Nisan 2025')
+  })
+
+  it('exposes full-period slice indices for the Tüm window', () => {
+    const run = runWithReturns([0.01, 0.02, 0.03], [0.005, 0.01, 0.015])
+
+    const report = buildBacktestWindowReport(run, undefined, 'all')
+
+    expect(report.startIndex).toBe(0)
+    expect(report.endIndex).toBe(2)
+  })
+
   it('recomputes benchmark set metrics on the selected window', () => {
     const run = runWithReturns([0.1, 0.2, 0.3, 0.4], [0.0, 0.1, 0.2, 0.5])
     const anchors = benchmarkSet([0.1, 0.2, 0.3, 0.4], [0.0, 0.1, 0.2, 0.5])

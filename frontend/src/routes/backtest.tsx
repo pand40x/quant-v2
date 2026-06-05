@@ -22,6 +22,7 @@ import {
   formatBacktestMonthLabel,
   type BacktestWindowKey,
 } from '@/lib/backtest-window'
+import { buildWindowedDiagnostics } from '@/lib/backtest-diagnostics-window'
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { EquityChart } from '@/components/EquityChart'
 import { cn } from '@/lib/format'
@@ -115,6 +116,10 @@ function BacktestPage() {
   const activeMonthIndex = Math.min(selectedMonthIndex ?? lastMonthIndex, lastMonthIndex)
   const activeMonth = monthOptions[activeMonthIndex]
   const windowReport = data ? buildBacktestWindowReport(data, benchmarkSet, windowKey, activeMonthIndex) : undefined
+  const windowedDiagnostics =
+    diagnostics && windowReport
+      ? buildWindowedDiagnostics(diagnostics, windowReport.startIndex, windowReport.endIndex)
+      : diagnostics
   return (
     <MonitorPageShell>
       <h1 className="font-mono text-2xl font-bold tracking-wider text-foreground">Backtest Raporu</h1>
@@ -299,7 +304,7 @@ function BacktestPage() {
             </div>
           </div>
 
-          <BacktestDiagnostics data={diagnostics} isError={diagError} />
+          <BacktestDiagnostics data={windowedDiagnostics} isError={diagError} windowLabel={windowReport.label} />
 
           <BacktestValidation />
 
@@ -318,12 +323,23 @@ function BenchmarkSetPanel({ data, isError }: { data?: V2BacktestBenchmarkSet; i
   }
   if (!data) return null
   const strategy = data.items.find((item) => item.id === 'strategy')
-  const anchors = data.items.filter((item) => item.id !== 'strategy')
+  // Leaderboard order: real-data anchors before assumption hurdles, each block
+  // sorted by the strategy's outperformance margin (alpha) descending.
+  const anchors = data.items
+    .filter((item) => item.id !== 'strategy')
+    .sort(
+      (a, b) =>
+        Number(b.actual_data) - Number(a.actual_data) ||
+        (b.comparison.excess_cagr ?? -Infinity) - (a.comparison.excess_cagr ?? -Infinity),
+    )
   const actualCount = anchors.filter((item) => item.actual_data).length
   const hurdleCount = anchors.length - actualCount
-  const strongest = anchors
-    .filter((item) => typeof item.comparison.excess_cagr === 'number')
-    .sort((a, b) => (b.comparison.excess_cagr ?? -Infinity) - (a.comparison.excess_cagr ?? -Infinity))[0]
+  const aheadCount = anchors.filter((item) => (item.comparison.excess_cagr ?? 0) > 0).length
+  const strategyFinal = strategy?.metrics.final_equity ?? 0
+  // Bars are scaled to the largest final equity in the set so they stay
+  // comparable even when an anchor outgrows the strategy in a short window.
+  const maxFinal = Math.max(strategyFinal, ...anchors.map((item) => item.metrics.final_equity), 0.0001)
+
   return (
     <section className="mt-6 rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-3">
@@ -332,62 +348,50 @@ function BenchmarkSetPanel({ data, isError }: { data?: V2BacktestBenchmarkSet; i
             <div className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Karşılaştırma Seti
             </div>
-            <p className="mt-1 font-mono text-[11px] leading-relaxed text-muted-foreground">
-              Strateji sadece BIST100 ile değil, aynı hisse havuzu, döviz ve fırsat maliyeti çıpalarıyla birlikte okunur.
+            <p className="mt-1 max-w-2xl font-mono text-[11px] leading-relaxed text-muted-foreground">
+              Strateji tek bir benchmark ile değil; piyasa, stil, döviz ve fırsat maliyeti çıpalarıyla birlikte okunur.
+              Çubuk = final sermaye, α = stratejinin yıllık getiri farkı, beat = çıpayı geçen ay oranı.
             </p>
           </div>
           <span className="font-mono text-[11px] text-muted-foreground">
-            {data.periods} ay · {actualCount} gerçek veri · {hurdleCount} varsayım
+            {data.periods} ay · {actualCount} gerçek · {hurdleCount} varsayım · {aheadCount}/{anchors.length} önde
           </span>
         </div>
       </div>
 
       {strategy && (
-        <div className="grid border-b border-border/50 md:grid-cols-3">
-          <BenchmarkStat label="Strateji" value={`${num(strategy.metrics.final_equity)}×`} tone="text-pos" sub={`seçili pencere final sermaye`} />
-          <BenchmarkStat label="En Net Üstünlük" value={strongest ? strongest.label : '—'} sub={strongest ? `CAGR farkı ${signed(strongest.comparison.excess_cagr ?? undefined)}` : undefined} />
-          <BenchmarkStat label="Okuma Kuralı" value="Çıpa seti" sub="tek benchmark ile karar verme" />
+        <div className="border-b border-border/60 bg-pos/[0.04] px-4 py-3">
+          <BenchmarkBarRow
+            label="Strateji"
+            kind="aylık sepet · referans"
+            barPct={strategyFinal > 0 ? (strategyFinal / maxFinal) * 100 : 0}
+            barTone="bg-pos"
+            final={strategy.metrics.final_equity}
+            isReference
+          />
         </div>
       )}
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-3">
+      <div className="divide-y divide-border/50">
         {anchors.map((item) => {
           const won = (item.comparison.excess_cagr ?? 0) > 0
+          const final = item.metrics.final_equity
           return (
-            <div key={item.id} className="border-b border-border/50 px-4 py-4 md:border-r md:last:border-r-0">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-mono text-sm font-semibold text-foreground">{item.label}</div>
-                  <div className="mt-1 font-mono text-[10px] text-muted-foreground">{benchmarkKindLabel(item.kind)} · {item.actual_data ? 'gerçek veri' : 'varsayım'}</div>
-                </div>
-                <span className={cn(
-                  'rounded border px-2 py-1 font-mono text-[10px] font-semibold',
-                  won ? 'border-pos/30 bg-pos/10 text-pos' : 'border-warn/30 bg-warn/10 text-warn',
-                )}>
-                  {won ? 'Strateji önde' : 'Dikkat'}
-                </span>
-              </div>
-              <p className="mt-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            <div key={item.id} className="px-4 py-3">
+              <BenchmarkBarRow
+                label={item.label}
+                kind={`${benchmarkKindLabel(item.kind)}${item.actual_data ? '' : ' · varsayım'}`}
+                barPct={final > 0 ? (final / maxFinal) * 100 : 0}
+                barTone={won ? 'bg-pos/70' : 'bg-warn/70'}
+                final={final}
+                won={won}
+                alpha={item.comparison.excess_cagr ?? undefined}
+                beat={item.comparison.beat_rate ?? undefined}
+              />
+              <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
                 {benchmarkExplanation(item)}
-              </p>
-              <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-[11px]">
-                <div>
-                  <div className="text-[9px] uppercase tracking-wide text-muted-foreground">Final</div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-foreground">{num(item.metrics.final_equity)}×</div>
-                </div>
-                <div>
-                  <div className="text-[9px] uppercase tracking-wide text-muted-foreground">Beat</div>
-                  <div className="mt-0.5 font-semibold tabular-nums text-foreground">{pct(item.comparison.beat_rate ?? undefined, 0)}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] uppercase tracking-wide text-muted-foreground">Alpha</div>
-                  <div className={cn('mt-0.5 font-semibold tabular-nums', retTone(item.comparison.excess_cagr ?? 0))}>{signed(item.comparison.excess_cagr ?? undefined)}</div>
-                </div>
-              </div>
-              <div className="mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
-                {METRIC_DEFINITIONS.beat} {METRIC_DEFINITIONS.alpha}
                 {item.annual_assumption !== undefined && ` Yıllık varsayım: ${pct(item.annual_assumption, 0)}.`}
-              </div>
+              </p>
             </div>
           )
         })}
@@ -413,12 +417,66 @@ function benchmarkExplanation(item: V2BenchmarkItem): string {
   return byId[item.id] ?? item.note_tr
 }
 
-function BenchmarkStat({ label, value, tone = 'text-foreground', sub }: { label: string; value: string; tone?: string; sub?: string }) {
+function BenchmarkBarRow({
+  label,
+  kind,
+  barPct,
+  barTone,
+  final,
+  isReference = false,
+  won,
+  alpha,
+  beat,
+}: {
+  label: string
+  kind: string
+  barPct: number
+  barTone: string
+  final: number
+  isReference?: boolean
+  won?: boolean
+  alpha?: number
+  beat?: number
+}) {
   return (
-    <div className="border-b border-border/50 px-4 py-3 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
-      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className={cn('mt-1 font-mono text-lg font-bold tabular-nums', tone)}>{value}</div>
-      {sub && <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{sub}</div>}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="w-[112px] shrink-0">
+        <div className="truncate font-mono text-xs font-semibold text-foreground">{label}</div>
+        <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-wide text-muted-foreground">{kind}</div>
+      </div>
+      <div className="flex min-w-[150px] flex-1 items-center gap-2">
+        <div className="relative h-5 flex-1 overflow-hidden rounded bg-muted/50">
+          <div className={cn('h-full rounded-l', barTone)} style={{ width: `${Math.min(100, Math.max(barPct, 3))}%` }} />
+        </div>
+        <span className="w-12 shrink-0 text-right font-mono text-xs font-bold tabular-nums text-foreground">
+          {num(final)}×
+        </span>
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-2">
+        {isReference ? (
+          <span className="rounded border border-pos/30 bg-pos/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-pos">
+            referans
+          </span>
+        ) : (
+          <>
+            <span
+              className={cn(
+                'rounded border px-2 py-0.5 font-mono text-[10px] font-semibold',
+                won ? 'border-pos/30 bg-pos/10 text-pos' : 'border-warn/30 bg-warn/10 text-warn',
+              )}
+            >
+              {won ? '▲ önde' : '▼ geride'}
+            </span>
+            <span className="w-[68px] text-right font-mono text-[11px] tabular-nums">
+              <span className="text-[9px] text-muted-foreground">α </span>
+              <span className={retTone(alpha ?? 0)}>{signed(alpha)}</span>
+            </span>
+            <span className="w-[64px] text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+              beat {pct(beat, 0)}
+            </span>
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -427,7 +485,7 @@ function MetricHint({ children }: { children: ReactNode }) {
   return <div className="mt-1 font-mono text-[10px] leading-relaxed text-muted-foreground">{children}</div>
 }
 
-function BacktestDiagnostics({ data, isError }: { data?: V2BacktestDiagnostics; isError: boolean }) {
+function BacktestDiagnostics({ data, isError, windowLabel }: { data?: V2BacktestDiagnostics; isError: boolean; windowLabel?: string }) {
   if (isError) {
     return <div className="mt-6 font-mono text-xs text-neg-soft">Dönemsel BIST tanısı yüklenemedi.</div>
   }
@@ -439,7 +497,7 @@ function BacktestDiagnostics({ data, isError }: { data?: V2BacktestDiagnostics; 
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <div className="font-mono text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            BIST100 Geçme Tanısı
+            BIST100 Geçme Tanısı{windowLabel ? ` · ${windowLabel}` : ''}
           </div>
           <p className="mt-1 font-mono text-[11px] text-muted-foreground">
             {data.start} → {data.end} · aylık, yıllık ve rejim kırılımı

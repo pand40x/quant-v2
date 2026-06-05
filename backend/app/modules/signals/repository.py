@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 
 import pandas as pd
@@ -20,7 +21,7 @@ def _to_doc(ss: ScoredSymbol, at: datetime, strategy_id: str, mode: str) -> dict
         "combined_score": ss.combined_score,
         "label": ss.label or "AVOID",
         "veto_reasons": ss.veto_reasons,
-        "features": {k: round(float(v), 4) for k, v in ss.features.items() if v == v},
+        "features": {k: round(float(v), 4) for k, v in ss.features.items() if v is not None and v == v},
         "regime": ss.regime,
         "last_price": ss.last_price,
         "return_1d": ss.return_1d,
@@ -57,6 +58,25 @@ async def latest_date(strategy_id: str = "momentum_breakout", mode: str = "live"
     col = Signal.get_pymongo_collection()
     doc = await col.find_one({"strategy_id": strategy_id, "mode": mode}, sort=[("date", -1)])
     return doc["date"] if doc else None
+
+
+def year_months(dates: Iterable[object]) -> list[str]:
+    """Distinct calendar months (``YYYY-MM``) covered by ``dates``, ascending.
+
+    Pure so the month picker's option list has a unit-testable core; the DB
+    wrapper just feeds it the distinct snapshot timestamps.
+    """
+    return sorted({pd.Timestamp(d).strftime("%Y-%m") for d in dates})
+
+
+async def available_months(
+    strategy_id: str = "momentum_breakout", mode: str = "live"
+) -> list[str]:
+    """Months that actually have a stored snapshot — the only months the
+    monthly-strategy picker should offer (every other month would 404)."""
+    col = Signal.get_pymongo_collection()
+    dates = await col.distinct("date", {"strategy_id": strategy_id, "mode": mode})
+    return year_months(dates)
 
 
 async def signals_for_date(

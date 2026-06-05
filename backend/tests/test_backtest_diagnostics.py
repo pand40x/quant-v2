@@ -115,6 +115,42 @@ def test_build_diagnostics_payload_infers_missing_baseline_regime_from_benchmark
     assert out["regime_candidates"][0]["agreement_rate"] == 1.0
 
 
+def test_build_diagnostics_payload_embeds_candidate_regimes_per_month():
+    benchmark = _price_frame([100 + i * 0.5 for i in range(260)])
+    run = {
+        "strategy_id": "momentum_breakout",
+        "start": str(benchmark.index[-1].date()),
+        "end": str(benchmark.index[-1].date()),
+        "rebalances": [
+            {"date": str(benchmark.index[-1].date()), "ret": 0.02, "benchmark_ret": 0.01, "picks": ["AAA"]},
+        ],
+    }
+
+    out = build_diagnostics_payload(run, benchmark)
+
+    embedded = out["monthly"][0]["candidate_regimes"]
+    assert set(embedded.keys()) == {"trend_strength", "stress_drawdown"}
+    # Embedded per-month label feeds the aggregate distribution the frontend windows.
+    candidate = next(c for c in out["regime_candidates"] if c["candidate"] == "trend_strength")
+    assert candidate["distribution"].get(embedded["trend_strength"]) == 1
+
+
+def test_build_diagnostics_payload_without_benchmark_has_empty_candidate_regimes():
+    run = {
+        "strategy_id": "momentum_breakout",
+        "start": "2024-01-02",
+        "end": "2024-01-02",
+        "rebalances": [
+            {"date": "2024-01-02", "ret": 0.01, "benchmark_ret": 0.0, "regime": "BULL", "picks": ["AAA"]},
+        ],
+    }
+
+    out = build_diagnostics_payload(run)
+
+    assert out["monthly"][0]["candidate_regimes"] == {}
+    assert out["regime_candidates"] == []
+
+
 def test_candidate_regime_classifiers_detect_trend_and_stress():
     bull = _price_frame([100 + i * 0.5 for i in range(260)])
     bear = _price_frame([140 - i * 0.08 for i in range(260)])

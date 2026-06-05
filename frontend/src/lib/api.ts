@@ -287,6 +287,9 @@ export interface MonthlyStrategyOperations {
 export interface MonthlyStrategyResponse {
   strategy_id: StrategyId
   month: string
+  /** Ascending YYYY-MM list of months that actually have a snapshot — the only
+   * months the picker should offer (anything else 404s on the backend). */
+  available_months: string[]
   opening_trading_date: string | null
   snapshot_date: string | null
   latest_signal_date: string | null
@@ -598,6 +601,9 @@ export interface V2BacktestDiagnosticMonthly {
   verdict: string
   regime: Regime
   picks: string[]
+  /** Per-month alternative regime labels (trend_strength, stress_drawdown).
+   * Embedded by the backend so the client can window the candidates panel. */
+  candidate_regimes?: Record<string, string>
 }
 
 export interface V2BacktestDiagnosticYearly {

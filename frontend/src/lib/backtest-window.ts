@@ -5,9 +5,10 @@ import type {
   V2BenchmarkItem,
 } from './api'
 
-export type BacktestWindowKey = '3m' | '6m' | '1y' | 'all'
+export type BacktestWindowKey = '1m' | '3m' | '6m' | '1y' | 'all'
 
 export const BACKTEST_WINDOW_OPTIONS: Array<{ key: BacktestWindowKey; label: string; months: number | null }> = [
+  { key: '1m', label: '1A', months: 1 },
   { key: '3m', label: '3A', months: 3 },
   { key: '6m', label: '6A', months: 6 },
   { key: '1y', label: '1Y', months: 12 },
@@ -46,6 +47,10 @@ export interface BacktestWindowReport {
   years: number
   selectedMonth: BacktestMonthOption
   startMonth: BacktestMonthOption
+  /** Inclusive slice bounds into `data.rebalances` (and the 1:1 diagnostics
+   * monthly array) so downstream panels can window themselves identically. */
+  startIndex: number
+  endIndex: number
   metrics: V2BacktestMetrics
   benchmark_metrics: V2BacktestMetrics
   rebalances: V2BacktestLatest['rebalances']
@@ -54,7 +59,11 @@ export interface BacktestWindowReport {
 }
 
 function optionFor(key: BacktestWindowKey) {
-  return BACKTEST_WINDOW_OPTIONS.find((option) => option.key === key) ?? BACKTEST_WINDOW_OPTIONS[2]
+  return (
+    BACKTEST_WINDOW_OPTIONS.find((option) => option.key === key) ??
+    BACKTEST_WINDOW_OPTIONS.find((option) => option.key === '1y') ??
+    BACKTEST_WINDOW_OPTIONS[0]
+  )
 }
 
 function clampEndIndex(total: number, endIndex?: number): number {
@@ -262,6 +271,8 @@ export function buildBacktestWindowReport(
         years,
         selectedMonth,
         startMonth: monthOptions[0] ?? selectedMonth,
+        startIndex: 0,
+        endIndex: selectedEnd,
         metrics: data.metrics,
         benchmark_metrics: data.benchmark_metrics,
         rebalances: data.rebalances,
@@ -281,6 +292,8 @@ export function buildBacktestWindowReport(
       years: partialYears,
       selectedMonth,
       startMonth: monthOptions[0] ?? selectedMonth,
+      startIndex: 0,
+      endIndex: selectedEnd,
       metrics,
       benchmark_metrics: benchmarkMetrics,
       rebalances: allRows,
@@ -303,6 +316,8 @@ export function buildBacktestWindowReport(
     years,
     selectedMonth,
     startMonth,
+    startIndex: start,
+    endIndex: selectedEnd,
     metrics,
     benchmark_metrics: benchmarkMetrics,
     rebalances,

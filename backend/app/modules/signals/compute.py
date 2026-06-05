@@ -10,8 +10,9 @@ from app.modules.isyatirim.repository import (
     load_foreign_map,
     load_isy_financials_view,
 )
+from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
-from app.modules.signals.repository import write_signals
+from app.modules.signals.repository import available_months, write_signals
 from app.modules.universe.repository import load_bank_ratios_map
 
 
@@ -56,3 +57,46 @@ async def compute_all_signals(date: str | None = None) -> dict:
     n = await write_signals(scored, pd.Timestamp(at).to_pydatetime())
     scored_count = sum(1 for s in scored if s.combined_score is not None)
     return {"date": str(pd.Timestamp(at).date()), "symbols": len(scored), "scored": scored_count, "written": n}
+
+
+async def backfill_signals(months: int | None = 36, mode: str = "live") -> dict:
+    """Reconstruct historical monthly opening snapshots, look-ahead-safe.
+
+    For each month's first benchmark trading day we recompute the price-based
+    signals point-in-time (``run_at`` slices ``df[df.index <= at]``) and persist
+    the full scored universe, so the monthly-strategy month picker can show past
+    baskets instead of only the months that happened to be computed live.
+
+    - Months that already have stored snapshots are skipped, so real live data
+      (with its observability factors) is never overwritten.
+    - Fundamental/observability factors are intentionally left empty: there is no
+      point-in-time history for them and they carry zero scoring weight, so the
+      reconstructed picks match the look-ahead-safe backtest exactly.
+
+    Idempotent: re-running only (re)writes the same reconstructed months.
+    """
+    await init_db()
+    panel, sector_of, candidates = await load_full_panel()
+    bench = panel.get(BENCHMARK)
+    if bench is None or bench.empty:
+        raise RuntimeError("benchmark series unavailable; cannot derive month boundaries")
+    idx = bench.index
+    first_days = (
+        pd.Series(idx, index=idx).groupby([idx.year, idx.month]).min().sort_values().tolist()
+    )
+    existing = set(await available_months(mode=mode))  # never clobber stored months
+    first_days = [d for d in first_days if pd.Timestamp(d).strftime("%Y-%m") not in existing]
+    if months is not None:
+        first_days = first_days[-months:]
+
+    written: list[dict] = []
+    for at in first_days:
+        scored = run_at(panel, sector_of, candidates, pd.Timestamp(at))
+        scored_count = sum(1 for s in scored if s.combined_score is not None)
+        if scored_count == 0:
+            continue  # too little history this early — skip the empty month
+        n = await write_signals(scored, pd.Timestamp(at).to_pydatetime(), mode=mode)
+        written.append(
+            {"date": str(pd.Timestamp(at).date()), "symbols": len(scored), "scored": scored_count, "written": n}
+        )
+    return {"months_written": len(written), "skipped_existing": sorted(existing), "results": written}
