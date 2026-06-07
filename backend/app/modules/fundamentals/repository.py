@@ -35,10 +35,17 @@ async def load_fundamentals_view(at: datetime | None = None) -> dict[str, dict]:
     return view
 
 
-async def load_analyst_map() -> dict[str, dict]:
-    rows = await AnalystData.find_all().to_list()
-    return {
-        r.symbol: {
+async def load_analyst_map(at: datetime | None = None) -> dict[str, dict]:
+    """Latest analyst snapshot per symbol that was public by `at` (fetched_at <= at).
+    Point-in-time gated like load_dilution_map / load_bank_ratios_map so a backtest
+    replay can never read a future analyst revision (look-ahead discipline)."""
+    q = {"fetched_at": {"$lte": at}} if at is not None else {}
+    rows = await AnalystData.find(q).sort("-fetched_at").to_list()
+    out: dict[str, dict] = {}
+    for r in rows:  # first occurrence wins → newest <= at, deterministic
+        if r.symbol in out:
+            continue
+        out[r.symbol] = {
             "company_name": r.company_name,
             "short_name": r.short_name,
             "target_mean": r.target_mean,
@@ -46,8 +53,7 @@ async def load_analyst_map() -> dict[str, dict]:
             "rec_key": r.rec_key,
             "last_price": r.last_price,
         }
-        for r in rows
-    }
+    return out
 
 
 async def load_company_name_map() -> dict[str, str]:

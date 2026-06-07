@@ -12,8 +12,6 @@ import json
 import requests
 import urllib3
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120 Safari/537.36"
@@ -28,6 +26,9 @@ _session: requests.Session | None = None
 def _sess() -> requests.Session:
     global _session
     if _session is None:
+        # Suppress the verify=False warning only here, when İş Yatırım is actually used —
+        # not at import time, so unrelated HTTPS clients keep their SSL warnings.
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         s = requests.Session()
         s.headers.update({"User-Agent": _UA})
         s.verify = False

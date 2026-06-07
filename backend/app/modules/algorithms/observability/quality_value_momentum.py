@@ -23,24 +23,28 @@ class QualityValueMomentum(Algorithm):
         ni = cur.get("net_income")
         ta = cur.get("total_assets")
         shares = cur.get("shares")
-        if not ta or not shares:
+        # The quality + value legs both need net_income; without them the multi-factor
+        # pattern is absent → return None (Invariant 1), never a momentum-only partial score.
+        # Bounds guards (>0) avoid semantically invalid ratios from bad fundamentals.
+        if ni is None or ta is None or ta <= 0 or shares is None or shares <= 0:
             return self._none()
 
         price = float(ctx.prices["close"].iloc[-1]) if len(ctx.prices) else None
         if not price:
             return self._none()
-        roa = (ni / ta) if ni is not None else None
         market_cap = price * shares
-        earnings_yield = (ni / market_cap) if (ni is not None and market_cap) else None
+        if market_cap <= 0:
+            return self._none()
+        roa = ni / ta
+        earnings_yield = ni / market_cap
         mom = pct_return(ctx.prices["adj_close"], 120)
 
-        quality = score_high(roa, 0.0, 0.20) if roa is not None else 0.0
-        value = score_high(earnings_yield, 0.0, 0.20) if earnings_yield is not None else 0.0
+        quality = score_high(roa, 0.0, 0.20)
+        value = score_high(earnings_yield, 0.0, 0.20)
         momentum = score_high(mom, 0.0, 0.50) if mom == mom else 0.0
         score = quality * 0.35 + value * 0.35 + momentum * 0.30
         return AlgorithmResult(
             score=float(score),
-            features={"roa": float(roa) if roa is not None else float("nan"),
-                      "earnings_yield": float(earnings_yield) if earnings_yield is not None else float("nan")},
+            features={"roa": float(roa), "earnings_yield": float(earnings_yield)},
             version=self.version,
         )

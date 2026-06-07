@@ -8,6 +8,11 @@ async def save_run(run: BacktestRun) -> str:
     return str(run.id)
 
 
+async def save_calibration_run(run: CalibrationRun) -> str:
+    await run.insert()
+    return str(run.id)
+
+
 async def latest_run() -> BacktestRun | None:
     return await BacktestRun.find_all().sort("-created_at").first_or_none()
 

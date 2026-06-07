@@ -39,7 +39,7 @@ async def _prices(as_of_date: str | None) -> int:
     res = await ingest_prices(syms + [BENCHMARK, FX], "1y")
     repair = await repair_all_prices()
     print(f"  repair: {repair}")
-    return int(res.get("ok", 0))
+    return int(res.get("bars", 0))  # rows = bars written (matches job_runs.rows semantics)
 
 
 async def _isy_foreign(as_of_date: str | None) -> int:

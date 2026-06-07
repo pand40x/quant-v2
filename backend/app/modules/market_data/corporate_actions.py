@@ -70,4 +70,9 @@ def back_adjust(
     for col in ("open", "high", "low", "close", "adj_close"):
         if col in out:
             out[col] = out[col].to_numpy(dtype=float) * factors
+    # Volume scales *inversely* to price across a split/bonus (more shares ⇒ proportionally
+    # more volume), so older bars are divided by the same factors to stay on the new share
+    # base. Keeps ADV/RVOL continuous (factors are strictly positive ⇒ no div-by-zero).
+    if "volume" in out:
+        out["volume"] = out["volume"].to_numpy(dtype=float) / factors
     return out, events

@@ -32,3 +32,11 @@ def get_client() -> AsyncMongoClient:
 async def init_db() -> None:
     client = get_client()
     await init_beanie(database=client[settings.mongo_db], document_models=DOCUMENT_MODELS)
+
+
+async def close_db() -> None:
+    """Release the AsyncMongoClient + its pool on shutdown (deterministic cleanup)."""
+    global _client
+    if _client is not None:
+        await _client.close()
+        _client = None

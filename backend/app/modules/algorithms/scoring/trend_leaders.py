@@ -39,6 +39,8 @@ class TrendLeaders(Algorithm):
             "atr_pct": float(atr_pct), "ema50_slope": float(ema50_slope),
         }
         # NaN comparisons evaluate False, so missing data naturally fails a gate.
+        # atr_pct is gated too (self-compare is False only for NaN) — otherwise a NaN
+        # ATR would leak through the score sum and return NaN instead of None.
         gates = [
             c > ema50.iloc[-1],
             c > ema200.iloc[-1],
@@ -46,6 +48,7 @@ class TrendLeaders(Algorithm):
             rs60 > 1.03,
             ret20 > 0,
             adv20 >= 50_000_000,
+            atr_pct == atr_pct,
         ]
         if not all(gates):
             return self._none(feats)

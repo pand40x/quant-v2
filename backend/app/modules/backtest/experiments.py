@@ -678,8 +678,10 @@ def _family_summary(evaluated: list[dict]) -> list[dict]:
     out = []
     for family, tested in sorted(counts.items()):
         items = [item for item in evaluated if item["spec"]["family"] == family]
-        best = max(items, key=lambda item: item["decision"]["score"])
-        best_full = max(items, key=lambda item: item["deltas"]["full"]["sharpe"])
+        best = min(items, key=lambda item: (-item["decision"]["score"], item["spec"]["name"]))
+        best_full = min(
+            items, key=lambda item: (-item["deltas"]["full"]["sharpe"], item["spec"]["name"])
+        )
         out.append(
             {
                 "family": family,
@@ -745,12 +747,17 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
             item["decision"]["score"],
             item["deltas"]["test"]["sharpe"],
             item["deltas"]["full"]["sharpe"],
+            item["spec"]["name"],
         ),
         reverse=True,
     )
     best_full_window = sorted(
         evaluated,
-        key=lambda item: (item["deltas"]["full"]["sharpe"], item["deltas"]["full"]["cagr"]),
+        key=lambda item: (
+            item["deltas"]["full"]["sharpe"],
+            item["deltas"]["full"]["cagr"],
+            item["spec"]["name"],
+        ),
         reverse=True,
     )
     full_window_traps = [
@@ -826,6 +833,7 @@ async def run_underperformance_experiments() -> dict:
             v["metrics"]["sharpe"],
             v["beat_rate"],
             v["worst_excess"],
+            v["variant"],
         ),
         reverse=True,
     )

@@ -67,3 +67,19 @@ def test_low_risk_and_qvm_run():
     ctx = SymbolContext(symbol="X", prices=df, at=df.index[-1], sector="Sanayi", fundamentals=GOOD)
     assert LowRiskMomentum().compute(ctx).score is not None
     assert QualityValueMomentum().compute(ctx).score is not None
+
+
+def test_qvm_none_when_net_income_missing():
+    # Audit fix (Invariant 1): without net_income the quality+value legs are absent, so
+    # QVM must return None — never a momentum-only partial score that fakes a multi-factor hit.
+    df = _frame()
+    funds = {"cur": {**GOOD["cur"], "net_income": None}}
+    ctx = SymbolContext(symbol="X", prices=df, at=df.index[-1], sector="Sanayi", fundamentals=funds)
+    assert QualityValueMomentum().compute(ctx).score is None
+
+
+def test_qvm_none_on_nonpositive_total_assets():
+    df = _frame()
+    funds = {"cur": {**GOOD["cur"], "total_assets": 0}}
+    ctx = SymbolContext(symbol="X", prices=df, at=df.index[-1], sector="Sanayi", fundamentals=funds)
+    assert QualityValueMomentum().compute(ctx).score is None

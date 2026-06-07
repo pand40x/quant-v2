@@ -5,7 +5,7 @@ import asyncio
 from datetime import datetime
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path, Query
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
@@ -21,8 +21,13 @@ from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
 from app.modules.pipeline.engine import load_full_panel
-from app.modules.signals.models import Signal
-from app.modules.signals.repository import available_months, latest_date, signals_for_date
+from app.modules.signals.repository import (
+    available_months,
+    latest_date,
+    latest_signal_for_symbol,
+    signal_dates_between,
+    signals_for_date,
+)
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 from app.modules.strategy.monthly_ops import (
     build_liquidity_report,
@@ -99,19 +104,6 @@ def _month_bounds(month: str | None, fallback: datetime) -> tuple[pd.Timestamp, 
     return start, start + pd.DateOffset(months=1)
 
 
-async def _signal_dates_between(start: pd.Timestamp, end: pd.Timestamp) -> list[datetime]:
-    col = Signal.get_pymongo_collection()
-    dates = await col.distinct(
-        "date",
-        {
-            "strategy_id": _MONTHLY_STRATEGY_ID,
-            "mode": _MONTHLY_MODE,
-            "date": {"$gte": start.to_pydatetime(), "$lt": end.to_pydatetime()},
-        },
-    )
-    return sorted(pd.Timestamp(d).to_pydatetime() for d in dates)
-
-
 async def _first_trading_day_between(start: pd.Timestamp, end: pd.Timestamp) -> datetime | None:
     benchmark = await load_series(BENCHMARK)
     if benchmark.empty:
@@ -170,7 +162,9 @@ async def monthly_strategy(month: str | None = None):
     start, end = _month_bounds(month, latest_dt)
     months_available, signal_dates, first_trading_day = await asyncio.gather(
         available_months(_MONTHLY_STRATEGY_ID, _MONTHLY_MODE),
-        _signal_dates_between(start, end),
+        signal_dates_between(
+            start.to_pydatetime(), end.to_pydatetime(), _MONTHLY_STRATEGY_ID, _MONTHLY_MODE
+        ),
         _first_trading_day_between(start, end),
     )
     if not signal_dates:
@@ -345,7 +339,7 @@ async def sectors():
 
 
 @router.get("/stocks/{symbol}/history")
-async def stock_history(symbol: str):
+async def stock_history(symbol: str = Path(..., min_length=1, max_length=12)):
     symbol = symbol.upper()
     df = await load_series(symbol)
     if df.empty:
@@ -356,16 +350,14 @@ async def stock_history(symbol: str):
          "volume": float(r["volume"])}
         for ts, r in df.iterrows()
     ]
-    sig = await Signal.find_one(Signal.symbol == symbol, sort=[("date", -1)])
-    signal = None
-    if sig:
-        signal = sig.model_dump(exclude={"id"})
+    signal = await latest_signal_for_symbol(symbol)
+    if signal and isinstance(signal.get("date"), datetime):
         signal["date"] = pd.Timestamp(signal["date"]).strftime("%Y-%m-%d")
     return {"symbol": symbol, "history": history, "signal": signal}
 
 
 @router.get("/stocks/{symbol}/quote")
-async def stock_quote(symbol: str):
+async def stock_quote(symbol: str = Path(..., min_length=1, max_length=12)):
     """Live(ish) price for one symbol — intraday last when available, else last
     daily close, plus change vs previous close. yfinance call off the event loop."""
     q = await asyncio.to_thread(fetch_quote, symbol.upper())
@@ -375,7 +367,7 @@ async def stock_quote(symbol: str):
 
 
 @router.get("/quotes")
-async def quotes(symbols: str):
+async def quotes(symbols: str = Query(..., max_length=400)):
     """Batch quotes (max 20) for the symbols in a comma-separated list."""
     syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:20]
     results = await asyncio.gather(*(asyncio.to_thread(fetch_quote, s) for s in syms))

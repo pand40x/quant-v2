@@ -248,7 +248,7 @@ def _sharpe_moments(returns: list[float]) -> tuple[float, int, float, float]:
     mu, sd = a.mean(), a.std(ddof=1)
     if sd == 0:
         return 0.0, n, 0.0, 3.0
-    z = (a - mu) / a.std(ddof=0)
+    z = (a - mu) / sd  # same (ddof=1) scale as the Sharpe → consistent skew/kurt for PSR/DSR
     return float(mu / sd), n, float((z**3).mean()), float((z**4).mean())
 
 
@@ -737,8 +737,9 @@ async def run_calibration() -> dict:
     from datetime import datetime
 
     from app.modules.backtest.models import CalibrationRun
+    from app.modules.backtest.repository import save_calibration_run
 
-    await CalibrationRun(
+    await save_calibration_run(CalibrationRun(
         created_at=datetime.now(UTC),
         experiment="8factor",
         full_period=result["full_period"],
@@ -750,7 +751,7 @@ async def run_calibration() -> dict:
         test_metrics=result["test_metrics"],
         walk_forward=result["walk_forward"],
         decision=result["decision"],
-    ).insert()
+    ))
     return result
 
 
@@ -836,8 +837,9 @@ async def run_calibration_extended() -> dict:
     from datetime import datetime
 
     from app.modules.backtest.models import CalibrationRun
+    from app.modules.backtest.repository import save_calibration_run
 
-    await CalibrationRun(
+    await save_calibration_run(CalibrationRun(
         created_at=datetime.now(UTC),
         experiment="11factor",
         full_period=result["full_period"],
@@ -849,7 +851,7 @@ async def run_calibration_extended() -> dict:
         test_metrics=result["test_metrics"],
         walk_forward=result["walk_forward"],
         decision=result["decision"],
-    ).insert()
+    ))
     return result
 
 
@@ -923,8 +925,9 @@ async def run_calibration_value() -> dict:
     from datetime import datetime
 
     from app.modules.backtest.models import CalibrationRun
+    from app.modules.backtest.repository import save_calibration_run
 
-    await CalibrationRun(
+    await save_calibration_run(CalibrationRun(
         created_at=datetime.now(UTC),
         experiment="9factor_value",
         full_period=result["full_period"],
@@ -936,7 +939,7 @@ async def run_calibration_value() -> dict:
         test_metrics=result["test_metrics"],
         walk_forward=result["walk_forward"],
         decision=result["decision"],
-    ).insert()
+    ))
     return result
 
 
@@ -1007,8 +1010,9 @@ async def run_calibration_factors() -> dict:
     from datetime import datetime
 
     from app.modules.backtest.models import CalibrationRun
+    from app.modules.backtest.repository import save_calibration_run
 
-    await CalibrationRun(
+    await save_calibration_run(CalibrationRun(
         created_at=datetime.now(UTC),
         experiment="factor_engineering",
         full_period=result["test_period"],
@@ -1020,7 +1024,7 @@ async def run_calibration_factors() -> dict:
         test_metrics={k: {"sharpe": v["oos_sharpe"]} for k, v in hypotheses.items()},
         walk_forward=[],
         decision={"adopted": adopted, "rationale": rationale, "hypotheses": hypotheses},
-    ).insert()
+    ))
     return result
 
 
@@ -1100,8 +1104,9 @@ async def run_calibration_briefing_rest() -> dict:
     from datetime import datetime
 
     from app.modules.backtest.models import CalibrationRun
+    from app.modules.backtest.repository import save_calibration_run
 
-    await CalibrationRun(
+    await save_calibration_run(CalibrationRun(
         created_at=datetime.now(UTC), experiment="briefing_rest",
         full_period=result["test_period"], train_period=result["test_period"],
         test_period=result["test_period"], n_frames=result["n_frames"],
@@ -1111,5 +1116,5 @@ async def run_calibration_briefing_rest() -> dict:
             "H8": {"sharpe": h8["oos_sharpe"]}, "H7_best": {"sharpe": h7[h7_best]["oos_sharpe"]},
         },
         walk_forward=[], decision={"adopted": adopted, "rationale": rationale, "hypotheses": hypotheses},
-    ).insert()
+    ))
     return result

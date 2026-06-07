@@ -28,6 +28,24 @@ def test_detects_and_backadjusts_persistent_split():
     assert abs(adj["adj_close"].iloc[4] / adj["adj_close"].iloc[3] - 820 / 815) < 1e-9
 
 
+def test_backadjust_scales_volume_inversely_to_price():
+    # Audit fix: volume must scale *inversely* to price across a split/bonus (older bars
+    # rebased onto the new, larger share count) so ADV/RVOL stay on one consistent base.
+    df = _df([800, 810, 805, 815, 820, 75, 76, 74, 77, 78])
+    df["volume"] = [100.0] * len(df)
+    adj, events = back_adjust(df)
+    assert len(events) == 1
+    ratio = events[0]["ratio"]                       # ≈ 75/820 (price drop) < 1
+    # prices scale DOWN by the factor, volume scales UP by the same factor (divide)
+    assert abs(adj["close"].iloc[4] - 820.0 * ratio) < 1e-9
+    assert abs(adj["volume"].iloc[4] - 100.0 / ratio) < 1e-9
+    assert adj["volume"].iloc[5] == 100.0            # post-event bar unchanged
+    # idempotent: re-running an already-adjusted series leaves volume untouched
+    adj2, events2 = back_adjust(adj)
+    assert events2 == []
+    assert adj2["volume"].tolist() == adj["volume"].tolist()
+
+
 def test_idempotent_on_continuous_series():
     vals = [100, 101, 102, 101, 103, 104]
     adj, events = back_adjust(_df(vals))

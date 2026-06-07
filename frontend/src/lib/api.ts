@@ -16,6 +16,7 @@ interface V2Signal {
   regime: Regime
   veto_reasons?: string[]
   suggested_position_pct?: number | null
+  portfolio_weight?: number | null
   return_1d?: number | null
   return_5d?: number | null
   return_1m?: number | null
@@ -87,7 +88,8 @@ function mapV2Signal(s: V2Signal): SignalRow {
     return_5d: s.return_5d ?? null,
     return_1m: s.return_1m ?? null,
     suggested_position_pct: s.suggested_position_pct ?? null,
-    suggested_allocation_pct: s.suggested_position_pct ?? null,
+    // score-weighted portfolio share among today's picks — set by /api/picks only.
+    suggested_allocation_pct: s.portfolio_weight ?? null,
     health: mapV2Health(s.health ?? null),
   }
 }

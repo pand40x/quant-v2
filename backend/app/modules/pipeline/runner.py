@@ -148,14 +148,22 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
         if adjusted < combined:
             combined = adjusted
             reasons.append("atr_score_penalty")
-        if regime == Regime.PANIC:
-            combined = min(combined, settings.veto_panic_cap)
+        if regime == Regime.PANIC and settings.veto_panic_cap < combined:
+            combined = settings.veto_panic_cap
             reasons.append("panic_regime")
-        if atr_pct is not None and atr_pct > settings.high_vol_atr_pct:
-            combined = min(combined, settings.veto_high_vol_cap)
+        if (
+            atr_pct is not None
+            and atr_pct > settings.high_vol_atr_pct
+            and settings.veto_high_vol_cap < combined
+        ):
+            combined = settings.veto_high_vol_cap
             reasons.append("high_volatility")
-        if config.bear_regime_cap is not None and regime == Regime.BEAR:
-            combined = min(combined, config.bear_regime_cap)
+        if (
+            config.bear_regime_cap is not None
+            and regime == Regime.BEAR
+            and config.bear_regime_cap < combined
+        ):
+            combined = config.bear_regime_cap
             reasons.append("bear_regime")
 
         ss.combined_score = round(combined, 2)
