@@ -213,42 +213,6 @@ const PROD_ALGOS: AlgoMeta[] = [
     },
   },
   {
-    key: 'momentum_acceleration',
-    label: 'Momentum Hızlanma',
-    sectorGate: null,
-    fallbackMissingNote: 'Momentum hızlanması tespit edilmedi',
-    gates: [],
-    plain: {
-      good: 'Momentum hızlanıyor — yükseliş ivme kazanıyor.',
-      neutral: 'Momentum ivmesi nötr.',
-      bad: 'Momentum yavaşlıyor — ivme kaybı riski.',
-    },
-  },
-  {
-    key: 'mean_reversion_rsi',
-    label: 'Mean Reversion (RSI)',
-    sectorGate: null,
-    fallbackMissingNote: 'RSI/Z hesaplanamadı',
-    gates: [],
-    plain: {
-      good: 'Aşırı satılmış — geri dönüş fırsatı.',
-      neutral: 'Aşırı alım/satım sinyali yok.',
-      bad: 'Aşırı alınmış — düzeltme riski.',
-    },
-  },
-  {
-    key: 'short_momentum_3_1',
-    label: 'Kısa Vade Momentum',
-    sectorGate: null,
-    fallbackMissingNote: 'Kısa vadeli momentum verisi yok',
-    gates: [],
-    plain: {
-      good: 'Son 3 ayda güçlü ivme — kısa vadeli trend sağlam.',
-      neutral: 'Kısa vadeli momentum ortalama.',
-      bad: 'Kısa vadeli momentum zayıf.',
-    },
-  },
-  {
     key: 'relative_breakout_vs_index',
     label: 'Endekse Göre Kırılım',
     sectorGate: null,
@@ -277,6 +241,32 @@ const PROD_ALGOS: AlgoMeta[] = [
 type SectorGate = 'bank' | 'insurance' | 'non-bank-non-insurance' | null
 
 const OBS_ALGOS: AlgoMeta[] = [
+  // Faz 5: skorlamadan çıkarılıp gözleme alındı (negatif-IC / gürültü).
+  // mean-reversion zaten 'mean_rev' anahtarıyla aşağıda var.
+  {
+    key: 'momentum_acceleration',
+    label: 'Momentum Hızlanma',
+    sectorGate: null,
+    fallbackMissingNote: 'Momentum hızlanması tespit edilmedi',
+    gates: [],
+    plain: {
+      good: 'Momentum hızlanıyor — yükseliş ivme kazanıyor.',
+      neutral: 'Momentum ivmesi nötr.',
+      bad: 'Momentum yavaşlıyor — ivme kaybı riski.',
+    },
+  },
+  {
+    key: 'short_momentum_3_1',
+    label: 'Kısa Vade Momentum',
+    sectorGate: null,
+    fallbackMissingNote: 'Kısa vadeli momentum verisi yok',
+    gates: [],
+    plain: {
+      good: 'Son 3 ayda güçlü ivme — kısa vadeli trend sağlam.',
+      neutral: 'Kısa vadeli momentum ortalama.',
+      bad: 'Kısa vadeli momentum zayıf.',
+    },
+  },
   {
     key: 'fscore',
     label: 'Piotroski F',
