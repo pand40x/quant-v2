@@ -31,11 +31,11 @@ describe('ScoreBreakdown', () => {
 
   it('renders both scoring and observability sections with stable slots', () => {
     render(<ScoreBreakdown signal={sample} />)
-    // Scoring section is always 3 slots
+    // Scoring section renders all 6 scoring factors (even missing ones)
     expect(screen.getByText(/Üretim Skoru/i)).toBeInTheDocument()
     expect(screen.getByText(/Momentum 12-1/)).toBeInTheDocument()
     expect(screen.getByText(/Trend Liderleri/)).toBeInTheDocument()
-    expect(screen.getByText(/Hacimli Kırılım/)).toBeInTheDocument()
+    expect(screen.getByText(/Residual Momentum/)).toBeInTheDocument()
     // Observability section is rendered with relevant slots
     expect(screen.getByText(/Diagnostik/i)).toBeInTheDocument()
     expect(screen.getByText(/Mean Reversion/)).toBeInTheDocument()
@@ -75,14 +75,14 @@ describe('ScoreBreakdown', () => {
         ...sample.scores,
         trend_leaders: 81,
         fifty_two_week: 76,
-        volume_breakout: 72,
+        analyst: 72,
         low_risk_momentum: 69,
         quality_value_momentum: 66,
       },
     }} />)
     expect(screen.getByText(/Trend Liderleri/)).toBeInTheDocument()
     expect(screen.getByText(/52 Hafta/)).toBeInTheDocument()
-    expect(screen.getByText(/Hacimli Kırılım/)).toBeInTheDocument()
+    expect(screen.getByText(/Analyst Consensus/)).toBeInTheDocument()
     expect(screen.getByText(/Düşük Riskli Momentum/)).toBeInTheDocument()
     expect(screen.getByText(/Kalite-Değer-Momentum/)).toBeInTheDocument()
   })

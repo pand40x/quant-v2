@@ -31,6 +31,14 @@ import {
   returnTooltip,
   returnTone,
 } from '@/lib/monitor-ui'
+import {
+  OBSERVABILITY_FACTORS,
+  SCORING_FACTORS,
+  SCORING_WEIGHTS,
+  SCORING_WEIGHT_DENOM,
+  isFactorRelevantForSector,
+  rowExplanation,
+} from '@/lib/factorCatalog'
 
 export const Route = createFileRoute('/monitor')({
   component: MonitorPage,
@@ -51,50 +59,11 @@ export const Route = createFileRoute('/monitor')({
    into Signal.features.
    ─────────────────────────────────────────────────────────────────────────── */
 
-type GateOp = '>' | '>=' | '<' | '<=' | '==' | 'true'
-
-interface GateCheck {
-  feature: string
-  op: GateOp
-  threshold?: number
-  /** Plain-Turkish reason printed when this gate is the first failing one. */
-  label: string
-  format?: (v: number) => string
-}
-
-interface AlgoMeta {
-  key: string
-  label: string
-  /** Renders verdict copy below the bar/chip when a score is present. */
-  plain: { good: string; neutral: string; bad: string }
-  /** Gates evaluated in order; first failing gate text surfaces under
-   * the row when the algo did not produce a score. */
-  gates: GateCheck[]
-  /** Fallback line when no gate failed but score is still missing — typical
-   * cause is upstream data unavailable for this symbol. */
-  fallbackMissingNote: string
-  /** Limits where the algo applies; outside the gated sector the chip
-   * is hidden rather than printed as "n/a". */
-  sectorGate: SectorGate
-}
-
-const fmtPct = (v: number) => `${(v * 100).toFixed(1)}%`
-const fmtNum = (v: number, digits = 2) => v.toFixed(digits)
-
-// Production scoring algos — weights kept in sync with backend
-// `strategy/builtin.py` MOMENTUM_BREAKOUT.weights. Faz 5: 9→6 faktör —
-// momentum_acceleration / mean_reversion_rsi / short_momentum_3_1 skorlamadan
-// çıkarıldı (gözlem); serbest 0.11 → residual_momentum (0.03→0.14). Skorlamada
-// olmayan faktörler PROD_ALGOS'ta gözlem olarak ağırlık 0 ile görünür.
-const PROD_WEIGHTS: Record<string, number> = {
-  momentum_12_1: 0.305,
-  trend_leaders: 0.22,
-  fifty_two_week: 0.175,
-  sector_rotation_short: 0.175,
-  relative_breakout_vs_index: 0.015,
-  residual_momentum: 0.14,
-}
-const PROD_WEIGHT_DENOM = Object.values(PROD_WEIGHTS).reduce((sum, weight) => sum + weight, 0)
+// Factor metadata (labels, weights, gates, plain-language verdicts) lives in the
+// shared SSOT catalog — see lib/factorCatalog.ts. Monitor consumes it below; these
+// aliases keep the rest of this file's call sites unchanged.
+const PROD_WEIGHTS = SCORING_WEIGHTS
+const PROD_WEIGHT_DENOM = SCORING_WEIGHT_DENOM
 
 /** 3-letter algo badges used in the tower card algo chip row. Mirrors
  * the legacy PickCard convention so users moving from /BUGÜN to /monitor
@@ -154,318 +123,12 @@ function buildPickNarrative(pick: SignalRow): string {
   return parts.join(' · ')
 }
 
-const PROD_ALGOS: AlgoMeta[] = [
-  {
-    key: 'momentum_12_1',
-    label: 'Momentum 12-1',
-    sectorGate: null,
-    fallbackMissingNote: 'Yeterli fiyat geçmişi yok (12+ ay gerekli)',
-    gates: [],
-    plain: {
-      good: 'Trend sağlam — son 12 ayda emsallerinden güçlü.',
-      neutral: 'Trend ortalama düzeyde.',
-      bad: 'Trend zayıf — son 12 ayda emsallerinden geri kalmış.',
-    },
-  },
-  {
-    key: 'trend_leaders',
-    label: 'Trend Liderleri',
-    sectorGate: null,
-    fallbackMissingNote: 'Trend lider kriterleri karşılanmadı',
-    gates: [
-      { feature: 'return_20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
-      { feature: 'rs60', op: '>', threshold: 1.03, label: 'Endekse göre relatif güç yetersiz (RS60 ≤ 1.03)', format: fmtNum },
-      { feature: 'ema50_slope', op: '>', threshold: 0.005, label: 'EMA50 yokuşu yeterince dik değil', format: fmtPct },
-      { feature: 'avg_volume_tl', op: '>=', threshold: 50_000_000, label: 'Likidite eşiği altında (< 50M ₺)' },
-    ],
-    plain: {
-      good: 'Trend lideri — endekse göre güçlü ve trend yapısı sağlıklı.',
-      neutral: 'Trend yapısı orta; liderlik teyidi sınırlı.',
-      bad: 'Trend liderliği zayıf veya relatif güç düşük.',
-    },
-  },
-  {
-    key: 'fifty_two_week',
-    label: '52 Hafta Gücü',
-    sectorGate: null,
-    fallbackMissingNote: '52-hafta zirvesi yakınında değil',
-    gates: [
-      { feature: 'proximity_52w', op: '>=', threshold: 90, label: '52-hafta zirvesine uzak (yakınlık < %90)', format: (v) => `${fmtNum(v)}%` },
-      { feature: 'return_20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
-      { feature: 'rvol_5d', op: '>', threshold: 1.2, label: 'Relatif hacim yetersiz (RVOL ≤ 1.2)', format: fmtNum },
-    ],
-    plain: {
-      good: '52 hafta zirvesine yakınlık güçlü; trend devamı teyitli.',
-      neutral: '52 hafta gücü orta düzeyde.',
-      bad: 'Zirveye uzak; trend gücü zayıf.',
-    },
-  },
-  {
-    key: 'sector_rotation_short',
-    label: 'Sektör Rotasyonu',
-    sectorGate: null,
-    fallbackMissingNote: 'Sektör rotasyonu koşulları sağlanmadı',
-    gates: [],
-    plain: {
-      good: 'Sektör güçlü dönüyor — hisse sektör içinde lider.',
-      neutral: 'Sektör rotasyonu nötr.',
-      bad: 'Sektör zayıf veya hisse sektör içinde geride.',
-    },
-  },
-  {
-    key: 'relative_breakout_vs_index',
-    label: 'Endekse Göre Kırılım',
-    sectorGate: null,
-    fallbackMissingNote: 'Endekse göre kırılım tespit edilmedi',
-    gates: [],
-    plain: {
-      good: 'Endeksten bağımsız güçlü kırılım — rotasyon lideri.',
-      neutral: 'Endekse göre kırılım nötr.',
-      bad: 'Endekse göre zayıf — genel piyasa arkasında.',
-    },
-  },
-  {
-    key: 'residual_momentum',
-    label: 'Residual Momentum',
-    sectorGate: null,
-    fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
-    gates: [],
-    plain: {
-      good: 'Piyasa beta etkisinden arındırılmış momentum güçlü.',
-      neutral: 'Residual momentum nötr.',
-      bad: 'Momentum büyük ölçüde endeks hareketinden geliyor.',
-    },
-  },
-]
-
-type SectorGate = 'bank' | 'insurance' | 'non-bank-non-insurance' | null
-
-const OBS_ALGOS: AlgoMeta[] = [
-  // Faz 5: skorlamadan çıkarılıp gözleme alındı (negatif-IC / gürültü).
-  // mean-reversion zaten 'mean_rev' anahtarıyla aşağıda var.
-  {
-    key: 'momentum_acceleration',
-    label: 'Momentum Hızlanma',
-    sectorGate: null,
-    fallbackMissingNote: 'Momentum hızlanması tespit edilmedi',
-    gates: [],
-    plain: {
-      good: 'Momentum hızlanıyor — yükseliş ivme kazanıyor.',
-      neutral: 'Momentum ivmesi nötr.',
-      bad: 'Momentum yavaşlıyor — ivme kaybı riski.',
-    },
-  },
-  {
-    key: 'short_momentum_3_1',
-    label: 'Kısa Vade Momentum',
-    sectorGate: null,
-    fallbackMissingNote: 'Kısa vadeli momentum verisi yok',
-    gates: [],
-    plain: {
-      good: 'Son 3 ayda güçlü ivme — kısa vadeli trend sağlam.',
-      neutral: 'Kısa vadeli momentum ortalama.',
-      bad: 'Kısa vadeli momentum zayıf.',
-    },
-  },
-  {
-    key: 'fscore',
-    label: 'Piotroski F',
-    sectorGate: 'non-bank-non-insurance',
-    fallbackMissingNote: 'Fundamental veri (bilanço, gelir tablosu) eksik',
-    gates: [],
-    plain: {
-      good: 'Bilanço sağlam — Piotroski kalite eşiğinin üstünde.',
-      neutral: 'Bilanço ortalama.',
-      bad: 'Bilanço zayıf — temel göstergeler olumsuz.',
-    },
-  },
-  {
-    key: 'bank_fscore',
-    label: 'Bank F-Score',
-    sectorGate: 'bank',
-    fallbackMissingNote: 'BDDK CAR/NPL verisi yok',
-    gates: [],
-    plain: {
-      good: 'Banka kalitesi yüksek — sermaye güçlü, kârlılık iyileşiyor.',
-      neutral: 'Banka kalitesi orta — sermaye yeterli ama büyüme tartışmalı.',
-      bad: 'Banka kalitesi zayıf — sermaye gergin, daralma var.',
-    },
-  },
-  {
-    key: 'insurance_fscore',
-    label: 'Insurance F',
-    sectorGate: 'insurance',
-    fallbackMissingNote: 'Sigorta sektörü fundamental verisi eksik',
-    gates: [],
-    plain: {
-      good: 'Sigorta kalitesi yüksek — sermaye yeterliği güçlü.',
-      neutral: 'Sigorta kalitesi orta — sermaye yeterli.',
-      bad: 'Sigorta kalitesi zayıf — solvency riski.',
-    },
-  },
-  {
-    key: 'analyst',
-    label: 'Analist',
-    sectorGate: null,
-    fallbackMissingNote: 'Analist kaplaması yok',
-    gates: [],
-    plain: {
-      good: 'Analistler güçlü potansiyel görüyor.',
-      neutral: 'Analist konsensüsü karışık.',
-      bad: 'Analistler temkinli — fiyat hedefi düşük.',
-    },
-  },
-  {
-    key: 'mean_rev',
-    label: 'Mean Rev (RSI+Z)',
-    sectorGate: null,
-    fallbackMissingNote: 'RSI/Z-skoru hesaplanamadı',
-    gates: [],
-    plain: {
-      good: 'Aşırı satılmış — kısa vadeli geri dönüş fırsatı.',
-      neutral: 'Aşırı alım/satım sinyali yok.',
-      bad: 'Aşırı alınmış — kısa vadeli düzeltme riski.',
-    },
-  },
-  {
-    key: 'vol_filter',
-    label: 'Düşük Vol (ATR)',
-    sectorGate: null,
-    fallbackMissingNote: 'ATR hesaplanamadı',
-    gates: [],
-    plain: {
-      good: 'Düşük oynaklık — pozisyon güvenle boyutlandırılabilir.',
-      neutral: 'Normal oynaklık.',
-      bad: 'Yüksek oynaklık — küçük pozisyon önerilir.',
-    },
-  },
-  {
-    key: 'fifty_two_week',
-    label: '52H Zirve',
-    sectorGate: null,
-    fallbackMissingNote: '52-hafta zirvesi yakınında değil',
-    gates: [
-      { feature: 'proximity_52w', op: '>=', threshold: 90, label: '52-hafta zirvesine uzak (yakınlık < %90)', format: (v) => `${fmtNum(v)}%` },
-      { feature: 'return_20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
-      { feature: 'rvol_5d', op: '>', threshold: 1.2, label: 'Relatif hacim yetersiz (RVOL ≤ 1.2)', format: fmtNum },
-    ],
-    plain: {
-      good: '52 hafta zirvesine yakınlık güçlü; trend devamı teyitli.',
-      neutral: '52 hafta gücü orta düzeyde.',
-      bad: 'Zirveye uzak; trend gücü zayıf.',
-    },
-  },
-  {
-    key: 'low_risk_momentum',
-    label: 'Düşük Risk Mom',
-    sectorGate: null,
-    fallbackMissingNote: 'Risk-ayarlı momentum kriterleri karşılanmadı',
-    gates: [
-      { feature: 'return_20d', op: '>', threshold: 0.015, label: '20-gün getiri eşik altı (< %1.5)', format: fmtPct },
-      { feature: 'atr_pct', op: '<', threshold: 4.5, label: 'Oynaklık çok yüksek (ATR ≥ %4.5)', format: (v) => `${fmtNum(v)}%` },
-      { feature: 'r2_log_price', op: '>', threshold: 0.5, label: 'Trend kalitesi düşük (R² ≤ 0.50)', format: fmtNum },
-    ],
-    plain: {
-      good: 'Momentum risk başına verimli; oynaklık kontrollü.',
-      neutral: 'Risk-ayarlı momentum orta.',
-      bad: 'Momentum, oynaklık/drawdown riskine göre zayıf.',
-    },
-  },
-  {
-    key: 'quality_value_momentum',
-    label: 'Kalite-Değer-Mom',
-    sectorGate: null,
-    fallbackMissingNote: 'Kalite-değer-momentum kriterleri karşılanmadı',
-    gates: [
-      { feature: 'pe', op: '<=', threshold: 50, label: 'Değerleme gergin (PE > 50)', format: fmtNum },
-      { feature: 'pe', op: '>', threshold: 0, label: 'Negatif kazanç (PE ≤ 0)', format: fmtNum },
-      { feature: 'rs60', op: '>', threshold: 0.95, label: 'Endekse göre zayıf (RS60 ≤ 0.95)', format: fmtNum },
-    ],
-    plain: {
-      good: 'Kalite, değer ve momentum birlikte destekliyor.',
-      neutral: 'Faktör karışımı orta düzeyde.',
-      bad: 'Kalite/değer/momentum karışımı zayıf.',
-    },
-  },
-]
-
-function isObsRelevantForSector(gate: SectorGate, sector: string | null | undefined): boolean {
-  if (gate === null) return true
-  const s = (sector ?? '').toLowerCase()
-  if (gate === 'bank') return s === 'banka'
-  if (gate === 'insurance') return s === 'sigorta'
-  if (gate === 'non-bank-non-insurance') return s !== 'banka' && s !== 'sigorta'
-  return true
-}
-
-/** Maps a numeric score to one of three verdict tiers — keeps copy choice
- * stable across the production waterfall and the diagnostic rows. */
-function scoreVerdict(score: number): 'good' | 'neutral' | 'bad' {
-  if (score >= 65) return 'good'
-  if (score >= 40) return 'neutral'
-  return 'bad'
-}
-
-/** Returns the first failing gate as plain Turkish, including the current
- * feature value so the user sees what specifically blocked the algo from
- * scoring (e.g. "Relatif hacim yetersiz (RVOL ≤ 1.2) · şu an: 1.05"). */
-function firstFailingGate(
-  features: Record<string, unknown>,
-  gates: GateCheck[],
-): string | null {
-  for (const gate of gates) {
-    const raw = features[gate.feature]
-    if (raw === undefined || raw === null) return `${gate.label} (veri yok)`
-    if (gate.op === 'true') {
-      if (!raw) return gate.label
-      continue
-    }
-    const v = typeof raw === 'number' ? raw : Number(raw)
-    if (!Number.isFinite(v)) return `${gate.label} (sayı değil)`
-    if (gate.threshold === undefined) continue
-    let passed = false
-    switch (gate.op) {
-      case '>':
-        passed = v > gate.threshold
-        break
-      case '>=':
-        passed = v >= gate.threshold
-        break
-      case '<':
-        passed = v < gate.threshold
-        break
-      case '<=':
-        passed = v <= gate.threshold
-        break
-      case '==':
-        passed = v === gate.threshold
-        break
-    }
-    if (!passed) {
-      const formatted = gate.format ? gate.format(v) : fmtNum(v)
-      return `${gate.label} · şu an: ${formatted}`
-    }
-  }
-  return null
-}
-
-/** Pulls the right plain-text line for a row: verdict copy if the algo
- * scored, gate-fail explanation if it didn't, then the fallback hint. */
-function rowExplanation(
-  meta: AlgoMeta,
-  raw: number | null,
-  features: Record<string, unknown>,
-): { text: string; tone: 'good' | 'neutral' | 'bad' | 'missing' } {
-  if (raw !== null && Number.isFinite(raw)) {
-    const verdict = scoreVerdict(raw)
-    return { text: meta.plain[verdict], tone: verdict }
-  }
-  const gateText = meta.gates.length > 0 ? firstFailingGate(features, meta.gates) : null
-  return {
-    text: gateText ?? meta.fallbackMissingNote,
-    tone: 'missing',
-  }
-}
+// Scoring waterfall + diagnostics consume the shared SSOT factor catalog
+// (lib/factorCatalog.ts). These aliases keep the call sites below unchanged.
+const PROD_ALGOS = SCORING_FACTORS
+const OBS_ALGOS = OBSERVABILITY_FACTORS
+const isObsRelevantForSector = isFactorRelevantForSector
+// scoreVerdict / firstFailingGate / rowExplanation also come from the catalog.
 
 /* ───────────────────────────────────────────────────────────────────────────
    ROOT COMPONENT
@@ -1095,7 +758,7 @@ function AlgoWaterfall({ pick }: { pick: SignalRow }) {
       const expl = rowExplanation(meta, has ? (raw as number) : null, features)
       return {
         key: meta.key,
-        label: meta.label,
+        label: meta.short ?? meta.label, // compact label for the monitor's narrow rows
         raw: has ? (raw as number) : null,
         explanation: expl.text,
         explanationTone: expl.tone,
