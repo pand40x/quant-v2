@@ -82,17 +82,17 @@ const fmtPct = (v: number) => `${(v * 100).toFixed(1)}%`
 const fmtNum = (v: number, digits = 2) => v.toFixed(digits)
 
 // Production scoring algos — weights kept in sync with backend
-// `pipeline/strategies/builtin.py` momentum_breakout.combiner_weights.
+// `strategy/builtin.py` MOMENTUM_BREAKOUT.weights. Faz 5: 9→6 faktör —
+// momentum_acceleration / mean_reversion_rsi / short_momentum_3_1 skorlamadan
+// çıkarıldı (gözlem); serbest 0.11 → residual_momentum (0.03→0.14). Skorlamada
+// olmayan faktörler PROD_ALGOS'ta gözlem olarak ağırlık 0 ile görünür.
 const PROD_WEIGHTS: Record<string, number> = {
   momentum_12_1: 0.305,
   trend_leaders: 0.22,
   fifty_two_week: 0.175,
   sector_rotation_short: 0.175,
-  momentum_acceleration: 0.07,
-  mean_reversion_rsi: 0.02,
-  short_momentum_3_1: 0.02,
   relative_breakout_vs_index: 0.015,
-  residual_momentum: 0.03,
+  residual_momentum: 0.14,
 }
 const PROD_WEIGHT_DENOM = Object.values(PROD_WEIGHTS).reduce((sum, weight) => sum + weight, 0)
 

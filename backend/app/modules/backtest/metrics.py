@@ -35,6 +35,78 @@ def metrics_from_monthly(monthly: list[float], years: float) -> dict[str, float]
     }
 
 
+def sortino_calmar(monthly: list[float], years: float) -> dict[str, float]:
+    """Downside-risk-adjusted metrics from a monthly return series.
+
+    Sortino: mean / downside-deviation (only sub-zero months penalized), annualized.
+    Calmar: CAGR / |max drawdown| — return per unit of worst peak-to-trough pain.
+    """
+    arr = np.asarray(monthly, dtype=float)
+    n = len(arr)
+    if n == 0:
+        return {"sortino": 0.0, "calmar": 0.0, "downside_dev_annual": 0.0}
+    mean_m = float(arr.mean())
+    downside = arr[arr < 0.0]
+    # MAR=0 downside deviation (root-mean-square of negative months), annualized.
+    dd_m = float(np.sqrt((downside**2).mean())) if len(downside) else 0.0
+    dd_ann = dd_m * math.sqrt(12)
+    sortino = (mean_m / dd_m) * math.sqrt(12) if dd_m > 0 else 0.0
+
+    eq = float(np.prod(1.0 + arr))
+    cagr = eq ** (1.0 / years) - 1.0 if eq > 0 and years > 0 else -1.0
+    curve = np.cumprod(1.0 + arr)
+    roll_max = np.maximum.accumulate(curve)
+    max_dd = float((curve / roll_max - 1.0).min())
+    calmar = (cagr / abs(max_dd)) if max_dd < 0 else 0.0
+    return {
+        "sortino": round(sortino, 3),
+        "calmar": round(calmar, 3),
+        "downside_dev_annual": round(dd_ann, 4),
+    }
+
+
+def trade_stats(trade_returns: list[float]) -> dict[str, float]:
+    """Trade-level statistics from per-position net returns (one entry per held name
+    per period). This is the profit/loss accounting the task ranks first.
+
+    profit_factor = Σ(winning trade returns) / |Σ(losing trade returns)|
+    expectancy    = mean per-trade return = win_rate·avg_win − loss_rate·|avg_loss|
+    payoff_ratio  = avg_win / |avg_loss|
+    """
+    arr = np.asarray(trade_returns, dtype=float)
+    n = int(len(arr))
+    if n == 0:
+        return {
+            "n_trades": 0.0, "profit_factor": 0.0, "win_rate": 0.0, "expectancy": 0.0,
+            "payoff_ratio": 0.0, "avg_win": 0.0, "avg_loss": 0.0,
+            "gross_profit": 0.0, "gross_loss": 0.0, "best_trade": 0.0, "worst_trade": 0.0,
+        }
+    wins = arr[arr > 0.0]
+    losses = arr[arr < 0.0]
+    gross_profit = float(wins.sum())
+    gross_loss = float(-losses.sum())  # positive magnitude
+    if gross_loss > 0:
+        profit_factor = gross_profit / gross_loss
+    else:
+        profit_factor = float("inf") if gross_profit > 0 else 0.0
+    avg_win = float(wins.mean()) if len(wins) else 0.0
+    avg_loss = float(losses.mean()) if len(losses) else 0.0  # negative
+    payoff = (avg_win / abs(avg_loss)) if avg_loss < 0 else 0.0
+    return {
+        "n_trades": float(n),
+        "profit_factor": round(profit_factor, 3) if math.isfinite(profit_factor) else profit_factor,
+        "win_rate": round(float((arr > 0.0).mean()), 3),
+        "expectancy": round(float(arr.mean()), 5),
+        "payoff_ratio": round(payoff, 3),
+        "avg_win": round(avg_win, 5),
+        "avg_loss": round(avg_loss, 5),
+        "gross_profit": round(gross_profit, 4),
+        "gross_loss": round(gross_loss, 4),
+        "best_trade": round(float(arr.max()), 4),
+        "worst_trade": round(float(arr.min()), 4),
+    }
+
+
 def beta_alpha(port: list[float], bench: list[float]) -> dict[str, float]:
     p = np.asarray(port, dtype=float)
     b = np.asarray(bench, dtype=float)

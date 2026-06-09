@@ -19,17 +19,17 @@ describe('Header', () => {
     expect(screen.getByText(/Algoritmik hisse tarama/i)).toBeInTheDocument()
   })
 
-  it('keeps the main navigation focused on operating surfaces plus the lab', () => {
+  it('keeps the main navigation focused on the v2 operating surfaces', () => {
     render(<Header />)
 
-    expect(screen.getByText('MONITOR')).toBeInTheDocument()
-    expect(screen.getByText('TRADE ADVISOR')).toBeInTheDocument()
-    expect(screen.getByText('PORTFÖY')).toBeInTheDocument()
-    expect(screen.getByText('STRATEJİ LAB')).toBeInTheDocument()
+    // Nav reconciled to the v2-backed surfaces (Advisor/Portföy/Lab removed).
+    expect(screen.getByText('MONİTÖR')).toBeInTheDocument()
+    expect(screen.getByText('STRATEJİ')).toBeInTheDocument()
+    expect(screen.getByText('BACKTEST')).toBeInTheDocument()
+    expect(screen.getByText('VERİ SAĞLIĞI')).toBeInTheDocument()
 
-    expect(screen.queryByText('CANLI TAKİP')).not.toBeInTheDocument()
-    expect(screen.queryByText('STRATEJİ TESTİ')).not.toBeInTheDocument()
-    expect(screen.queryByText('KARŞILAŞTIRMA')).not.toBeInTheDocument()
+    expect(screen.queryByText('TRADE ADVISOR')).not.toBeInTheDocument()
+    expect(screen.queryByText('PORTFÖY')).not.toBeInTheDocument()
     expect(screen.queryByText('ALGORİTMALAR')).not.toBeInTheDocument()
   })
 })

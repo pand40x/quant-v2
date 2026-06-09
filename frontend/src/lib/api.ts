@@ -1158,7 +1158,7 @@ export const STRATEGY_OPTIONS: StrategyOption[] = [
     id: 'momentum_breakout',
     label: 'Momentum Breakout (Production)',
     description:
-      'Production stratejisi — 9 algoritma, top-12 cohort, sektör cap 2, ATR>5.5 soft ceza.',
+      'Production stratejisi — 6 algoritma, top-12 cohort, sektör cap 2, ATR>5.5 soft ceza.',
     group: 'production',
     chip: '✦ Production',
   },

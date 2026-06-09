@@ -131,8 +131,10 @@ const columns = [
     cell: ({ row }) => {
       const s = row.original.scores
       const preferred = [
+        // 6 scoring faktör önce (Faz 5); sonra gözlem faktörleri
         'momentum', 'trend_leaders', 'fifty_two_week', 'sector_rotation_short',
-        'momentum_acceleration', 'mean_rev', 'short_momentum_3_1', 'relative_breakout_vs_index',
+        'relative_breakout_vs_index', 'residual_momentum',
+        'momentum_acceleration', 'mean_rev', 'short_momentum_3_1',
         'vol_filter', 'fscore', 'bank_fscore', 'insurance_fscore', 'analyst',
         'volume_breakout', 'low_risk_momentum', 'quality_value_momentum',
       ]

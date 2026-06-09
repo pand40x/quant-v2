@@ -62,9 +62,9 @@ describe('ScoreBreakdown', () => {
   it('shows a scoring-coverage badge when not all scoring algos contributed', () => {
     render(<ScoreBreakdown signal={{
       ...sample,
-      scores: { momentum_12_1: 100 }, // only 1 of 9 production scoring algos
+      scores: { momentum_12_1: 100 }, // only 1 of 6 production scoring algos (Faz 5)
     }} />)
-    expect(screen.getByText(/1\/9 algo/)).toBeInTheDocument()
+    expect(screen.getByText(/1\/6 algo/)).toBeInTheDocument()
     expect(screen.getByText(/desteksiz/i)).toBeInTheDocument()
   })
 

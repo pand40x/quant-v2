@@ -33,17 +33,19 @@ SCORING: list[Algorithm] = [
     TrendLeaders(),
     FiftyTwoWeek(),
     SectorRotationShort(),
-    MomentumAcceleration(),
-    MeanReversionRSI(),
-    ShortMomentum3_1(),
     RelativeBreakoutVsIndex(),
-    ResidualMomentum(),  # Faz 4/H6 — promoted from observability (OOS+DSR passed)
+    ResidualMomentum(),  # Faz 4/H6 — promoted from observability (OOS+DSR passed);
+                         # Faz 5 — re-weighted 0.03→0.14 (OOS+DSR validated).
 ]
 
 # Observability algorithms run every pass and populate Signal.scores, but do NOT
 # enter combined_score. (Bank/insurance quality are intentionally absent — disabled
 # until their point-in-time data is supplied.)
 OBSERVABILITY: list[Algorithm] = [
+    # De-scored in Faz 5: negative-IC / pure-noise on real BIST data (OOS-validated removal).
+    MomentumAcceleration(),  # IC -0.044, t=-2.09 (significant negative)
+    MeanReversionRSI(),       # IC +0.003, t=0.17 (noise)
+    ShortMomentum3_1(),       # IC -0.001, t=-0.05 (noise)
     VolFilter(),
     LowRiskMomentum(),
     PiotroskiFScore(),

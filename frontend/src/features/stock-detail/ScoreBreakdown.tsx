@@ -136,6 +136,34 @@ const SCORING_SLOTS: AlgoSlot[] = [
     },
   },
   {
+    key: 'relative_breakout_vs_index',
+    label: 'Endekse Göre Kırılım',
+    sectorGate: null,
+    fallbackMissingNote: 'Endekse göre kırılım tespit edilmedi',
+    gates: [],
+    plain: {
+      good: 'Endeksten bağımsız güçlü kırılım — rotasyon lideri.',
+      neutral: 'Endekse göre kırılım nötr.',
+      bad: 'Endekse göre zayıf — genel piyasa arkasında.',
+    },
+  },
+  {
+    key: 'residual_momentum',
+    label: 'Residual Momentum',
+    sectorGate: null,
+    fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
+    gates: [],
+    plain: {
+      good: 'Piyasa beta etkisinden arındırılmış momentum güçlü.',
+      neutral: 'Residual momentum nötr.',
+      bad: 'Momentum büyük ölçüde endeks hareketinden geliyor.',
+    },
+  },
+]
+
+const OBSERVABILITY_SLOTS: AlgoSlot[] = [
+  // Faz 5: skorlamadan çıkarılıp gözleme alındı (negatif-IC / gürültü).
+  {
     key: 'momentum_acceleration',
     label: 'Momentum Hızlanma',
     sectorGate: null,
@@ -171,33 +199,6 @@ const SCORING_SLOTS: AlgoSlot[] = [
       bad: 'Kısa vadeli momentum zayıf.',
     },
   },
-  {
-    key: 'relative_breakout_vs_index',
-    label: 'Endekse Göre Kırılım',
-    sectorGate: null,
-    fallbackMissingNote: 'Endekse göre kırılım tespit edilmedi',
-    gates: [],
-    plain: {
-      good: 'Endeksten bağımsız güçlü kırılım — rotasyon lideri.',
-      neutral: 'Endekse göre kırılım nötr.',
-      bad: 'Endekse göre zayıf — genel piyasa arkasında.',
-    },
-  },
-  {
-    key: 'residual_momentum',
-    label: 'Residual Momentum',
-    sectorGate: null,
-    fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
-    gates: [],
-    plain: {
-      good: 'Piyasa beta etkisinden arındırılmış momentum güçlü.',
-      neutral: 'Residual momentum nötr.',
-      bad: 'Momentum büyük ölçüde endeks hareketinden geliyor.',
-    },
-  },
-]
-
-const OBSERVABILITY_SLOTS: AlgoSlot[] = [
   {
     key: 'fscore',
     label: 'Piotroski F-Score',
@@ -522,7 +523,7 @@ export default function ScoreBreakdown({ signal }: { signal: SignalRow }) {
       <div className="space-y-5">
         <Section
           title="Üretim Skoru"
-          hint="combined_score'a girer · 9 algoritma (core + rally-catch + residual momentum)"
+          hint="combined_score'a girer · 6 algoritma (momentum, trend, 52h, sektör, endeks-kırılım, residual momentum)"
           slots={SCORING_SLOTS}
           scores={scores}
           features={features}

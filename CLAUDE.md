@@ -137,7 +137,8 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   yabancı alanı yok, MKK JS portal). Geçici: `backfill-foreign` (chg_1w/1m'den ~1h/1ay nokta
   rekonstrüksiyonu, ince) + günlük snapshot ileri-biriktirme. Gerçek backfill ertelendi
   (memory: project-open-foreign-backfill — İşY PDF arşivi / MKK e-data). foreign_flow şimdilik gözlem.
-- Standart backtest güncel (**9-faktör** — H6 residüel momentum scoring'e eklendi):
+- (GÜNCEL DURUM Faz 5'te değişti → **6-faktör**; bkz. aşağıdaki 2026-06-09 handoff'u.)
+- Standart backtest (Faz 4, **9-faktör** — H6 residüel momentum scoring'e eklendiğinde):
   **CAGR %83.3 · Sharpe 2.11 · maks-düşüş −%17.2 · excess +%35.7** (8-faktör repair-sonrası
   %73.8/1.90/−20.6 idi; residüel momentum OOS+DSR geçip benimsendi). (Faz 4: CCOLA
   vb. 16 düzeltilmemiş bedelli/split artefaktı `repair-prices` ile temizlendi.) Önceki %67.3 /
@@ -195,6 +196,27 @@ Detaylı kısa hafıza: docs/SESSION-MEMORY-2026-06-03.md.
   artırıyor AMA güçlü boğada ~5 CAGR/0.10 Sharpe drag → katı tüm-hava kapısını geçmiyor;
   **rejim-koşullu (BULL-dışı) BAŞARISIZ** — `classify_regime` reaktif (düşüşten sonra BEAR
   işaretliyor → defansif tilt çok geç). DIAGNOSTİK artık **12 gözlem faktörü**.
+
+## Session handoff — 2026-06-09 (Faz 5: kanıta dayalı motor upgrade)
+Detay: docs/REPORT-PHASE5-ENGINE-UPGRADE.md. Araştırma harness'ı: `backend/research/`
+(izole; üretim `app/` yalnız builtin/registry ağırlıkları + metrics.py ile değişti).
+- **Scoring 9→6 faktör.** Üç zayıf faktör skorlamadan çıkarıldı (gözlemde kaldı):
+  `momentum_acceleration` (IC −0.044, t=−2.09 anlamlı negatif), `mean_reversion_rsi`
+  (gürültü), `short_momentum_3_1` (gürültü). Serbest kalan **0.11 ağırlık tamamen
+  `residual_momentum`'a verildi (0.03→0.14)**. Σağırlık 1.03 sabit → combiner paydası +
+  50/40/30 etiketler korunur. **Çift-kapıdan geçti** (OOS test Sharpe +0.26; DÜRÜST DSR
+  0.959 @1500 deneme — ilk 0.999 iddiası sr_var artefaktıydı, red-team yakaladı, düzeltildi).
+- **Etki (tam 45-ay):** PF 2.34→2.50, Sharpe 1.90→1.96, Sortino 2.28→2.36, Calmar
+  3.45→4.33, maxDD −27.9→−24.7%, CAGR +10.6pp. Üretim 3yr: CAGR %91.1→%95.1, maxDD
+  −15.3→−14.5%, aylık win %75→%80.6, Sharpe ~sabit 2.34. 194 test geçer.
+- **Güven MÜTEVAZI, kesin değil:** marj ~0.5–1 SE (45 ay, 0 PANIC), paired MC ~%87.
+  Edge'in ~%27'si tek aydan; top-8'de negatif (üretim top-12). Düşük-riskli, ekonomik
+  olarak gerekçeli reweight → `adopt_with_caveats`. Geri almak da savunulabilir; metrik
+  gerilemesi yok diye tutuldu.
+- **Test edilip REDDEDİLENLER (kanıtla):** `sector_rotation_short`'u düşürmek (negatif
+  IC'ye rağmen combiner'da taşıyıcı; OOS −0.74), naif stop/trailing (gerçekçi gap-through
+  dolumla getiri+PF düşürür), vol-target/rejim-derisk, serbest ağırlık opt. (1343-aday
+  geniş arama: adoptable=0). Baseline OOS-frontier'a yakın; bu, sağlamlığının kanıtı.
 
 ## "Yapma" listesi
 - ❌ Algoritmada `score=0` döndürme — `None`.
