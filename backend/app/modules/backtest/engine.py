@@ -27,6 +27,8 @@ from app.modules.backtest.repository import save_run
 from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.pipeline.selection import select_sector_aware
+from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+from app.modules.strategy.config import StrategyConfig
 from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 
@@ -51,8 +53,15 @@ def _rebalance_dates(calendar: pd.DatetimeIndex, start: pd.Timestamp, end: pd.Ti
     return list(pd.DatetimeIndex(firsts.values))
 
 
-async def run_standard_backtest() -> dict:
+async def run_standard_backtest(
+    strategy: StrategyConfig | None = None,
+    persist: bool = True,
+) -> dict:
+    """Standard fixed-window backtest. `strategy` overrides the production
+    config for weight A/B research; `persist=False` skips saving so research
+    runs never hijack latest_run() (panel journal / horizon reuse read it)."""
     await init_db()
+    cfg_strategy = strategy or MOMENTUM_BREAKOUT
     panel, sector_of, candidates = await load_full_panel()
     bench = panel[BENCHMARK]
 
@@ -80,7 +89,7 @@ async def run_standard_backtest() -> dict:
         # (no later bar exists), which keeps the final period usable.
         d_enter = _next_trading_day(bench.index, t) or t
         d_exit = _next_trading_day(bench.index, t_next) or t_next
-        scored = run_at(panel, sector_of, candidates, t)
+        scored = run_at(panel, sector_of, candidates, t, config=cfg_strategy)
         regime = scored[0].regime if scored else "UNKNOWN"
         picks = select_sector_aware(scored, top_n, cap)
 
@@ -132,7 +141,7 @@ async def run_standard_backtest() -> dict:
     metrics["excess_cagr"] = round(metrics["cagr"] - bmetrics["cagr"], 4)
 
     run = BacktestRun(
-        strategy_id="momentum_breakout",
+        strategy_id=cfg_strategy.id,
         created_at=datetime.now(UTC),
         start=rebal[0].to_pydatetime(),
         end=rebal[-1].to_pydatetime(),
@@ -151,7 +160,7 @@ async def run_standard_backtest() -> dict:
         equity_curve=curve,
         rebalances=rebalances,
     )
-    run_id = await save_run(run)
+    run_id = await save_run(run) if persist else None
     return {
         "run_id": run_id,
         "window": f"{rebal[0].date()} → {rebal[-1].date()} ({round(years,2)}y)",

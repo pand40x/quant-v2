@@ -33,12 +33,18 @@ def _historical_stop_breach(
     df: pd.DataFrame | None,
     entry_date: str | None,
     stop: float | None,
+    window_end: pd.Timestamp | None = None,
 ) -> tuple[str | None, float | None]:
     """First close AFTER the entry day at-or-below the stop → (date, close).
 
     The rule sells on the breaching CLOSE and parks the money in cash; a
     monitor that only checks the live price forgets a mid-month breach the
     moment the stock bounces back. This scan is what makes 'stopped' sticky.
+
+    `window_end` bounds the scan to the strategy month: the basket closes at
+    the next rebalance, so a breach months later belongs to a DIFFERENT
+    holding and must not mark this month's row (Ocak-2025 sepetinde
+    "2025-06-16'da stop'landı" satırları bu sınır eksikken doğmuştu).
     """
     if df is None or df.empty or stop is None or not entry_date:
         return None, None
@@ -47,6 +53,8 @@ def _historical_stop_breach(
     except (TypeError, ValueError):
         return None, None
     window = df[df.index > cutoff]
+    if window_end is not None:
+        window = window[window.index < window_end]
     if window.empty or "adj_close" not in window:
         return None, None
     hit = window[window["adj_close"] <= stop]
@@ -55,26 +63,52 @@ def _historical_stop_breach(
     return str(pd.Timestamp(hit.index[0]).date()), float(hit["adj_close"].iloc[0])
 
 
+def panel_close_before(df: pd.DataFrame | None, end: pd.Timestamp | None) -> float | None:
+    """Last adjusted close STRICTLY before `end` (None-safe).
+
+    Used as the month-bounded "current" price: for a past strategy month this
+    is the month-end close, for the current month the latest ingested close.
+    Panel prices are back-adjusted, so this also avoids comparing a stale
+    unadjusted snapshot price against an adjusted stop level."""
+    if df is None or df.empty or "adj_close" not in df:
+        return None
+    w = df[df.index < end] if end is not None else df
+    if w.empty:
+        return None
+    v = float(w["adj_close"].iloc[-1])
+    return v if v > 0 else None
+
+
 def build_stop_monitor(
     picks: Sequence[Mapping],
     latest_by_symbol: Mapping[str, Mapping],
     price_panel: Mapping[str, pd.DataFrame] | None = None,
+    window_end: pd.Timestamp | None = None,
 ) -> dict:
     rows = []
     for pick in picks:
         symbol = str(pick.get("symbol") or "")
         latest = latest_by_symbol.get(symbol, {})
+        df = price_panel.get(symbol) if price_panel else None
         entry = _number(pick.get("entry_price")) or _number(pick.get("last_price"))
         stop = _number(pick.get("stop_price"))
-        current = _number(latest.get("last_price")) or _number(pick.get("last_price")) or entry
+        # Month-bounded ADJUSTED close first; stale snapshot prices are only a
+        # fallback (an unadjusted snapshot vs an adjusted stop mixes scales).
+        current = (
+            panel_close_before(df, window_end)
+            or _number(latest.get("last_price"))
+            or _number(pick.get("last_price"))
+            or entry
+        )
 
         drawdown = (current / entry - 1.0) if current and entry and entry > 0 else None
         distance = (current / stop - 1.0) if current and stop and stop > 0 else None
 
         breach_date, breach_close = _historical_stop_breach(
-            price_panel.get(symbol) if price_panel else None,
+            df,
             pick.get("entry_date"),
             stop,
+            window_end=window_end,
         )
 
         if breach_date is not None:

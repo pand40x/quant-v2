@@ -36,7 +36,7 @@ import {
 import { MonitorPageShell } from '@/components/MonitorChrome'
 import { cn, formatNumber, formatPct, formatTryAmount, labelColor, scoreColor } from '@/lib/format'
 import { formatBacktestMonthLabel } from '@/lib/backtest-window'
-import { buildLiveBasketStats, type LiveBasketStats } from '@/lib/monthly-strategy-stats'
+import { buildLiveBasketStats, buildMonthEndQuotes, type LiveBasketStats } from '@/lib/monthly-strategy-stats'
 
 export const Route = createFileRoute('/strateji')({
   component: () => <StrategyPage />,
@@ -54,12 +54,25 @@ function StrategyPage() {
   })
 
   const symbols = useMemo(() => data?.picks.map((pick) => pick.symbol) ?? [], [data])
-  const { data: quotes = {} } = useQuery({
+  // Live quotes belong to the CURRENT month only. A historical basket closed
+  // at its month end — pricing it with today's quotes produced nonsense
+  // ("giriş 77.57, canlı 213.40, +%175"); past months use month-end closes.
+  const isPastMonth = useMemo(() => {
+    if (!data?.month) return false
+    const now = new Date()
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    return data.month < ym
+  }, [data])
+  const { data: liveQuotes = {} } = useQuery({
     queryKey: ['monthly-strategy-quotes', symbols.join(',')],
     queryFn: () => fetchQuotes(symbols),
-    enabled: symbols.length > 0,
+    enabled: symbols.length > 0 && !isPastMonth,
     refetchInterval: 60_000,
   })
+  const quotes = useMemo(
+    () => (isPastMonth && data ? buildMonthEndQuotes(data.picks) : liveQuotes),
+    [isPastMonth, data, liveQuotes],
+  )
 
   const months = data?.available_months ?? []
   const activeMonth = selectedMonth || data?.month || (months.length ? months[months.length - 1] : '')
@@ -86,6 +99,13 @@ function StrategyPage() {
         <>
           <StrategySummary data={data} />
           <SingleWarning data={data} />
+          {isPastMonth && (
+            <div className="mt-4 rounded border border-warn/30 bg-warn/5 px-3 py-2 font-mono text-[11px] leading-snug text-warn">
+              Geçmiş ay görünümü — fiyatlar ve stop durumu bu ayın <strong>ay sonu
+              kapanışına</strong> göredir (canlı kotasyon bindirilmez); sepet ay sonunda
+              kapanıp yenilendi.
+            </div>
+          )}
 
           <div className="mt-5 grid gap-4 xl:grid-cols-[0.95fr_1.55fr]">
             <ExecutionPanel data={data} />

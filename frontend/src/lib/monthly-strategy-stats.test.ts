@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildLiveBasketStats } from './monthly-strategy-stats'
+import { buildLiveBasketStats, buildMonthEndQuotes } from './monthly-strategy-stats'
 import type { LiveQuote, MonthlyStrategyPick } from './api'
 
 const pickBase = {
@@ -113,5 +113,19 @@ describe('buildLiveBasketStats — stop-cash model', () => {
     expect(stats.nearestStop).toBeNull()
     // Coverage counts only ACTIVE positions; a frozen cash slot needs no quote.
     expect(stats.fallbackCount).toBe(0)
+  })
+})
+
+describe('buildMonthEndQuotes', () => {
+  it('prices historical baskets at month-end closes, skipping missing ones', () => {
+    const picks = [
+      { ...pickBase, rank: 1, symbol: 'AAA', last_price: 100, target_weight: 0.5, entry_price: 100, stop_price: 90, month_end_price: 111 },
+      { ...pickBase, rank: 2, symbol: 'BBB', last_price: 95, target_weight: 0.5, entry_price: 100, stop_price: 90, month_end_price: null },
+    ] as MonthlyStrategyPick[]
+
+    const quotes = buildMonthEndQuotes(picks)
+
+    expect(quotes.AAA).toEqual({ price: 111, previous_close: null, change_pct: null, source: 'ay-sonu', ts: null })
+    expect(quotes.BBB).toBeUndefined()
   })
 })

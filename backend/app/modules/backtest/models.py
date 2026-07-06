@@ -57,6 +57,24 @@ class HorizonRun(Document):
         indexes = [pymongo.IndexModel([("created_at", -1)])]
 
 
+class WeightAbRun(Document):
+    """One weight-candidate A/B: default vs candidate through the FULL
+    standard backtest (same engine, same window, persist=False runs)."""
+
+    created_at: datetime
+    label: str
+    weights: dict[str, float] = Field(default_factory=dict)
+    window: str = ""
+    execution: str = "t_plus_1_close"
+    default_metrics: dict = Field(default_factory=dict)
+    candidate_metrics: dict = Field(default_factory=dict)
+    benchmark_metrics: dict = Field(default_factory=dict)
+
+    class Settings:
+        name = "weight_ab_runs"
+        indexes = [pymongo.IndexModel([("created_at", -1)])]
+
+
 class CalibrationRun(Document):
     """Weight-calibration result: default vs optimized, train/test + walk-forward."""
 

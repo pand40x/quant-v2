@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun
+from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun, WeightAbRun
 
 
 async def save_run(run: BacktestRun) -> str:
@@ -16,6 +16,15 @@ async def save_calibration_run(run: CalibrationRun) -> str:
 async def save_horizon_run(run: HorizonRun) -> str:
     await run.insert()
     return str(run.id)
+
+
+async def save_weight_ab(run: WeightAbRun) -> str:
+    await run.insert()
+    return str(run.id)
+
+
+async def latest_weight_ab() -> WeightAbRun | None:
+    return await WeightAbRun.find_all().sort("-created_at").first_or_none()
 
 
 async def latest_run() -> BacktestRun | None:

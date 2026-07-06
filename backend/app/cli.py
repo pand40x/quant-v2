@@ -76,6 +76,63 @@ def backtest():
     typer.echo(f"DONE: backtest run {out}")
 
 
+@app.command("weight-ab")
+def weight_ab(
+    weights_json: str = typer.Option(None, help='{"algo_id": w, ...}; default = latest calibration chosen_weights'),
+    label: str = typer.Option(None, help="Candidate label; default = calibration decision's chosen name"),
+):
+    """Full standard-backtest A/B: production weights vs a candidate set.
+
+    Both legs run with persist=False so research never hijacks latest_run().
+    Result saved to weight_ab_runs (GET /api/backtest/weight-ab/latest)."""
+    import json as _json
+    from datetime import UTC, datetime
+
+    from app.core.db import init_db
+    from app.modules.backtest.engine import run_standard_backtest
+    from app.modules.backtest.models import WeightAbRun
+    from app.modules.backtest.repository import latest_calibration, save_weight_ab
+
+    async def _run():
+        from dataclasses import replace
+
+        from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
+
+        await init_db()
+        if weights_json:
+            weights = {k: float(v) for k, v in _json.loads(weights_json).items()}
+            ab_label = label or "custom"
+        else:
+            cal = await latest_calibration()
+            if cal is None or not cal.decision.get("chosen_weights"):
+                raise RuntimeError("no calibration decision with chosen_weights; pass --weights-json")
+            weights = {k: float(v) for k, v in cal.decision["chosen_weights"].items()}
+            ab_label = label or str(cal.decision.get("chosen", "calibration_chosen"))
+        unknown = set(weights) - set(MOMENTUM_BREAKOUT.scoring_algos)
+        if unknown:
+            raise RuntimeError(f"unknown scoring algos in weights: {sorted(unknown)}")
+
+        default_res = await run_standard_backtest(persist=False)
+        cand_cfg = replace(MOMENTUM_BREAKOUT, id=f"ab_{ab_label}", weights=weights)
+        cand_res = await run_standard_backtest(strategy=cand_cfg, persist=False)
+
+        doc = WeightAbRun(
+            created_at=datetime.now(UTC),
+            label=ab_label,
+            weights=weights,
+            window=default_res["window"],
+            default_metrics=default_res["strategy"],
+            candidate_metrics=cand_res["strategy"],
+            benchmark_metrics=default_res["benchmark"],
+        )
+        await save_weight_ab(doc)
+        return {"label": ab_label, "window": default_res["window"],
+                "default": default_res["strategy"], "candidate": cand_res["strategy"]}
+
+    out = asyncio.run(_run())
+    typer.echo(_json.dumps(out, ensure_ascii=False))
+
+
 @app.command("backtest-diagnostics")
 def backtest_diagnostics():
     """Print latest monthly/yearly BIST-vs-strategy diagnostics."""

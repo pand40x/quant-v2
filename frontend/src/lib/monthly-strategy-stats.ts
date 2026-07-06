@@ -1,5 +1,20 @@
 import type { LiveQuote, MonthlyStrategyPick } from './api'
 
+/** Synthetic quote map for HISTORICAL month views: each pick priced at its
+ * month-end close. Overlaying today's live quotes on a basket that closed
+ * months ago produced absurd rows (RALYH Şubat-25: entry 77.57, live 213.40,
+ * "+%175"); a past month must be audited at its own month-end prices. */
+export function buildMonthEndQuotes(picks: MonthlyStrategyPick[]): Record<string, LiveQuote> {
+  const out: Record<string, LiveQuote> = {}
+  for (const pick of picks) {
+    const price = pick.month_end_price
+    if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+      out[pick.symbol] = { price, previous_close: null, change_pct: null, source: 'ay-sonu', ts: null }
+    }
+  }
+  return out
+}
+
 export interface LiveBasketPositionStat {
   symbol: string
   hasLiveQuote: boolean

@@ -173,3 +173,58 @@ def test_stop_monitor_entry_day_close_does_not_trigger_breach():
 
     assert report["rows"][0]["status"] == "ok"
     assert report["stopped_count"] == 0
+
+
+def test_stop_monitor_breach_after_month_end_is_ignored():
+    """A breach months AFTER the strategy month belongs to a different
+    holding — the Ocak-2025 basket must not show 'stopped 2025-06-16'."""
+    picks = [
+        {"rank": 1, "symbol": "LATE", "entry_price": 100.0, "stop_price": 90.0,
+         "entry_date": "2025-01-03"},
+    ]
+    latest = {"LATE": {"last_price": 101.0}}
+    panel = {
+        "LATE": pd.DataFrame(
+            {"adj_close": [100.0, 101.0, 85.0]},  # breach on 2025-06-16 only
+            index=pd.DatetimeIndex(["2025-01-03", "2025-01-30", "2025-06-16"]),
+        )
+    }
+
+    report = build_stop_monitor(
+        picks, latest, price_panel=panel, window_end=pd.Timestamp("2025-02-01")
+    )
+
+    row = report["rows"][0]
+    assert row["status"] == "ok"
+    assert report["stopped_count"] == 0
+
+    # Same panel WITH an in-month breach → stopped, dated inside the month.
+    panel["LATE"].loc[pd.Timestamp("2025-01-20")] = 89.0
+    panel["LATE"] = panel["LATE"].sort_index()
+    report2 = build_stop_monitor(
+        picks, latest, price_panel=panel, window_end=pd.Timestamp("2025-02-01")
+    )
+    assert report2["rows"][0]["status"] == "stopped"
+    assert report2["rows"][0]["stop_exit_date"] == "2025-01-20"
+
+
+def test_stop_monitor_current_price_is_month_bounded_adjusted_close():
+    """Past-month current price = month-end ADJUSTED close from the panel,
+    not a (possibly unadjusted/stale) snapshot last_price."""
+    picks = [
+        {"rank": 1, "symbol": "ADJ", "entry_price": 10.0, "stop_price": 9.0,
+         "entry_date": "2025-01-03"},
+    ]
+    latest = {"ADJ": {"last_price": 38.66}}  # stale unadjusted snapshot
+    panel = {
+        "ADJ": pd.DataFrame(
+            {"adj_close": [10.0, 10.4, 55.0]},  # 55.0 is after the month
+            index=pd.DatetimeIndex(["2025-01-03", "2025-01-30", "2025-06-16"]),
+        )
+    }
+
+    report = build_stop_monitor(
+        picks, latest, price_panel=panel, window_end=pd.Timestamp("2025-02-01")
+    )
+
+    assert report["rows"][0]["current_price"] == 10.4

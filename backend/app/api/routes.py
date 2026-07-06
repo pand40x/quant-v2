@@ -16,7 +16,7 @@ from app.modules.backtest.experiments import (
     run_underperformance_experiments,
 )
 from app.modules.backtest.horizon import run_horizon_backtests
-from app.modules.backtest.repository import latest_calibration, latest_horizon_run, latest_run
+from app.modules.backtest.repository import latest_calibration, latest_horizon_run, latest_run, latest_weight_ab
 from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
@@ -30,6 +30,7 @@ from app.modules.signals.repository import (
 )
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 from app.modules.strategy.monthly_ops import (
+    panel_close_before,
     build_liquidity_report,
     build_macro_risk,
     build_monthly_journal,
@@ -311,7 +312,17 @@ async def monthly_strategy(month: str | None = None):
     evidence = _build_stop_evidence(horizon_run)
     if evidence is None:
         warnings.append("stop_evidence_snapshot_missing_run_weekly_backtest")
-    stop_monitor = build_stop_monitor(picks, latest_by_symbol, price_panel=pick_price_panel)
+    stop_monitor = build_stop_monitor(
+        picks, latest_by_symbol, price_panel=pick_price_panel, window_end=end
+    )
+    # Month-bounded reference price per pick: past months → month-end close,
+    # current month → latest ingested close. The frontend uses this instead
+    # of overlaying TODAY's live quote on a historical basket (RALYH Şubat-25:
+    # giriş 77.57 iken bugünün 213.40'ıyla "+%175" gösteriliyordu).
+    for pick in picks:
+        pick["month_end_price"] = panel_close_before(
+            pick_price_panel.get(pick.get("symbol")) if pick_price_panel else None, end
+        )
     # Propagate sticky stop-outs onto the picks so the live basket P&L can
     # freeze the sold position at its stop (cash) instead of riding it.
     stopped_rows = {r["symbol"]: r for r in stop_monitor["rows"] if r.get("stopped_out")}
@@ -509,6 +520,17 @@ async def backtest_benchmark_set(cash_annual: float = 0.45, inflation_annual: fl
         cash_annual=cash_annual,
         inflation_annual=inflation_annual,
     ))
+
+
+@router.get("/backtest/weight-ab/latest")
+async def weight_ab_latest():
+    run = await latest_weight_ab()
+    if run is None:
+        raise HTTPException(404, "no weight A/B run yet")
+    d = run.model_dump(exclude={"id"})
+    if isinstance(d.get("created_at"), datetime):
+        d["created_at"] = pd.Timestamp(d["created_at"]).strftime("%Y-%m-%d %H:%M")
+    return _no_store_json(d)
 
 
 @router.get("/backtest/diagnostics/latest")

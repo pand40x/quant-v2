@@ -188,6 +188,7 @@ interface V2MonthlyStrategyPick extends V2Signal {
   execution_note?: string
   stopped_out?: boolean
   stop_exit_date?: string | null
+  month_end_price?: number | null
 }
 
 export interface MonthlyStrategyPick extends SignalRow {
@@ -204,6 +205,9 @@ export interface MonthlyStrategyPick extends SignalRow {
    * sold at the stop and the money sits in cash. */
   stopped_out?: boolean
   stop_exit_date?: string | null
+  /** Month-bounded reference close: past months → month-end close, current
+   * month → latest ingested close. Replaces live quotes on historical views. */
+  month_end_price?: number | null
 }
 
 export interface MonthlyStrategyCompactPick {
@@ -413,6 +417,7 @@ function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPic
     execution_note: pick.execution_note,
     stopped_out: pick.stopped_out ?? false,
     stop_exit_date: pick.stop_exit_date ?? null,
+    month_end_price: pick.month_end_price ?? null,
   }
 }
 
