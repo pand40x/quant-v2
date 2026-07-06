@@ -116,13 +116,13 @@ def build_stop_monitor(
             # position WAS sold and the money sits in cash, regardless of
             # where the price is today.
             status = "stopped"
-            action = f"{breach_date} kapanışında stop çalıştı; kural gereği satıldı, para nakitte."
+            action = f"{breach_date} kapanışında stop çalıştı; satıldı — para T+2 sonrası PPF'te bekler."
         elif current is None or stop is None:
             status = "missing"
             action = "Fiyat verisi yok; manuel kontrol et."
         elif current <= stop:
             status = "breached"
-            action = "Kapanış böyle kalırsa sat, payı nakitte beklet."
+            action = "Kapanış böyle kalırsa sat; parayı T+2'de PPF'e park et."
         elif distance is not None and distance <= 0.03:
             status = "near"
             action = "Stopa çok yakın; kapanışı özellikle kontrol et."

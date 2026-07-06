@@ -103,7 +103,7 @@ function StrategyPage() {
             <div className="mt-4 rounded border border-warn/30 bg-warn/5 px-3 py-2 font-mono text-[11px] leading-snug text-warn">
               Geçmiş ay görünümü — fiyatlar ve stop durumu bu ayın <strong>ay sonu
               kapanışına</strong> göredir (canlı kotasyon bindirilmez); sepet ay sonunda
-              kapanıp yenilendi.
+              kapanıp yenilendi. Stop parası kural gereği ay sonuna kadar PPF'te bekletilir.
             </div>
           )}
 
@@ -223,7 +223,7 @@ function StrategySummary({ data }: { data: MonthlyStrategyResponse }) {
         icon={<ShieldCheck size={15} />}
         label="Stop"
         value={formatPct(-data.stop_loss_pct, true, 0)}
-        sub="kapanış bazlı, nakitte bekle"
+        sub="kapanış bazlı · stop parası PPF'te"
         tone="text-warn"
       />
       <MetricTile
@@ -289,7 +289,7 @@ function ExecutionPanel({ data }: { data: MonthlyStrategyResponse }) {
     { k: '01', title: 'Sepeti kilitle', body: `${data.snapshot_date ?? 'açılış'} listesindeki ${data.picks.length} hisse dışına çıkma.` },
     { k: '02', title: 'Eşit böl', body: `Her hisseye yaklaşık ${formatPct(data.picks[0]?.target_weight ?? 0, false, 2)} ayır.` },
     { k: '03', title: 'Ay içinde bekle', body: 'Yeni gelen prod hisselerini aynı ay içinde kovalamadan sepeti tut.' },
-    { k: '04', title: 'Stopu uygula', body: `${formatPct(-data.stop_loss_pct, true, 0)} kapanış stopu çalışırsa o pay nakitte kalır.` },
+    { k: '04', title: 'Stopu uygula', body: `${formatPct(-data.stop_loss_pct, true, 0)} kapanış stopu çalışırsa sat; T+2'de gelen parayı PPF'e park et, yeni sepet gününe kadar orada kalsın.` },
     { k: '05', title: 'Sonraki ay yenile', body: 'Yeni ayın ilk işlem günü düşeni sat, yeni gireni al.' },
   ]
 
@@ -1133,7 +1133,7 @@ function stopCodeTone(status: StopMonitorStatus): string {
 
 function stopAction(status: StopMonitorStatus): string {
   return {
-    stopped: 'satıldı, para nakitte',
+    stopped: "satıldı, para PPF'te",
     breached: 'kapanışı teyit et',
     near: 'yakın takip',
     watch: 'alarm açık',

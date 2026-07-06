@@ -111,6 +111,19 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   backtest %73.8→**%83.3** CAGR / 1.90→**2.11** Sharpe / −%20.6→**−%17.2** maks-düşüş, etiketler sağlam
   (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
+## Faz 6d (2026-07-07): stop nakdi PPF kuralı BENİMSENDİ
+- Ay içi stop satışının bedeli T+2'de nakde döner; aynı gün PPF'e park edilir,
+  sonraki ayın sepet alım gününde PPF satılır (iade T+0). `stop_cash_ab`
+  araştırması (%45/yıl varsayımı, `settings.ppf_annual`): boşta bekletmeye
+  karşı **+9.2pp CAGR** (6.28x→7.26x), MaxDD −17.1%→−16.1%, Sharpe 2.83→3.05;
+  T+0 teorik tavanı +11.1pp (T+2 maliyeti ~1.9pp). Resmi horizon/kanıt motoru
+  stop bacağını bu kuralla modelliyor (`run_horizon_backtests` →
+  `ppf_annual`); panel risk/cash kuralları ve stop aksiyon metinleri güncel.
+  Faiz rejimi değişince `ppf_annual`'ı güncelle — sonuç oranla doğrusal.
+- Rotasyon araştırması (`rotation_ab`): "kârlıyı taşı" (carry_winners) tam
+  yenilemeye karşı KAYBEDİYOR (−10pp CAGR, turnover avantajına rağmen);
+  carry_overlap ≡ full_replace (matematiksel özdeşlik). Mevcut kural kalıyor.
+
 ## Faz 6c (2026-07-06): robust_shrunk_0.5 ağırlıkları BENİMSENDİ
 - Temiz motor (t+1 + ham-rank + gerçek skip + dürüst MaxDD) üzerinde çift
   kapıyı geçen İLK aday: kalibrasyon OOS Sharpe 2.67 vs 2.54 (marj ≥0.10) +

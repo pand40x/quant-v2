@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     # ---- Backtest standard (single fixed timerange) ----
     backtest_years: int = 3
     backtest_slippage_bps: float = 10.0  # per side; stock commission = 0
+    # Net annual money-market (PPF) yield used for parking mid-month stop
+    # proceeds (adopted rule, Faz 6d: sell at stop -> T+2 settlement -> PPF
+    # until the next rebalance). Results scale ~linearly with this rate;
+    # update it when TCMB territory shifts. stop_cash_ab research: +9.2pp
+    # CAGR at 0.45 vs idle cash on the 2023-2026 window.
+    ppf_annual: float = 0.45
     backtest_top_n: int = 12
     backtest_sector_cap: int = 2  # sector-aware soft cap per rebalance
     position_sizing: str = "inverse_vol"  # "equal" | "inverse_vol" — basket weighting of the picks

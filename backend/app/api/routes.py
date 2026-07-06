@@ -175,9 +175,13 @@ def _build_stop_evidence(horizon_run) -> dict | None:
         "window": f"{bm.get('start')} → {bm.get('end')}",
         "computed_at": computed,
         "execution": horizon_run.execution,
+        "stop_cash_policy": getattr(horizon_run, "results", None) and next(
+            (r.get("ppf_annual") for r in horizon_run.results if r.get("stop_loss")), 0.0
+        ) or 0.0,
         "note": (
             f"Aylık sepetin {bm.get('start')} → {bm.get('end')} simülasyonu "
-            f"(t+1 fill, {computed} koşusu); TRY nominal, garanti performans değildir."
+            f"(t+1 fill, stop nakdi T+2 sonrası PPF'te, {computed} koşusu); "
+            f"TRY nominal, garanti performans değildir."
         ),
     }
 
@@ -353,8 +357,8 @@ async def monthly_strategy(month: str | None = None):
             "ERTESİ işlem günü 10:30 civarı al, ay sonuna kadar tut. Giriş/stop "
             "seviyeleri o günün kapanışına (t+1) çıpalanır."
         ),
-        "risk_rule": "Bir hisse ay içindeki kapanışta girişe (t+1 kapanışı) göre -10% altına inerse sat, payı nakitte beklet.",
-        "cash_rule": "Stop sonrası aynı ay içinde yeni hisseye dönme; sonraki ayın ilk işlem günü sepeti yenile.",
+        "risk_rule": "Bir hisse ay içindeki kapanışta girişe (t+1 kapanışı) göre -10% altına inerse sat; satış bedeli T+2'de nakde döner, aynı gün PPF'e park et.",
+        "cash_rule": "Stop parası ay sonuna kadar PPF'te kalır (aynı ay içinde yeni hisseye dönme); sonraki ayın sepet alım günü PPF'i sat (iade T+0) ve sermayeyi yeni sepete kat.",
         "picks": picks,
         "current_picks": [
             {

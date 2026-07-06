@@ -29,7 +29,7 @@ def test_stop_monitor_classifies_breached_near_and_ok_names():
     assert report["near_count"] == 1
     assert report["watch_count"] == 0
     assert [row["status"] for row in report["rows"]] == ["breached", "near", "ok"]
-    assert report["rows"][0]["action"] == "Kapanış böyle kalırsa sat, payı nakitte beklet."
+    assert report["rows"][0]["action"] == "Kapanış böyle kalırsa sat; parayı T+2'de PPF'e park et."
 
 
 def test_rebalance_checklist_flags_missing_snapshot_and_prod_drift():

@@ -192,7 +192,10 @@ def _run_horizon_with_panel(
     horizon_months: int,
     stop_loss: float | None,
     pick_cache: dict[pd.Timestamp, list[str]],
+    ppf_annual: float = 0.0,
+    ppf_settle_bars: int = 2,
 ) -> dict:
+    ppf_daily = (1.0 + ppf_annual) ** (1.0 / 252.0) - 1.0 if ppf_annual > 0 else 0.0
     bench = panel[BENCHMARK]
     rebal = _horizon_rebalance_dates(monthly_rebal, horizon_months)
     one_side_cost = settings.backtest_slippage_bps / 10_000.0
@@ -236,7 +239,10 @@ def _run_horizon_with_panel(
                 if df is None:
                     sleeves.append(np.ones(len(dates), dtype=float))
                     continue
-                path, stop_date = _sleeve_path(df, dates, entry_date, exit_date, stop_loss, one_side_cost)
+                path, stop_date = _sleeve_path(
+                    df, dates, entry_date, exit_date, stop_loss, one_side_cost,
+                    ppf_daily=ppf_daily, ppf_settle_bars=ppf_settle_bars,
+                )
                 if stop_date is not None:
                     stopped.append(symbol)
                 sleeves.append(path)
@@ -267,6 +273,7 @@ def _run_horizon_with_panel(
     return {
         "horizon_months": horizon_months,
         "stop_loss": stop_loss,
+        "ppf_annual": ppf_annual if stop_loss else 0.0,
         "periods": len(periods),
         "metrics": metrics,
         "period_summary": _period_summary(periods, turnovers),
@@ -532,6 +539,10 @@ async def run_horizon_backtests(
             horizon,
             stop_loss,
             pick_cache,
+            # Adopted rule (Faz 6d): stop proceeds settle T+2, then sit in a
+            # money-market fund until the next rebalance. Baseline (no-stop)
+            # legs have no mid-month cash, so the parameter is inert there.
+            ppf_annual=settings.ppf_annual if stop_loss else 0.0,
         )
         for stop_loss in stop_losses
         for horizon in horizons
@@ -544,6 +555,8 @@ async def run_horizon_backtests(
         "slippage_bps_per_side": settings.backtest_slippage_bps,
         "rebalance_anchor": "month_first_trading_day",
         "execution": "t_plus_1_close",
+        "stop_cash_policy": "ppf_t_plus_2",
+        "ppf_annual": settings.ppf_annual,
         "pick_source": source,
         "results": results,
     }
