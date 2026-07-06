@@ -117,9 +117,9 @@ function StrategyPage() {
             />
           </div>
 
-          <OperationsDashboard data={data} capital={capital} quotes={quotes} />
+          <OperationsDashboard data={data} capital={capital} quotes={quotes} pastMonth={isPastMonth} />
 
-          <BasketTable capital={capital} picks={data.picks} quotes={quotes} />
+          <BasketTable capital={capital} picks={data.picks} quotes={quotes} pastMonth={isPastMonth} />
 
           <div className="mt-5 grid gap-4 xl:grid-cols-[1fr_1fr]">
             <DriftPanel data={data} />
@@ -386,12 +386,15 @@ function OperationsDashboard({
   data,
   capital,
   quotes,
+  pastMonth = false,
 }: {
   data: MonthlyStrategyResponse
   capital: number
   quotes: Record<string, LiveQuote>
+  pastMonth?: boolean
 }) {
   if (!data.operations) return null
+
 
   const live = buildLiveOperations(data.picks, quotes, capital)
   const stats = buildLiveBasketStats(data.picks, quotes, capital)
@@ -409,7 +412,7 @@ function OperationsDashboard({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <OperationMetric
           icon={<Activity size={15} />}
-          label="Canlı sepet"
+          label={pastMonth ? 'Ay sonucu' : 'Canlı sepet'}
           value={formatPct(stats.pnlPct)}
           sub={formatSignedTryAmount(stats.pnlTl)}
           tone={returnTone(stats.pnlPct)}
@@ -444,10 +447,10 @@ function OperationsDashboard({
         />
       </div>
 
-      <LiveBasketStatsPanel stats={stats} />
+      <LiveBasketStatsPanel stats={stats} pastMonth={pastMonth} />
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_0.95fr]">
-        <StopWatchPanel picks={data.picks} quotes={quotes} />
+        <StopWatchPanel picks={data.picks} quotes={quotes} pastMonth={pastMonth} />
         <ChecklistPanel data={data} />
       </div>
 
@@ -485,11 +488,17 @@ function OperationMetric({
   )
 }
 
-function LiveBasketStatsPanel({ stats }: { stats: LiveBasketStats }) {
+function LiveBasketStatsPanel({
+  stats,
+  pastMonth = false,
+}: {
+  stats: LiveBasketStats
+  pastMonth?: boolean
+}) {
   const sourceSummary = Object.entries(stats.sourceCounts)
     .map(([source, count]) => `${source}: ${count}`)
     .join(' · ')
-  const coverageText = `${stats.liveQuoteCount}/${stats.positions.length} canlı`
+  const coverageText = `${stats.liveQuoteCount}/${stats.positions.length} ${pastMonth ? 'fiyatlı' : 'canlı'}`
   const bestText = stats.best ? `${stats.best.symbol} ${formatPct(stats.best.pnlPct)}` : '—'
   const worstText = stats.worst ? `${stats.worst.symbol} ${formatPct(stats.worst.pnlPct)}` : '—'
   const nearestStopText = stats.nearestStop
@@ -502,26 +511,26 @@ function LiveBasketStatsPanel({ stats }: { stats: LiveBasketStats }) {
         <div className="flex items-center gap-2">
           <BarChart3 size={15} className="text-muted-foreground" />
           <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Canlı sepet istatistikleri
+            {pastMonth ? 'Ay sonu sepet istatistikleri' : 'Canlı sepet istatistikleri'}
           </h2>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">
-          fiyatlar 60 sn aralıkla yenilenir
+          {pastMonth ? 'fiyatlar ilgili ayın son kapanışıdır' : 'fiyatlar 60 sn aralıkla yenilenir'}
         </span>
       </div>
 
       <div className="grid gap-px bg-border/70 sm:grid-cols-2 xl:grid-cols-4">
-        <LiveStatCell label="Piyasa değeri" value={formatTryAmount(stats.marketValueTl)} sub={`giriş maliyeti ${formatTryAmount(stats.entryCostTl)}`} />
-        <LiveStatCell label="Canlı P/L" value={formatSignedTryAmount(stats.pnlTl)} sub={formatPct(stats.pnlPct)} tone={returnTone(stats.pnlPct)} />
-        <LiveStatCell label="Bugünkü etki" value={formatSignedTryAmount(stats.dailyPnlTl)} sub={formatPct(stats.dailyPctOnEntryCost)} tone={returnTone(stats.dailyPctOnEntryCost)} />
+        <LiveStatCell label={pastMonth ? 'Ay sonu değeri' : 'Piyasa değeri'} value={formatTryAmount(stats.marketValueTl)} sub={`giriş maliyeti ${formatTryAmount(stats.entryCostTl)}`} />
+        <LiveStatCell label={pastMonth ? 'Ay P/L' : 'Canlı P/L'} value={formatSignedTryAmount(stats.pnlTl)} sub={formatPct(stats.pnlPct)} tone={returnTone(stats.pnlPct)} />
+        <LiveStatCell label="Bugünkü etki" value={pastMonth ? '—' : formatSignedTryAmount(stats.dailyPnlTl)} sub={pastMonth ? 'geçmiş ay' : formatPct(stats.dailyPctOnEntryCost)} tone={pastMonth ? undefined : returnTone(stats.dailyPctOnEntryCost)} />
         <LiveStatCell label="Nakit tamponu" value={formatTryAmount(stats.cashTl)} sub="lot yuvarlama sonrası" />
         <LiveStatCell label="Veri kapsamı" value={coverageText} sub={formatPct(stats.coveragePct, false, 0)} tone={stats.fallbackCount ? 'text-warn' : 'text-pos'} />
         <LiveStatCell label="Kazanan / kaybeden" value={`${stats.winners}/${stats.losers}`} sub={`${stats.flat} yatay`} />
         <LiveStatCell label="En güçlü" value={bestText} tone={stats.best ? returnTone(stats.best.pnlPct) : 'text-muted-foreground'} sub={stats.best ? formatTryAmount(stats.best.marketValueTl) : '—'} />
         <LiveStatCell label="En zayıf" value={worstText} tone={stats.worst ? returnTone(stats.worst.pnlPct) : 'text-muted-foreground'} sub={stats.worst ? formatTryAmount(stats.worst.marketValueTl) : '—'} />
         <LiveStatCell label="Stopa en yakın" value={nearestStopText} tone={stats.nearestStop && (stats.nearestStop.stopDistancePct ?? 0) <= 0.03 ? 'text-warn' : 'text-foreground'} sub={stats.nearestStop ? formatTryAmount(stats.nearestStop.currentPrice) : '—'} />
-        <LiveStatCell label="Canlı kaynak" value={sourceSummary || 'fallback'} sub={`${stats.fallbackCount} snapshot fiyatı`} tone={stats.fallbackCount ? 'text-warn' : 'text-foreground'} />
-        <LiveStatCell label="Son quote" value={formatQuoteTs(stats.latestQuoteTs)} sub="borsa/veri sağlayıcı zamanı" />
+        <LiveStatCell label='Fiyat kaynağı' value={sourceSummary || 'fallback'} sub={`${stats.fallbackCount} snapshot fiyatı`} tone={stats.fallbackCount ? 'text-warn' : 'text-foreground'} />
+        <LiveStatCell label={pastMonth ? 'Fiyat zamanı' : 'Son quote'} value={pastMonth ? 'ay sonu kapanışı' : formatQuoteTs(stats.latestQuoteTs)} sub={pastMonth ? 'ilgili ayın son işlem günü' : 'borsa/veri sağlayıcı zamanı'} />
         <LiveStatCell label="Pozisyon sayısı" value={`${stats.positions.length}`} sub="aylık sepet" />
       </div>
     </section>
@@ -554,10 +563,15 @@ function LiveStatCell({
 function StopWatchPanel({
   picks,
   quotes,
+  pastMonth = false,
 }: {
   picks: MonthlyStrategyPick[]
   quotes: Record<string, LiveQuote>
+  pastMonth?: boolean
 }) {
+  // Past months are audited at their own month-end closes — calling those
+  // prices "canlı" was exactly the RALYH confusion; label the mode honestly.
+  const priceLabel = pastMonth ? 'Ay sonu' : 'Canlı'
   const rows = picks
     .map((pick) => {
       const status = pickStopStatus(pick, livePrice(pick, quotes))
@@ -577,7 +591,7 @@ function StopWatchPanel({
         <div className="flex items-center gap-2">
           <BellRing size={15} className="text-muted-foreground" />
           <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Canlı stop takibi
+            {pastMonth ? 'Ay içi stop takibi' : 'Canlı stop takibi'}
           </h2>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">kapanış bazlı karar</span>
@@ -602,7 +616,7 @@ function StopWatchPanel({
                 stop {formatTryAmount(pick.stop_price)} · {stopAction(status)}
               </div>
             </div>
-            <CompactValue label="Canlı" value={formatTryAmount(price)} />
+            <CompactValue label={priceLabel} value={formatTryAmount(price)} />
             <CompactValue label="Girişe göre" value={formatPct(move)} tone={returnTone(move)} />
             <CompactValue label="Stop mesafe" value={formatPct(distance, false, 1)} tone={status === 'ok' ? 'text-pos' : status === 'watch' || status === 'near' ? 'text-warn' : 'text-neg'} />
           </div>
@@ -771,11 +785,15 @@ function BasketTable({
   capital,
   picks,
   quotes,
+  pastMonth = false,
 }: {
   capital: number
   picks: MonthlyStrategyPick[]
   quotes: Record<string, LiveQuote>
+  pastMonth?: boolean
 }) {
+  const priceLabel = pastMonth ? 'Ay sonu' : 'Canlı'
+
   const targetWeight = picks[0]?.target_weight ?? 0
   const rows = picks.map((pick) => {
     const quote = quotes[pick.symbol]
@@ -828,7 +846,7 @@ function BasketTable({
             </div>
 
             <div className="mt-3 grid grid-cols-3 gap-2">
-              <MobileField label="Canlı" value={formatTryAmount(price)} sub={quote?.change_pct !== null && quote?.change_pct !== undefined ? formatPct(quote.change_pct) : undefined} tone={quote?.change_pct !== undefined && quote.change_pct !== null ? returnTone(quote.change_pct) : undefined} />
+              <MobileField label={priceLabel} value={formatTryAmount(price)} sub={quote?.change_pct !== null && quote?.change_pct !== undefined ? formatPct(quote.change_pct) : undefined} tone={quote?.change_pct !== undefined && quote.change_pct !== null ? returnTone(quote.change_pct) : undefined} />
               <MobileField label="Girişe göre" value={formatPct(move)} tone={returnTone(move)} />
               <MobileField label="Stop" value={formatTryAmount(pick.stop_price)} tone={status.label === 'Stop' ? 'text-neg' : status.label === 'Yakın' ? 'text-warn' : undefined} />
               <MobileField label="Giriş" value={formatTryAmount(entry)} />
@@ -848,7 +866,7 @@ function BasketTable({
               <th className="px-4 py-2">Sektör</th>
               <th className="px-4 py-2 text-right">Skor</th>
               <th className="px-4 py-2 text-right">Giriş</th>
-              <th className="px-4 py-2 text-right">Canlı</th>
+              <th className="px-4 py-2 text-right">{priceLabel}</th>
               <th className="px-4 py-2 text-right">Girişe göre</th>
               <th className="px-4 py-2 text-right">Hedef TL</th>
               <th className="px-4 py-2 text-right">Lot</th>
