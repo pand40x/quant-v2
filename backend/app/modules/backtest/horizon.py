@@ -10,7 +10,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.core.db import init_db
-from app.modules.backtest.engine import _price_at, _rebalance_dates
+from app.modules.backtest.engine import _next_trading_day, _price_at, _rebalance_dates
 from app.modules.backtest.repository import latest_run
 from app.modules.market_data.repository import BENCHMARK, load_panel
 from app.modules.pipeline.engine import load_full_panel, run_at
@@ -184,15 +184,22 @@ def _run_horizon_with_panel(
     turnovers: list[float] = []
 
     for idx in range(len(rebal) - 1):
-        entry_date, exit_date = rebal[idx], rebal[idx + 1]
+        signal_date, signal_exit = rebal[idx], rebal[idx + 1]
         symbols = _cached_pick_symbols(
             pick_cache,
-            entry_date,
-            lambda at=entry_date: _pick_symbols(panel, sector_of, candidates, at),
+            signal_date,
+            lambda at=signal_date: _pick_symbols(panel, sector_of, candidates, at),
         )
         if previous is not None and symbols:
             turnovers.append(1.0 - len(previous.intersection(symbols)) / len(symbols))
         previous = set(symbols)
+
+        # t+1 execution: picks are computed from signal-day closes (18:55);
+        # the fill is the NEXT trading day's close. Shift both ends so
+        # consecutive periods stay contiguous. Data-edge fallback: no later
+        # bar → use the signal day itself.
+        entry_date = _next_trading_day(bench.index, signal_date) or signal_date
+        exit_date = _next_trading_day(bench.index, signal_exit) or signal_exit
 
         dates = bench[(bench.index >= entry_date) & (bench.index <= exit_date)].index
         if idx > 0:
@@ -291,6 +298,7 @@ async def run_horizon_backtests(
         "weighting": "equal",
         "slippage_bps_per_side": settings.backtest_slippage_bps,
         "rebalance_anchor": "month_first_trading_day",
+        "execution": "t_plus_1_close",
         "pick_source": source,
         "results": results,
     }

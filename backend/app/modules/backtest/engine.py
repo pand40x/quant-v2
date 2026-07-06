@@ -2,11 +2,15 @@
 
 Discipline:
 - Look-ahead safe: at each rebalance date `t`, signals use only bars with ts <= t;
-  realized return is measured t -> next rebalance.
+  execution is at the NEXT trading day's close (t+1 fill). The signal is
+  computed from day-t closes at 18:55 IST — filling at that same close would
+  require impossible foresight and systematically inflates momentum returns
+  via the overnight drift. Realized return is measured t+1 -> (t_next)+1 so
+  consecutive periods stay contiguous.
 - Deterministic: picks come from the engine's (-combined, symbol) ordering.
 - Honest cost: stock commission = 0, slippage = 10 bps per side (round trip per name).
 - Equal-weight top-8 sector-aware picks; cash if a month has no buyable names.
-Benchmark: XU100 buy-and-hold over the same window.
+Benchmark: XU100 buy-and-hold over the same (t+1-shifted) window.
 """
 from __future__ import annotations
 
@@ -29,6 +33,12 @@ from app.modules.strategy.risk_adjustments import inverse_vol_weights
 def _price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
     w = df[df.index <= at]
     return float(w["adj_close"].iloc[-1]) if not w.empty else None
+
+
+def _next_trading_day(calendar: pd.DatetimeIndex, after: pd.Timestamp) -> pd.Timestamp | None:
+    """First calendar entry STRICTLY after `after` — the t+1 execution day."""
+    later = calendar[calendar > after]
+    return pd.Timestamp(later[0]) if len(later) else None
 
 
 def _rebalance_dates(calendar: pd.DatetimeIndex, start: pd.Timestamp, end: pd.Timestamp) -> list[pd.Timestamp]:
@@ -65,6 +75,11 @@ async def run_standard_backtest() -> dict:
 
     for i in range(len(rebal) - 1):
         t, t_next = rebal[i], rebal[i + 1]
+        # t+1 execution: signal from day-t closes, fill at the next trading
+        # day's close. Fallback to the signal day only at the data edge
+        # (no later bar exists), which keeps the final period usable.
+        d_enter = _next_trading_day(bench.index, t) or t
+        d_exit = _next_trading_day(bench.index, t_next) or t_next
         scored = run_at(panel, sector_of, candidates, t)
         regime = scored[0].regime if scored else "UNKNOWN"
         picks = select_sector_aware(scored, top_n, cap)
@@ -75,8 +90,8 @@ async def run_standard_backtest() -> dict:
             df = panel.get(p.symbol)
             if df is None:
                 continue
-            entry = _price_at(df, t)
-            exit_ = _price_at(df, t_next)
+            entry = _price_at(df, d_enter)
+            exit_ = _price_at(df, d_exit)
             if entry and exit_ and entry > 0:
                 rets.append(exit_ / entry - 1.0 - round_trip_cost)
                 vols.append(p.features.get("realized_vol_120d"))
@@ -88,7 +103,7 @@ async def run_standard_backtest() -> dict:
         else:
             period_ret = sum(rets) / len(rets)  # equal weight
 
-        b_entry, b_exit = _price_at(bench, t), _price_at(bench, t_next)
+        b_entry, b_exit = _price_at(bench, d_enter), _price_at(bench, d_exit)
         b_ret = (b_exit / b_entry - 1.0) if b_entry and b_exit else 0.0
 
         equity *= 1.0 + period_ret
@@ -102,6 +117,7 @@ async def run_standard_backtest() -> dict:
         })
         rebalances.append({
             "date": str(t.date()),
+            "enter_date": str(d_enter.date()),
             "picks": [p.symbol for p in picks],
             "labels": [p.label for p in picks],
             "ret": round(period_ret, 4),

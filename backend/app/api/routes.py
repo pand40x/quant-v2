@@ -131,9 +131,40 @@ def _monthly_strategy_pick(row: dict, rank: int, n_picks: int) -> dict:
         "rank": rank,
         "target_weight": round(target_weight, 6),
         "entry_price": entry_price,
+        "entry_date": None,
+        "entry_basis": "signal_close_pending_fill",
         "stop_price": stop_price,
-        "execution_note": "Ayın açılış sepeti; -10% kapanış stopu dışında ay içinde dokunma.",
+        "execution_note": "Sepet sinyal akşamı çıkar; ertesi işlem günü al. -10% kapanış stopu dışında ay içinde dokunma.",
     }
+
+
+def _apply_t_plus_1_fill(picks: list[dict], price_panel: dict, snapshot_dt: datetime) -> bool:
+    """Re-anchor entry/stop to the first close AFTER the snapshot day.
+
+    The snapshot's signals are computed from the snapshot day's closes at
+    18:55 — the user can only buy the NEXT trading day. Anchoring entry to
+    the snapshot close would make live P&L / stop levels systematically
+    optimistic (same look-ahead the backtest engine's t+1 fill removes).
+    Returns True when at least one pick has no post-snapshot bar yet (fresh
+    month → signal close kept as a provisional anchor).
+    """
+    pending = False
+    cutoff = pd.Timestamp(snapshot_dt).normalize() + pd.Timedelta(days=1)
+    for pick in picks:
+        df = price_panel.get(pick.get("symbol")) if price_panel else None
+        after = df[df.index >= cutoff] if df is not None and not df.empty else None
+        if after is None or after.empty:
+            pending = True
+            continue
+        fill = float(after["adj_close"].iloc[0])
+        if fill <= 0:
+            pending = True
+            continue
+        pick["entry_price"] = round(fill, 2)
+        pick["entry_date"] = str(pd.Timestamp(after.index[0]).date())
+        pick["entry_basis"] = "t_plus_1_close"
+        pick["stop_price"] = round(fill * (1 - _MONTHLY_STOP_LOSS_PCT), 2)
+    return pending
 
 
 @router.get("/picks")
@@ -228,6 +259,11 @@ async def monthly_strategy(month: str | None = None):
     snapshot_date = fmt(snapshot_dt)
     latest_signal_date = fmt(latest_in_month)
     latest_by_symbol = {row.get("symbol"): row for row in latest_rows}
+    # Re-anchor entry/stop to the t+1 close (the first buyable price after
+    # the snapshot's evening signal). Must run BEFORE the stop monitor so
+    # breach checks use the real entry basis.
+    if _apply_t_plus_1_fill(picks, pick_price_panel, snapshot_dt):
+        warnings.append("t_plus_1_fill_pending_signal_close_anchor")
     stop_monitor = build_stop_monitor(picks, latest_by_symbol)
     liquidity = build_liquidity_report(picks, price_panel=pick_price_panel)
     macro_risk = build_macro_risk(opening_rows[0].get("regime") if opening_rows else None, benchmark, fx)
@@ -247,8 +283,12 @@ async def monthly_strategy(month: str | None = None):
         "weighting": "equal",
         "stop_loss_pct": _MONTHLY_STOP_LOSS_PCT,
         "rebalance_time": "10:30",
-        "execution_rule": "Ayın ilk işlem günü 10:30 civarı al; ay sonuna kadar tut.",
-        "risk_rule": "Bir hisse ay içindeki kapanışta girişe göre -10% altına inerse sat, payı nakitte beklet.",
+        "execution_rule": (
+            "Sepet, ayın ilk işlem günü akşamı (sinyal ~18:55) yayınlanır; "
+            "ERTESİ işlem günü 10:30 civarı al, ay sonuna kadar tut. Giriş/stop "
+            "seviyeleri o günün kapanışına (t+1) çıpalanır."
+        ),
+        "risk_rule": "Bir hisse ay içindeki kapanışta girişe (t+1 kapanışı) göre -10% altına inerse sat, payı nakitte beklet.",
         "cash_rule": "Stop sonrası aynı ay içinde yeni hisseye dönme; sonraki ayın ilk işlem günü sepeti yenile.",
         "picks": picks,
         "current_picks": [
