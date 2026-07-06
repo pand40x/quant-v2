@@ -34,6 +34,29 @@ class BacktestRun(Document):
         indexes = [pymongo.IndexModel([("created_at", -1)])]
 
 
+class HorizonRun(Document):
+    """Saved horizon-backtest snapshot (stop on/off A/B per holding period).
+
+    Written by the weekly backtest cron right after the standard run so the
+    monthly strategy panel's "Backtest notu" evidence always reflects the
+    CURRENT engine (execution convention, factor set) instead of a
+    hardcoded literal that silently goes stale.
+    """
+
+    strategy_id: str = "momentum_breakout"
+    created_at: datetime
+    execution: str = "t_plus_1_close"
+    pick_source: str = ""
+    top_n: int
+    sector_cap: int | None = None
+    slippage_bps: float
+    results: list[dict] = Field(default_factory=list)  # run_horizon_backtests()["results"]
+
+    class Settings:
+        name = "horizon_runs"
+        indexes = [pymongo.IndexModel([("created_at", -1)])]
+
+
 class CalibrationRun(Document):
     """Weight-calibration result: default vs optimized, train/test + walk-forward."""
 

@@ -315,15 +315,23 @@ export interface MonthlyStrategyResponse {
     is_latest_same_snapshot: boolean
   }
   warnings: string[]
+  /** Stop on/off A/B from the latest saved horizon snapshot (1-month holding,
+   * current engine). Null until the weekly backtest cron has produced one. */
   evidence: {
     baseline_final_equity_x: number
     baseline_cagr: number
     baseline_max_drawdown: number
+    baseline_sharpe?: number
     stop_cash_final_equity_x: number
     stop_cash_cagr: number
     stop_cash_max_drawdown: number
+    stop_cash_sharpe?: number
+    stop_loss_pct?: number
+    window?: string
+    computed_at?: string
+    execution?: string
     note: string
-  }
+  } | null
   operations?: MonthlyStrategyOperations
 }
 

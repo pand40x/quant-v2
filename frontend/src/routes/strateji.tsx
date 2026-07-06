@@ -961,18 +961,35 @@ function EvidencePanel({ data }: { data: MonthlyStrategyResponse }) {
         <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Backtest notu
         </h2>
+        {e?.computed_at && (
+          <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">
+            koşu: {e.computed_at}
+          </span>
+        )}
       </div>
-      <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-3">
-        <MiniStat label="Baz final" value={`${formatNumber(e.baseline_final_equity_x, 2)}x`} />
-        <MiniStat label="Stop final" value={`${formatNumber(e.stop_cash_final_equity_x, 2)}x`} />
-        <MiniStat label="DD iyileşme" value={`${formatPct(e.baseline_max_drawdown, true, 1)} → ${formatPct(e.stop_cash_max_drawdown, true, 1)}`} />
-        <MiniStat label="Baz CAGR" value={formatPct(e.baseline_cagr, false, 1)} />
-        <MiniStat label="Stop CAGR" value={formatPct(e.stop_cash_cagr, false, 1)} />
-        <MiniStat label="Kural" value="-10% cash" />
-      </div>
-      <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
-        {e.note}
-      </p>
+      {e ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-3">
+            <MiniStat label="Baz final" value={`${formatNumber(e.baseline_final_equity_x, 2)}x`} />
+            <MiniStat label="Stop final" value={`${formatNumber(e.stop_cash_final_equity_x, 2)}x`} />
+            <MiniStat label="DD iyileşme" value={`${formatPct(e.baseline_max_drawdown, true, 1)} → ${formatPct(e.stop_cash_max_drawdown, true, 1)}`} />
+            <MiniStat label="Baz CAGR" value={formatPct(e.baseline_cagr, false, 1)} />
+            <MiniStat label="Stop CAGR" value={formatPct(e.stop_cash_cagr, false, 1)} />
+            <MiniStat
+              label="Kural"
+              value={`-${Math.round((e.stop_loss_pct ?? 0.10) * 100)}% cash`}
+            />
+          </div>
+          <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {e.note}
+          </p>
+        </>
+      ) : (
+        <p className="p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+          Stop A/B kanıtı henüz üretilmedi — haftalık backtest koşusu sonrası burada
+          güncel motorla hesaplanmış baz vs stop karşılaştırması görünecek.
+        </p>
+      )}
     </section>
   )
 }

@@ -255,6 +255,32 @@ def _run_horizon_with_panel(
     }
 
 
+async def snapshot_horizon_runs() -> dict:
+    """Compute the full horizon × stop A/B and persist it as a HorizonRun.
+
+    Called by the weekly backtest cron right after the standard run, so the
+    monthly panel's evidence block always reflects the current engine.
+    """
+    from datetime import UTC, datetime
+
+    from app.modules.backtest.models import HorizonRun
+    from app.modules.backtest.repository import save_horizon_run
+
+    payload = await run_horizon_backtests(horizons=(1, 3, 6))
+    run = HorizonRun(
+        strategy_id=payload.get("strategy_id", "momentum_breakout"),
+        created_at=datetime.now(UTC),
+        execution=payload.get("execution", "t_plus_1_close"),
+        pick_source=payload.get("pick_source", ""),
+        top_n=payload.get("top_n", settings.backtest_top_n),
+        sector_cap=payload.get("sector_cap"),
+        slippage_bps=payload.get("slippage_bps_per_side", settings.backtest_slippage_bps),
+        results=payload.get("results", []),
+    )
+    run_id = await save_horizon_run(run)
+    return {"horizon_run_id": run_id, "n_results": len(run.results)}
+
+
 async def run_horizon_backtests(
     horizons: Iterable[int] = (1, 3, 6),
     stop_losses: Iterable[float | None] = (None, 0.10),

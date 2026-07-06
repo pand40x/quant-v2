@@ -16,7 +16,7 @@ from app.modules.backtest.experiments import (
     run_underperformance_experiments,
 )
 from app.modules.backtest.horizon import run_horizon_backtests
-from app.modules.backtest.repository import latest_calibration, latest_run
+from app.modules.backtest.repository import latest_calibration, latest_horizon_run, latest_run
 from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
@@ -138,6 +138,49 @@ def _monthly_strategy_pick(row: dict, rank: int, n_picks: int) -> dict:
     }
 
 
+def _build_stop_evidence(horizon_run) -> dict | None:
+    """Monthly-panel evidence from the latest saved horizon snapshot.
+
+    Uses the 1-month holding period (the panel's own cadence), baseline
+    stop=None vs the stopped variant. Returns None when no snapshot exists
+    yet (fresh deploy) — the panel shows a pending note instead of numbers
+    from a stale engine.
+    """
+    if horizon_run is None:
+        return None
+    results = horizon_run.results or []
+    base = next(
+        (r for r in results if r.get("horizon_months") == 1 and r.get("stop_loss") is None),
+        None,
+    )
+    stop = next(
+        (r for r in results if r.get("horizon_months") == 1 and r.get("stop_loss")),
+        None,
+    )
+    if base is None or stop is None:
+        return None
+    bm, sm = base.get("metrics", {}), stop.get("metrics", {})
+    computed = pd.Timestamp(horizon_run.created_at).strftime("%Y-%m-%d")
+    return {
+        "baseline_final_equity_x": bm.get("final_equity_x"),
+        "baseline_cagr": bm.get("cagr"),
+        "baseline_max_drawdown": bm.get("max_drawdown"),
+        "baseline_sharpe": bm.get("sharpe"),
+        "stop_cash_final_equity_x": sm.get("final_equity_x"),
+        "stop_cash_cagr": sm.get("cagr"),
+        "stop_cash_max_drawdown": sm.get("max_drawdown"),
+        "stop_cash_sharpe": sm.get("sharpe"),
+        "stop_loss_pct": stop.get("stop_loss"),
+        "window": f"{bm.get('start')} → {bm.get('end')}",
+        "computed_at": computed,
+        "execution": horizon_run.execution,
+        "note": (
+            f"Aylık sepetin {bm.get('start')} → {bm.get('end')} simülasyonu "
+            f"(t+1 fill, {computed} koşusu); TRY nominal, garanti performans değildir."
+        ),
+    }
+
+
 def _apply_t_plus_1_fill(picks: list[dict], price_panel: dict, snapshot_dt: datetime) -> bool:
     """Re-anchor entry/stop to the first close AFTER the snapshot day.
 
@@ -246,11 +289,12 @@ async def monthly_strategy(month: str | None = None):
     if not _same_day(snapshot_dt, latest_in_month):
         warnings.append("latest_production_picks_differ_from_opening_snapshot")
 
-    benchmark, fx, backtest_run, pick_price_panel = await asyncio.gather(
+    benchmark, fx, backtest_run, pick_price_panel, horizon_run = await asyncio.gather(
         load_series(BENCHMARK),
         load_series(FX),
         latest_run(),
         load_panel(opening_symbols, start=(start - pd.DateOffset(days=80)).to_pydatetime()),
+        latest_horizon_run(),
     )
 
     def fmt(d: datetime | None) -> str | None:
@@ -264,6 +308,9 @@ async def monthly_strategy(month: str | None = None):
     # breach checks use the real entry basis.
     if _apply_t_plus_1_fill(picks, pick_price_panel, snapshot_dt):
         warnings.append("t_plus_1_fill_pending_signal_close_anchor")
+    evidence = _build_stop_evidence(horizon_run)
+    if evidence is None:
+        warnings.append("stop_evidence_snapshot_missing_run_weekly_backtest")
     stop_monitor = build_stop_monitor(picks, latest_by_symbol)
     liquidity = build_liquidity_report(picks, price_panel=pick_price_panel)
     macro_risk = build_macro_risk(opening_rows[0].get("regime") if opening_rows else None, benchmark, fx)
@@ -310,15 +357,7 @@ async def monthly_strategy(month: str | None = None):
             "is_latest_same_snapshot": _same_day(snapshot_dt, latest_in_month),
         },
         "warnings": warnings,
-        "evidence": {
-            "baseline_final_equity_x": 8.23,
-            "baseline_cagr": 1.018,
-            "baseline_max_drawdown": -0.179,
-            "stop_cash_final_equity_x": 7.72,
-            "stop_cash_cagr": 0.976,
-            "stop_cash_max_drawdown": -0.098,
-            "note": "Yerel 2023-2026 simülasyonu; TRY nominal, garanti performans değildir.",
-        },
+        "evidence": evidence,
         "operations": {
             "summary": operation_summary(stop_monitor, liquidity, macro_risk),
             "checklist": build_rebalance_checklist(

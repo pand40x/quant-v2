@@ -86,3 +86,50 @@ def test_apply_t_plus_1_fill_pending_when_no_post_snapshot_bar():
     assert picks[0]["entry_price"] == 100.0
     assert picks[0]["entry_basis"] == "signal_close_pending_fill"
     assert picks[0]["entry_date"] is None
+
+
+# ── dynamic stop evidence ────────────────────────────────────────────────────
+
+def _horizon_run(results):
+    # _build_stop_evidence only reads .results / .created_at / .execution;
+    # a stand-in avoids Beanie's init requirement in DB-less tests.
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        created_at=datetime(2026, 7, 6, 12, 0),
+        execution="t_plus_1_close",
+        results=results,
+    )
+
+
+def test_build_stop_evidence_uses_one_month_pair():
+    from app.api.routes import _build_stop_evidence
+
+    run = _horizon_run([
+        {"horizon_months": 1, "stop_loss": None,
+         "metrics": {"final_equity_x": 6.92, "cagr": 0.907, "max_drawdown": -0.238,
+                     "sharpe": 2.54, "start": "2023-07-04", "end": "2026-07-02"}},
+        {"horizon_months": 1, "stop_loss": 0.10,
+         "metrics": {"final_equity_x": 7.56, "cagr": 0.964, "max_drawdown": -0.192,
+                     "sharpe": 3.00, "start": "2023-07-04", "end": "2026-07-02"}},
+        {"horizon_months": 3, "stop_loss": None, "metrics": {"final_equity_x": 3.48}},
+    ])
+
+    e = _build_stop_evidence(run)
+
+    assert e is not None
+    assert e["baseline_final_equity_x"] == 6.92
+    assert e["stop_cash_final_equity_x"] == 7.56
+    assert e["stop_loss_pct"] == 0.10
+    assert e["computed_at"] == "2026-07-06"
+    assert e["execution"] == "t_plus_1_close"
+    assert "2023-07-04" in e["note"]
+
+
+def test_build_stop_evidence_none_without_snapshot_or_pair():
+    from app.api.routes import _build_stop_evidence
+
+    assert _build_stop_evidence(None) is None
+    # Snapshot exists but lacks the 1-month stopped variant → no evidence.
+    run = _horizon_run([{"horizon_months": 1, "stop_loss": None, "metrics": {}}])
+    assert _build_stop_evidence(run) is None

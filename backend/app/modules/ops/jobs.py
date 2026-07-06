@@ -85,10 +85,22 @@ async def _bank_ratios(as_of_date: str | None) -> int:
 
 
 async def _backtest(as_of_date: str | None) -> int:
-    """Standard fixed 3yr backtest (config.backtest_years) — cadence only, never timerange."""
+    """Standard fixed 3yr backtest (config.backtest_years) — cadence only, never timerange.
+
+    Also snapshots the horizon × stop A/B (fail-isolated) so the monthly
+    panel's evidence block tracks the current engine instead of a stale
+    hardcoded literal.
+    """
+    import logging
+
     from app.modules.backtest.engine import run_standard_backtest
+    from app.modules.backtest.horizon import snapshot_horizon_runs
 
     res = await run_standard_backtest()
+    try:
+        await snapshot_horizon_runs()
+    except Exception:  # noqa: BLE001 — evidence snapshot must not fail the weekly run
+        logging.getLogger(__name__).exception("horizon snapshot failed (non-fatal)")
     return int(res.get("rebalances", res.get("trades", 0)) or 0)
 
 
