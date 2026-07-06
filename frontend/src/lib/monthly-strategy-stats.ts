@@ -15,6 +15,10 @@ export interface LiveBasketPositionStat {
   dailyPnlTl: number | null
   dailyPct: number | null
   stopDistancePct: number | null
+  /** Sold at the stop per the monthly rule — value frozen at the stop
+   * price, sits as cash for the rest of the month. */
+  stoppedOut: boolean
+  stopExitDate: string | null
 }
 
 export interface LiveBasketStats {
@@ -25,6 +29,9 @@ export interface LiveBasketStats {
   entryCostTl: number
   marketValueTl: number
   cashTl: number
+  stoppedCount: number
+  /** Proceeds of stop-sold positions (frozen at their stop prices). */
+  stoppedCashTl: number
   pnlTl: number
   pnlPct: number | null
   dailyPnlTl: number
@@ -76,18 +83,25 @@ export function buildLiveBasketStats(
     const quote = liveQuoteFor(pick.symbol, quotes)
     const hasLiveQuote = quote !== null
     const entryPrice = finiteNumber(pick.entry_price) ?? finiteNumber(pick.last_price)
-    const currentPrice = quote?.price ?? finiteNumber(pick.last_price) ?? entryPrice
+    const stopPrice = finiteNumber(pick.stop_price)
+    const stoppedOut = pick.stopped_out === true && stopPrice !== null
+    // A stop-sold position is CASH at the stop price for the rest of the
+    // month — its value must not ride the live quote back up (or down).
+    const currentPrice = stoppedOut
+      ? stopPrice
+      : quote?.price ?? finiteNumber(pick.last_price) ?? entryPrice
     const targetTl = capital * (finiteNumber(pick.target_weight) ?? (picks.length ? 1 / picks.length : 0))
     const lots = entryPrice && entryPrice > 0 ? Math.floor(targetTl / entryPrice) : 0
     const entryCostTl = lots * (entryPrice ?? 0)
     const marketValueTl = lots * (currentPrice ?? 0)
     const pnlTl = marketValueTl - entryCostTl
     const pnlPct = entryCostTl > 0 ? pnlTl / entryCostTl : null
-    const dayPnl = dailyPnl(lots, currentPrice, quote)
-    const stopPrice = finiteNumber(pick.stop_price)
-    const stopDistancePct = currentPrice && stopPrice && stopPrice > 0 ? currentPrice / stopPrice - 1 : null
+    const dayPnl = stoppedOut ? null : dailyPnl(lots, currentPrice, quote)
+    const stopDistancePct = !stoppedOut && currentPrice && stopPrice && stopPrice > 0
+      ? currentPrice / stopPrice - 1
+      : null
 
-    if (quote?.source) sourceCounts[quote.source] = (sourceCounts[quote.source] ?? 0) + 1
+    if (!stoppedOut && quote?.source) sourceCounts[quote.source] = (sourceCounts[quote.source] ?? 0) + 1
     if (quote?.ts && (!latestQuoteTs || quote.ts > latestQuoteTs)) latestQuoteTs = quote.ts
 
     return {
@@ -103,14 +117,19 @@ export function buildLiveBasketStats(
       pnlTl: round(pnlTl, 2) ?? 0,
       pnlPct: round(pnlPct),
       dailyPnlTl: round(dayPnl, 2),
-      dailyPct: round(finiteNumber(quote?.change_pct)),
+      dailyPct: stoppedOut ? null : round(finiteNumber(quote?.change_pct)),
       stopDistancePct: round(stopDistancePct),
+      stoppedOut,
+      stopExitDate: pick.stop_exit_date ?? null,
     }
   })
 
-  const liveQuoteCount = positions.filter((position) => position.hasLiveQuote).length
+  const active = positions.filter((position) => !position.stoppedOut)
+  const stopped = positions.filter((position) => position.stoppedOut)
+  const liveQuoteCount = active.filter((position) => position.hasLiveQuote).length
   const entryCostTl = positions.reduce((sum, position) => sum + position.entryCostTl, 0)
   const marketValueTl = positions.reduce((sum, position) => sum + position.marketValueTl, 0)
+  const stoppedCashTl = stopped.reduce((sum, position) => sum + position.marketValueTl, 0)
   const pnlTl = marketValueTl - entryCostTl
   const dailyPnlTl = positions.reduce((sum, position) => sum + (position.dailyPnlTl ?? 0), 0)
   const withPnl = positions.filter((position) => position.pnlPct !== null)
@@ -119,11 +138,13 @@ export function buildLiveBasketStats(
   return {
     positions,
     liveQuoteCount,
-    fallbackCount: positions.length - liveQuoteCount,
-    coveragePct: round(positions.length ? liveQuoteCount / positions.length : 0) ?? 0,
+    fallbackCount: active.length - liveQuoteCount,
+    coveragePct: round(active.length ? liveQuoteCount / active.length : 0) ?? 0,
     entryCostTl: round(entryCostTl, 2) ?? 0,
     marketValueTl: round(marketValueTl, 2) ?? 0,
     cashTl: round(Math.max(0, capital - entryCostTl), 2) ?? 0,
+    stoppedCount: stopped.length,
+    stoppedCashTl: round(stoppedCashTl, 2) ?? 0,
     pnlTl: round(pnlTl, 2) ?? 0,
     pnlPct: entryCostTl > 0 ? round(pnlTl / entryCostTl) : null,
     dailyPnlTl: round(dailyPnlTl, 2) ?? 0,

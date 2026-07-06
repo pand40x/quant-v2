@@ -181,16 +181,28 @@ interface V2MonthlyStrategyPick extends V2Signal {
   rank: number
   target_weight: number
   entry_price: number | null
+  entry_date?: string | null
+  entry_basis?: string
   stop_price: number | null
   execution_note?: string
+  stopped_out?: boolean
+  stop_exit_date?: string | null
 }
 
 export interface MonthlyStrategyPick extends SignalRow {
   rank: number
   target_weight: number
+  /** t+1 close after the opening snapshot (the first buyable price); falls
+   * back to the signal close on fresh months (entry_basis flags which). */
   entry_price: number | null
+  entry_date?: string | null
+  entry_basis?: string
   stop_price: number | null
   execution_note?: string
+  /** Sticky: a past close breached the stop → per the rule the position was
+   * sold at the stop and the money sits in cash. */
+  stopped_out?: boolean
+  stop_exit_date?: string | null
 }
 
 export interface MonthlyStrategyCompactPick {
@@ -203,7 +215,7 @@ export interface MonthlyStrategyCompactPick {
 }
 
 export type MonthlyOperationStatus = 'done' | 'attention' | 'manual'
-export type StopMonitorStatus = 'breached' | 'near' | 'watch' | 'ok' | 'missing'
+export type StopMonitorStatus = 'stopped' | 'breached' | 'near' | 'watch' | 'ok' | 'missing'
 export type LiquidityRisk = 'low' | 'medium' | 'high'
 export type MacroRiskLevel = 'normal' | 'elevated' | 'high'
 
@@ -224,9 +236,12 @@ export interface MonthlyStrategyStopRow {
   distance_to_stop: number | null
   status: StopMonitorStatus
   action: string
+  stopped_out?: boolean
+  stop_exit_date?: string | null
 }
 
 export interface MonthlyStrategyStopMonitor {
+  stopped_count?: number
   breached_count: number
   near_count: number
   watch_count: number
@@ -374,8 +389,12 @@ function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPic
     rank: pick.rank,
     target_weight: pick.target_weight,
     entry_price: pick.entry_price,
+    entry_date: pick.entry_date ?? null,
+    entry_basis: pick.entry_basis,
     stop_price: pick.stop_price,
     execution_note: pick.execution_note,
+    stopped_out: pick.stopped_out ?? false,
+    stop_exit_date: pick.stop_exit_date ?? null,
   }
 }
 

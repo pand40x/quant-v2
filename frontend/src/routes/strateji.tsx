@@ -397,9 +397,9 @@ function OperationsDashboard({
         <OperationMetric
           icon={<BellRing size={15} />}
           label="Stop alarmı"
-          value={`${live.breached + live.near}`}
-          sub={`${live.breached} stop · ${live.near} yakın`}
-          tone={live.breached > 0 ? 'text-neg' : live.near > 0 ? 'text-warn' : 'text-pos'}
+          value={`${live.stopped + live.breached + live.near}`}
+          sub={`${live.stopped} satıldı · ${live.breached} stop · ${live.near} yakın`}
+          tone={live.stopped + live.breached > 0 ? 'text-neg' : live.near > 0 ? 'text-warn' : 'text-pos'}
         />
         <OperationMetric
           icon={<Gauge size={15} />}
@@ -540,11 +540,13 @@ function StopWatchPanel({
 }) {
   const rows = picks
     .map((pick) => {
-      const price = livePrice(pick, quotes)
+      const status = pickStopStatus(pick, livePrice(pick, quotes))
+      // A stop-sold position is frozen at its stop price (cash) — the live
+      // quote must not move its row anymore.
+      const price = status === 'stopped' ? pick.stop_price : livePrice(pick, quotes)
       const entry = pick.entry_price ?? pick.last_price
-      const distance = price && pick.stop_price ? price / pick.stop_price - 1 : null
+      const distance = status !== 'stopped' && price && pick.stop_price ? price / pick.stop_price - 1 : null
       const move = price && entry ? price / entry - 1 : null
-      const status = stopStatusCode(price, pick.stop_price)
       return { pick, price, distance, move, status }
     })
     .sort((a, b) => stopPriority(a.status) - stopPriority(b.status) || (a.distance ?? 99) - (b.distance ?? 99))
@@ -1000,17 +1002,19 @@ function buildLiveOperations(
   capital: number,
 ) {
   let basketMove = 0
+  let stopped = 0
   let breached = 0
   let near = 0
   let watch = 0
 
   for (const pick of picks) {
-    const price = livePrice(pick, quotes)
+    const status = pickStopStatus(pick, livePrice(pick, quotes))
+    const price = status === 'stopped' ? pick.stop_price : livePrice(pick, quotes)
     const entry = pick.entry_price ?? pick.last_price
     if (price && entry) {
       basketMove += (pick.target_weight ?? 0) * (price / entry - 1)
     }
-    const status = stopStatusCode(price, pick.stop_price)
+    if (status === 'stopped') stopped += 1
     if (status === 'breached') breached += 1
     if (status === 'near') near += 1
     if (status === 'watch') watch += 1
@@ -1019,6 +1023,7 @@ function buildLiveOperations(
   return {
     basketMove,
     estimatedPnl: capital * basketMove,
+    stopped,
     breached,
     near,
     watch,
@@ -1054,12 +1059,20 @@ function stopStatusCode(price: number | null, stop: number | null): StopMonitorS
   return 'ok'
 }
 
+/** Sticky stop-out (a past close breached → sold per the rule) wins over
+ * whatever the live price says today. */
+function pickStopStatus(pick: MonthlyStrategyPick, price: number | null): StopMonitorStatus {
+  if (pick.stopped_out) return 'stopped'
+  return stopStatusCode(price, pick.stop_price)
+}
+
 function stopPriority(status: StopMonitorStatus): number {
-  return { breached: 0, near: 1, watch: 2, missing: 3, ok: 4 }[status]
+  return { stopped: 0, breached: 1, near: 2, watch: 3, missing: 4, ok: 5 }[status]
 }
 
 function stopCodeLabel(status: StopMonitorStatus): string {
   return {
+    stopped: 'Satıldı',
     breached: 'Stop',
     near: 'Yakın',
     watch: 'İzle',
@@ -1070,6 +1083,7 @@ function stopCodeLabel(status: StopMonitorStatus): string {
 
 function stopCodeTone(status: StopMonitorStatus): string {
   return {
+    stopped: 'border-border bg-muted/60 text-muted-foreground',
     breached: 'border-neg/35 bg-neg/10 text-neg',
     near: 'border-warn/35 bg-warn/10 text-warn',
     watch: 'border-warn/25 bg-warn/5 text-warn',
@@ -1080,6 +1094,7 @@ function stopCodeTone(status: StopMonitorStatus): string {
 
 function stopAction(status: StopMonitorStatus): string {
   return {
+    stopped: 'satıldı, para nakitte',
     breached: 'kapanışı teyit et',
     near: 'yakın takip',
     watch: 'alarm açık',

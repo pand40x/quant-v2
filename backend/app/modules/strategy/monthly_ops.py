@@ -29,7 +29,37 @@ def _number(value: object) -> float | None:
     return None
 
 
-def build_stop_monitor(picks: Sequence[Mapping], latest_by_symbol: Mapping[str, Mapping]) -> dict:
+def _historical_stop_breach(
+    df: pd.DataFrame | None,
+    entry_date: str | None,
+    stop: float | None,
+) -> tuple[str | None, float | None]:
+    """First close AFTER the entry day at-or-below the stop → (date, close).
+
+    The rule sells on the breaching CLOSE and parks the money in cash; a
+    monitor that only checks the live price forgets a mid-month breach the
+    moment the stock bounces back. This scan is what makes 'stopped' sticky.
+    """
+    if df is None or df.empty or stop is None or not entry_date:
+        return None, None
+    try:
+        cutoff = pd.Timestamp(entry_date)
+    except (TypeError, ValueError):
+        return None, None
+    window = df[df.index > cutoff]
+    if window.empty or "adj_close" not in window:
+        return None, None
+    hit = window[window["adj_close"] <= stop]
+    if hit.empty:
+        return None, None
+    return str(pd.Timestamp(hit.index[0]).date()), float(hit["adj_close"].iloc[0])
+
+
+def build_stop_monitor(
+    picks: Sequence[Mapping],
+    latest_by_symbol: Mapping[str, Mapping],
+    price_panel: Mapping[str, pd.DataFrame] | None = None,
+) -> dict:
     rows = []
     for pick in picks:
         symbol = str(pick.get("symbol") or "")
@@ -41,7 +71,19 @@ def build_stop_monitor(picks: Sequence[Mapping], latest_by_symbol: Mapping[str, 
         drawdown = (current / entry - 1.0) if current and entry and entry > 0 else None
         distance = (current / stop - 1.0) if current and stop and stop > 0 else None
 
-        if current is None or stop is None:
+        breach_date, breach_close = _historical_stop_breach(
+            price_panel.get(symbol) if price_panel else None,
+            pick.get("entry_date"),
+            stop,
+        )
+
+        if breach_date is not None:
+            # A past close already breached the stop — per the rule the
+            # position WAS sold and the money sits in cash, regardless of
+            # where the price is today.
+            status = "stopped"
+            action = f"{breach_date} kapanışında stop çalıştı; kural gereği satıldı, para nakitte."
+        elif current is None or stop is None:
             status = "missing"
             action = "Fiyat verisi yok; manuel kontrol et."
         elif current <= stop:
@@ -65,15 +107,18 @@ def build_stop_monitor(picks: Sequence[Mapping], latest_by_symbol: Mapping[str, 
                 "current_price": _round(current, 2),
                 "stop_price": _round(stop, 2),
                 "drawdown_from_entry": _round(drawdown),
-                "distance_to_stop": _round(distance),
+                "distance_to_stop": _round(distance) if status != "stopped" else None,
                 "status": status,
                 "action": action,
+                "stopped_out": status == "stopped",
+                "stop_exit_date": breach_date,
             }
         )
 
     counts = Counter(row["status"] for row in rows)
     rows.sort(key=lambda row: (row["distance_to_stop"] is None, row["distance_to_stop"] or 99, row["rank"] or 99))
     return {
+        "stopped_count": counts.get("stopped", 0),
         "breached_count": counts.get("breached", 0),
         "near_count": counts.get("near", 0),
         "watch_count": counts.get("watch", 0),
@@ -308,6 +353,8 @@ def build_monthly_journal(month: str, rebalances: Sequence[Mapping]) -> dict:
 
 def operation_summary(stop_monitor: Mapping, liquidity: Mapping, macro_risk: Mapping) -> dict:
     risk_items = []
+    if stop_monitor.get("stopped_count"):
+        risk_items.append(f"{stop_monitor['stopped_count']} pozisyon stop'landı (nakitte)")
     if stop_monitor.get("breached_count"):
         risk_items.append(f"{stop_monitor['breached_count']} stop ihlali")
     if stop_monitor.get("near_count"):

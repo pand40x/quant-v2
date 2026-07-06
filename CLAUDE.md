@@ -111,6 +111,26 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   backtest %73.8→**%83.3** CAGR / 1.90→**2.11** Sharpe / −%20.6→**−%17.2** maks-düşüş, etiketler sağlam
   (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
+## Faz 6 (2026-07-06): t+1 fill + yapışkan stop + dinamik kanıt
+- **t+1 execution:** sinyal 18:55'te t kapanışından üretilir; DOLUM ertesi işlem
+  gününün kapanışıdır (`engine._next_trading_day`; horizon da aynı). Aynı-gün
+  kapanış dolumu = look-ahead (v1'de "v1.1" olarak düzeltilmişti, rewrite geri
+  getirmişti). Etki ölçüldü: 3yr CAGR ~aynı (%91.3→%91.5), Sharpe 2.26→2.12 —
+  bias vardı ama bu evrende getiri şişirmiyormuş. Panelde `entry_price/stop_price`
+  açılış snapshot'ından SONRAKİ ilk kapanışa çıpalanır (`_apply_t_plus_1_fill`;
+  taze ayda `entry_basis=signal_close_pending_fill` + warning).
+- **Yapışkan stop:** `build_stop_monitor` ay içi kapanış serisini tarar
+  (`_historical_stop_breach`); geçmişte kapanışta stop'a inen pozisyon fiyat
+  toparlasa da `stopped` kalır (kural: satıldı, para nakitte). Picks'e
+  `stopped_out/stop_exit_date` yazılır; canlı sepet P/L'i pozisyonu stop
+  fiyatında dondurur (`monthly-strategy-stats.ts`).
+- **Dinamik kanıt:** haftalık backtest cron'u standart koşudan sonra
+  `snapshot_horizon_runs()` ile horizon×stop A/B'sini `horizon_runs`
+  koleksiyonuna yazar; `/strategy/monthly` evidence'ı SON snapshot'ın 1-aylık
+  çiftinden kurar (hardcoded literal kaldırıldı — bayat sayı sunma). Güncel
+  sonuç: 1A ufukta stop %10 HER metriği iyileştiriyor (6.92x→7.56x, DD
+  −23.8%→−19.2%, Sharpe 2.54→3.00) — eski hardcoded blok tersini söylüyordu.
+
 ## Frontend tema & araştırma
 - **Trader-Pro terminal** (port): MarketPulse gauge + etiket donut + Signal Tower
   master-detail (sticky sidebar: trade-setup slider + waterfall) + algo-ikon çipleri.

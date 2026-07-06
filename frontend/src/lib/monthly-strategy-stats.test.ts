@@ -72,3 +72,40 @@ describe('buildLiveBasketStats', () => {
     expect(stats.latestQuoteTs).toBe('2026-06-05T10:35:00Z')
   })
 })
+
+describe('buildLiveBasketStats — stop-cash model', () => {
+  it('freezes a stopped-out position at its stop price instead of riding the live quote', () => {
+    const picks: MonthlyStrategyPick[] = [
+      {
+        ...pickBase,
+        rank: 1,
+        symbol: 'STOPPED',
+        last_price: 100,
+        target_weight: 1,
+        entry_price: 100,
+        stop_price: 90,
+        stopped_out: true,
+        stop_exit_date: '2026-06-10',
+      },
+    ]
+    // The stock recovered to 105 — but the rule sold at 90; P/L must stay -10%.
+    const quotes: Record<string, LiveQuote> = {
+      STOPPED: { price: 105, previous_close: 100, change_pct: 0.05, source: 'intraday', ts: null },
+    }
+
+    const stats = buildLiveBasketStats(picks, quotes, 10_000)
+    const position = stats.positions[0]
+
+    expect(position.stoppedOut).toBe(true)
+    expect(position.currentPrice).toBe(90)
+    expect(position.pnlPct).toBe(-0.1)
+    expect(position.dailyPnlTl).toBeNull()
+    expect(position.stopDistancePct).toBeNull()
+    expect(stats.stoppedCount).toBe(1)
+    expect(stats.stoppedCashTl).toBe(9_000) // 100 lot × 90 TL, cash
+    expect(stats.pnlTl).toBe(-1_000)
+    expect(stats.nearestStop).toBeNull()
+    // Coverage counts only ACTIVE positions; a frozen cash slot needs no quote.
+    expect(stats.fallbackCount).toBe(0)
+  })
+})

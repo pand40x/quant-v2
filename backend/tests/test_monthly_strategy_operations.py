@@ -127,3 +127,49 @@ def test_monthly_journal_summarizes_closed_backtest_month():
     assert journal["benchmark_ret"] == 0.03
     assert journal["excess_ret"] == 0.09
     assert journal["beat_benchmark"] is True
+
+
+def test_stop_monitor_historical_close_breach_is_sticky():
+    """A mid-month close below the stop means the position WAS sold — the
+    monitor must say 'stopped' even after the price recovers above the stop."""
+    picks = [
+        {"rank": 1, "symbol": "RECOV", "entry_price": 100.0, "stop_price": 90.0,
+         "entry_date": "2026-06-02"},
+    ]
+    latest = {"RECOV": {"last_price": 105.0}}  # bounced back above entry!
+    panel = {
+        "RECOV": pd.DataFrame(
+            {"adj_close": [100.0, 88.0, 97.0, 105.0]},
+            index=pd.DatetimeIndex(["2026-06-02", "2026-06-10", "2026-06-20", "2026-06-30"]),
+        )
+    }
+
+    report = build_stop_monitor(picks, latest, price_panel=panel)
+
+    row = report["rows"][0]
+    assert row["status"] == "stopped"
+    assert row["stopped_out"] is True
+    assert row["stop_exit_date"] == "2026-06-10"
+    assert report["stopped_count"] == 1
+    assert report["breached_count"] == 0
+
+
+def test_stop_monitor_entry_day_close_does_not_trigger_breach():
+    """Only closes STRICTLY AFTER the entry day count — the entry close is
+    the fill itself."""
+    picks = [
+        {"rank": 1, "symbol": "EDGE", "entry_price": 79.0, "stop_price": 80.0,
+         "entry_date": "2026-06-02"},
+    ]
+    latest = {"EDGE": {"last_price": 95.0}}
+    panel = {
+        "EDGE": pd.DataFrame(
+            {"adj_close": [79.0, 95.0]},
+            index=pd.DatetimeIndex(["2026-06-02", "2026-06-10"]),
+        )
+    }
+
+    report = build_stop_monitor(picks, latest, price_panel=panel)
+
+    assert report["rows"][0]["status"] == "ok"
+    assert report["stopped_count"] == 0

@@ -311,7 +311,14 @@ async def monthly_strategy(month: str | None = None):
     evidence = _build_stop_evidence(horizon_run)
     if evidence is None:
         warnings.append("stop_evidence_snapshot_missing_run_weekly_backtest")
-    stop_monitor = build_stop_monitor(picks, latest_by_symbol)
+    stop_monitor = build_stop_monitor(picks, latest_by_symbol, price_panel=pick_price_panel)
+    # Propagate sticky stop-outs onto the picks so the live basket P&L can
+    # freeze the sold position at its stop (cash) instead of riding it.
+    stopped_rows = {r["symbol"]: r for r in stop_monitor["rows"] if r.get("stopped_out")}
+    for pick in picks:
+        row = stopped_rows.get(pick.get("symbol"))
+        pick["stopped_out"] = row is not None
+        pick["stop_exit_date"] = row.get("stop_exit_date") if row else None
     liquidity = build_liquidity_report(picks, price_panel=pick_price_panel)
     macro_risk = build_macro_risk(opening_rows[0].get("regime") if opening_rows else None, benchmark, fx)
     monthly_journal = build_monthly_journal(start.strftime("%Y-%m"), backtest_run.rebalances if backtest_run else [])
