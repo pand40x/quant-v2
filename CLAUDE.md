@@ -111,6 +111,20 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   backtest %73.8→**%83.3** CAGR / 1.90→**2.11** Sharpe / −%20.6→**−%17.2** maks-düşüş, etiketler sağlam
   (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
+## Faz 6c (2026-07-06): robust_shrunk_0.5 ağırlıkları BENİMSENDİ
+- Temiz motor (t+1 + ham-rank + gerçek skip + dürüst MaxDD) üzerinde çift
+  kapıyı geçen İLK aday: kalibrasyon OOS Sharpe 2.67 vs 2.54 (marj ≥0.10) +
+  DSR 0.98 (4153 deneme). Tam backtest A/B (`weight-ab` CLI →
+  `weight_ab_runs`): CAGR %59.8→%76.1, Sharpe 1.46→1.81, MaxDD
+  −26.5%→−18.3%, hiçbir metrikte taviz yok. Kullanıcı onayıyla `builtin.py`'a
+  ×1.03 ölçekli yazıldı (ölçek combined'ı DEĞİŞTİRMEZ — payda Σw; sadece
+  Σ=1.03 defter düzeni korunur). Gelecek ağırlık değişikliği için süreç:
+  `calibrate` çift kapısı → `weight-ab` tam A/B → kullanıcı onayı.
+- Aylık panel geçmiş-ay modu: canlı kotasyon yalnız cari ayda; geçmiş aylar
+  ay-sonu kapanışıyla, stop taraması `[giriş, ay sonu)` sınırlı, monitor
+  fiyatı ay-sınırlı ADJUSTED panel kapanışı (bayat snapshot ölçek karışması
+  — ISGSY — fallback'e indirildi).
+
 ## Faz 6b (2026-07-06): motor denetimi düzeltmeleri (4 kritik)
 - **Kesitsel rank HAM feature üzerinden:** momentum_12_1 skoru +%50'de 100'e
   kırpılır; kırpılmış skoru ranklamak doymuş bloğu ALFABETİK sıralıyordu

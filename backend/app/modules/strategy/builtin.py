@@ -15,25 +15,31 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "relative_breakout_vs_index",
         "residual_momentum",
     ],
+    # Faz 6c (2026-07-06): robust_shrunk_0.5 ADOPTED — the first candidate in
+    # the project's history to clear the OOS+DSR double gate, evaluated on the
+    # CLEAN engine (t+1 fills everywhere, raw-feature ranks, real skip-month,
+    # honest MaxDD). Evidence chain:
+    #   1. Calibration (t+1 labels): OOS Sharpe 2.67 vs default 2.54
+    #      (margin >= 0.10), DSR 0.98 deflated by 4153 trials (PSR 1.00).
+    #   2. Full standard-backtest A/B (weight_ab_runs, 2023-07 -> 2026-07):
+    #      CAGR 59.8% -> 76.1%, Sharpe 1.46 -> 1.81, MaxDD -26.5% -> -18.3%,
+    #      win rate 63.9% -> 69.4%, alpha 18.7% -> 32.7%, beta 1.11 -> 1.06 —
+    #      no metric conceded.
+    # Structure vs the prior (Faz 5) default: trend_leaders thinned
+    # 0.22 -> ~0.12, sector_rotation 0.175 -> ~0.26 and fifty_two_week
+    # 0.175 -> ~0.21 thickened; residual_momentum 0.14 -> ~0.077.
+    # Values = the calibration's chosen_weights × 1.03: missing_as_zero
+    # divides by Σweights, so a uniform scale changes NO combined score —
+    # this only preserves the documented Σ=1.03 bookkeeping and the 50/40/30
+    # label range. Prior weights + their rationale live in git history;
+    # re-run `weight-ab` (full A/B) before any future change.
     weights={
-        "momentum_12_1": 0.305,
-        "trend_leaders": 0.22,
-        "fifty_two_week": 0.175,
-        "sector_rotation_short": 0.175,
-        "relative_breakout_vs_index": 0.015,
-        # Faz 5 (engine-upgrade): residual_momentum (market-orthogonalized momentum,
-        # Blitz-Huij-Martens) re-weighted 0.03 → 0.14. The 0.11 came ENTIRELY from
-        # de-scoring three weak factors: momentum_acceleration (IC -0.044, t=-2.09,
-        # significant NEGATIVE), mean_reversion_rsi (IC +0.003, t=0.17, noise) and
-        # short_momentum_3_1 (IC -0.001, noise). Σweights stays 1.03 so the
-        # missing_as_zero denominator and the 50/40/30 label calibration are preserved.
-        # OOS-validated (test Sharpe +0.26, DSR 0.999 deflated by 1500 trials, robust
-        # across residual∈[0.07,0.20] and cost stress to 50bps). drop_proportional (no
-        # residual boost) was ~flat → the edge is the residual boost, not the pruning.
-        # On the full 45m window: PF 2.34→2.50, Sharpe 1.90→1.96, Sortino 2.28→2.36,
-        # Calmar 3.45→4.33, maxDD -27.9%→-24.7%, CAGR +10.6pp. sector_rotation_short
-        # is KEPT (dropping it fails OOS hard: it is load-bearing in the combiner).
-        "residual_momentum": 0.14,
+        "momentum_12_1": 0.3305,
+        "trend_leaders": 0.1226,
+        "fifty_two_week": 0.2073,
+        "sector_rotation_short": 0.2646,
+        "relative_breakout_vs_index": 0.0281,
+        "residual_momentum": 0.0769,
     },
     combiner_policy="missing_as_zero",
     # Bank quality veto needs point-in-time bank ratios; we only have a current
