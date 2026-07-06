@@ -255,6 +255,162 @@ def _run_horizon_with_panel(
     }
 
 
+def rotate_basket(
+    policy: str,
+    prev: list[str] | None,
+    prev_ret: dict[str, float],
+    stopped: set[str],
+    new_picks: list[str],
+    n_top: int,
+) -> list[str]:
+    """Next month's basket under a rotation policy (pure, deterministic).
+
+    - full_replace : the production rule — new picks, period.
+    - carry_winners: keep last month's PROFITABLE, un-stopped names; refill
+      the empty slots from the new ranked list (rank order preserved).
+    - carry_overlap: keep names that are STILL in the new ranked list (signal
+      criterion instead of profit); refill likewise.
+    Stopped names are never carried (their cash re-enters at the rebalance).
+    """
+    if policy == "full_replace" or not prev:
+        return list(new_picks)[:n_top]
+    if policy == "carry_winners":
+        keep = [s for s in prev if s not in stopped and prev_ret.get(s, 0.0) > 0.0]
+    elif policy == "carry_overlap":
+        new_set = set(new_picks)
+        keep = [s for s in prev if s not in stopped and s in new_set]
+    else:
+        raise ValueError(f"unknown rotation policy: {policy}")
+    keep = keep[:n_top]
+    fill = [s for s in new_picks if s not in keep][: n_top - len(keep)]
+    return keep + fill
+
+
+def _run_rotation_policy(
+    panel: dict[str, pd.DataFrame],
+    monthly_rebal: list[pd.Timestamp],
+    pick_cache: dict[pd.Timestamp, list[str]],
+    policy: str,
+    stop_loss: float,
+    n_top: int,
+) -> dict:
+    """Monthly sim where the NEXT basket depends on this month's outcomes.
+
+    Same daily sleeve/stop mechanics as the horizon engine (close-based stop,
+    frozen-at-stop cash, t+1 execution); costs charged per CHANGED slot at
+    each boundary (carried names trade nothing) plus one side per mid-month
+    stop sale — the whole point of carrying is the turnover it avoids.
+    """
+    bench = panel[BENCHMARK]
+    one_side = settings.backtest_slippage_bps / 10_000.0
+    equity = 1.0
+    curve_parts: list[pd.Series] = []
+    monthly_net: list[float] = []
+    basket: list[str] | None = None
+    prev_period_basket: list[str] | None = None
+    turnovers: list[float] = []
+    n_stops = 0
+
+    for idx in range(len(monthly_rebal) - 1):
+        signal_date, signal_exit = monthly_rebal[idx], monthly_rebal[idx + 1]
+        new_picks = pick_cache.get(signal_date, [])
+        entry_date = _next_trading_day(bench.index, signal_date) or signal_date
+        exit_date = _next_trading_day(bench.index, signal_exit) or signal_exit
+        dates = bench[(bench.index >= entry_date) & (bench.index <= exit_date)].index
+        if idx > 0:
+            dates = dates[1:]
+        if len(dates) == 0:
+            continue
+
+        # `basket` for THIS period was set at the end of the previous loop
+        # (rotation) — or seeded from the new picks on the first period.
+        # `prev_period_basket` is what we actually HELD last month; buys are
+        # measured against it, not against the already-rotated basket.
+        if basket is None:
+            basket = list(new_picks)[:n_top]
+
+        sleeves, gross_ret, stopped = [], {}, set()
+        for symbol in basket:
+            df = panel.get(symbol)
+            if df is None:
+                sleeves.append(np.ones(len(dates), dtype=float))
+                gross_ret[symbol] = 0.0
+                continue
+            path, stop_date = _sleeve_path(df, dates, entry_date, exit_date, stop_loss, 0.0)
+            if stop_date is not None:
+                stopped.add(symbol)
+            sleeves.append(path)
+            gross_ret[symbol] = float(path[-1] - 1.0)
+        n_stops += len(stopped)
+
+        relative = np.mean(np.vstack(sleeves), axis=0) if sleeves else np.ones(len(dates))
+
+        # Boundary + intra-month costs for THIS period:
+        prev_set = set(prev_period_basket) if prev_period_basket else set()
+        buys = [s for s in basket if s not in prev_set]
+        cost = one_side * (len(buys) + len(stopped)) / max(n_top, 1)
+        turnovers.append(len(buys) / max(len(basket), 1))
+
+        # Rotate for the NEXT period (uses this month's outcomes) and charge
+        # the sells this period's exit causes.
+        next_signal = monthly_rebal[idx + 1]
+        next_picks = pick_cache.get(next_signal, [])
+        is_last = idx + 2 >= len(monthly_rebal)
+        if is_last or not next_picks:
+            next_basket = []
+        else:
+            next_basket = rotate_basket(policy, basket, gross_ret, stopped, next_picks, n_top)
+        survivors = set(basket) - stopped
+        sells = [s for s in survivors if s not in set(next_basket)]
+        cost += one_side * len(sells) / max(n_top, 1)
+
+        period_net = float(relative[-1] - 1.0) - cost
+        monthly_net.append(period_net)
+        curve_parts.append(pd.Series(equity * (relative - cost), index=dates))
+        equity *= 1.0 + period_net
+        prev_period_basket = basket
+        basket = next_basket if next_basket else None
+
+    curve = pd.concat(curve_parts)
+    curve = curve[~curve.index.duplicated(keep="last")]
+    benchmark = _benchmark_curve(bench, curve.index[0], curve.index[-1])
+    return {
+        "policy": policy,
+        "stop_loss": stop_loss,
+        "periods": len(monthly_net),
+        "metrics": _daily_metrics(curve, benchmark),
+        "avg_turnover": round(float(np.mean(turnovers[1:])), 3) if len(turnovers) > 1 else 1.0,
+        "total_stopped_names": n_stops,
+    }
+
+
+async def run_rotation_backtests(
+    policies: Iterable[str] = ("full_replace", "carry_winners", "carry_overlap"),
+    stop_loss: float = 0.10,
+) -> dict:
+    """A/B the monthly rotation policies on the saved production rebalances."""
+    await init_db()
+    run = await latest_run()
+    if not run or not run.rebalances:
+        raise RuntimeError("no saved backtest run; run the weekly backtest first")
+    monthly_rebal, pick_cache, symbols = _pick_cache_from_rebalances(
+        run.rebalances, pd.Timestamp(run.end).strftime("%Y-%m-%d")
+    )
+    panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
+    results = [
+        _run_rotation_policy(panel, monthly_rebal, pick_cache, policy, stop_loss, settings.backtest_top_n)
+        for policy in policies
+    ]
+    return {
+        "strategy_id": "momentum_breakout",
+        "top_n": settings.backtest_top_n,
+        "stop_loss": stop_loss,
+        "execution": "t_plus_1_close",
+        "pick_source": "saved_monthly_backtest_rebalances",
+        "results": results,
+    }
+
+
 async def snapshot_horizon_runs() -> dict:
     """Compute the full horizon × stop A/B and persist it as a HorizonRun.
 

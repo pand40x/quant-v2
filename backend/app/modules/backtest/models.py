@@ -75,6 +75,19 @@ class WeightAbRun(Document):
         indexes = [pymongo.IndexModel([("created_at", -1)])]
 
 
+class ResearchRun(Document):
+    """Generic research output (rotation A/B etc.): named JSON payloads so
+    one-off CLI experiments are readable via the API without new models."""
+
+    name: str
+    created_at: datetime
+    payload: dict = Field(default_factory=dict)
+
+    class Settings:
+        name = "research_runs"
+        indexes = [pymongo.IndexModel([("name", 1), ("created_at", -1)])]
+
+
 class CalibrationRun(Document):
     """Weight-calibration result: default vs optimized, train/test + walk-forward."""
 

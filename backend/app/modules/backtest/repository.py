@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun, WeightAbRun
+from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun, ResearchRun, WeightAbRun
 
 
 async def save_run(run: BacktestRun) -> str:
@@ -25,6 +25,15 @@ async def save_weight_ab(run: WeightAbRun) -> str:
 
 async def latest_weight_ab() -> WeightAbRun | None:
     return await WeightAbRun.find_all().sort("-created_at").first_or_none()
+
+
+async def save_research_run(run: ResearchRun) -> str:
+    await run.insert()
+    return str(run.id)
+
+
+async def latest_research_run(name: str) -> ResearchRun | None:
+    return await ResearchRun.find({"name": name}).sort("-created_at").first_or_none()
 
 
 async def latest_run() -> BacktestRun | None:

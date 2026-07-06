@@ -16,7 +16,7 @@ from app.modules.backtest.experiments import (
     run_underperformance_experiments,
 )
 from app.modules.backtest.horizon import run_horizon_backtests
-from app.modules.backtest.repository import latest_calibration, latest_horizon_run, latest_run, latest_weight_ab
+from app.modules.backtest.repository import latest_calibration, latest_horizon_run, latest_research_run, latest_run, latest_weight_ab
 from app.modules.fundamentals.repository import load_company_name_map
 from app.modules.market_data.repository import BENCHMARK, FX, load_panel, load_series
 from app.modules.market_data.yfinance_source import fetch_quote
@@ -527,6 +527,17 @@ async def weight_ab_latest():
     run = await latest_weight_ab()
     if run is None:
         raise HTTPException(404, "no weight A/B run yet")
+    d = run.model_dump(exclude={"id"})
+    if isinstance(d.get("created_at"), datetime):
+        d["created_at"] = pd.Timestamp(d["created_at"]).strftime("%Y-%m-%d %H:%M")
+    return _no_store_json(d)
+
+
+@router.get("/research/{name}/latest")
+async def research_latest(name: str = Path(..., min_length=1, max_length=64)):
+    run = await latest_research_run(name)
+    if run is None:
+        raise HTTPException(404, f"no research run named '{name}'")
     d = run.model_dump(exclude={"id"})
     if isinstance(d.get("created_at"), datetime):
         d["created_at"] = pd.Timestamp(d["created_at"]).strftime("%Y-%m-%d %H:%M")

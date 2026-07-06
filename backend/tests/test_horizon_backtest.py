@@ -119,3 +119,52 @@ def test_next_trading_day_skips_to_strictly_later_bar():
     cal = pd.DatetimeIndex(["2026-01-05", "2026-01-06", "2026-01-08"])
     assert str(_next_trading_day(cal, pd.Timestamp("2026-01-06")).date()) == "2026-01-08"
     assert _next_trading_day(cal, pd.Timestamp("2026-01-08")) is None
+
+
+def test_rotate_basket_policies():
+    from app.modules.backtest.horizon import rotate_basket
+
+    prev = ["AAA", "BBB", "CCC", "DDD"]
+    prev_ret = {"AAA": 0.12, "BBB": -0.03, "CCC": 0.05, "DDD": 0.20}
+    stopped = {"DDD"}  # profitable on paper but stopped mid-month → cash, never carried
+    new_picks = ["EEE", "AAA", "FFF", "GGG"]
+
+    # full_replace: the new list, period.
+    assert rotate_basket("full_replace", prev, prev_ret, stopped, new_picks, 4) == new_picks
+
+    # carry_winners: profitable un-stopped names (AAA, CCC) kept, slots
+    # refilled from the new ranked list in order (EEE, FFF — AAA dedup'd).
+    assert rotate_basket("carry_winners", prev, prev_ret, stopped, new_picks, 4) == [
+        "AAA", "CCC", "EEE", "FFF",
+    ]
+
+    # carry_overlap: only names still in the new list survive (AAA).
+    assert rotate_basket("carry_overlap", prev, prev_ret, stopped, new_picks, 4) == [
+        "AAA", "EEE", "FFF", "GGG",
+    ]
+
+    # No history → everyone starts fresh.
+    assert rotate_basket("carry_winners", None, {}, set(), new_picks, 4) == new_picks
+
+
+def test_rotation_policy_sim_carries_and_charges_only_changed_slots():
+    """2-period synthetic check: carry_winners keeps the winner (no re-buy
+    cost) and replaces the loser from the new list."""
+    from app.modules.backtest.horizon import _run_rotation_policy
+
+    days = pd.date_range("2026-01-05", periods=9, freq="D")
+    bench = pd.DataFrame({"adj_close": [100.0] * 9}, index=days)
+    up = pd.DataFrame({"adj_close": [100, 102, 104, 106, 108, 110, 112, 114, 116]}, index=days, dtype=float)
+    down = pd.DataFrame({"adj_close": [100, 99, 97, 96, 95, 94, 93, 92, 91]}, index=days, dtype=float)
+    fresh = pd.DataFrame({"adj_close": [50, 50, 50, 50, 50, 51, 52, 53, 54]}, index=days, dtype=float)
+    panel = {"XU100": bench, "UP": up, "DOWN": down, "NEW": fresh}
+
+    monthly = [days[0], days[4], days[8]]
+    cache = {days[0]: ["UP", "DOWN"], days[4]: ["NEW", "UP"]}
+
+    out = _run_rotation_policy(panel, monthly, cache, "carry_winners", 0.10, 2)
+
+    assert out["policy"] == "carry_winners"
+    assert out["periods"] == 2
+    # Period-2 basket = UP (carried winner) + NEW (refill) → turnover 0.5.
+    assert out["avg_turnover"] == 0.5

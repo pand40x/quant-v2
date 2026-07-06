@@ -133,6 +133,29 @@ def weight_ab(
     typer.echo(_json.dumps(out, ensure_ascii=False))
 
 
+@app.command("rotation-ab")
+def rotation_ab():
+    """A/B monthly rotation policies: full_replace vs carry_winners vs
+    carry_overlap (all with the -10% close stop, t+1 fills). Saves a
+    ResearchRun named 'rotation_ab'; GET /api/research/rotation_ab/latest."""
+    import json as _json
+    from datetime import UTC, datetime
+
+    from app.modules.backtest.horizon import run_rotation_backtests
+    from app.modules.backtest.models import ResearchRun
+    from app.modules.backtest.repository import save_research_run
+
+    async def _run():
+        payload = await run_rotation_backtests()
+        await save_research_run(
+            ResearchRun(name="rotation_ab", created_at=datetime.now(UTC), payload=payload)
+        )
+        return payload
+
+    out = asyncio.run(_run())
+    typer.echo(_json.dumps(out, ensure_ascii=False))
+
+
 @app.command("backtest-diagnostics")
 def backtest_diagnostics():
     """Print latest monthly/yearly BIST-vs-strategy diagnostics."""
