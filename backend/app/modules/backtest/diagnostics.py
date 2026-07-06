@@ -467,14 +467,22 @@ def build_underperform_research(
         if idx + 1 >= len(dates):
             continue
         t_next = dates[idx + 1]
+        # t+1 execution — mirror engine.py so pick-level returns reconcile
+        # with the stored month returns (bench calendar drives the shift).
+        from app.modules.backtest.engine import _next_trading_day
+        from app.modules.market_data.repository import BENCHMARK
+
+        bench_idx = panel[BENCHMARK].index if BENCHMARK in panel else None
+        d_enter = (_next_trading_day(bench_idx, t) or t) if bench_idx is not None else t
+        d_exit = (_next_trading_day(bench_idx, t_next) or t_next) if bench_idx is not None else t_next
         scored = run_at(dict(panel), dict(sector_of), list(candidates), t)
         picks = select_sector_aware(scored, top_n, sector_cap)
 
         pick_rows: list[dict] = []
         for pick in picks:
             df = panel.get(pick.symbol)
-            entry = _price_at(df, t)
-            exit_ = _price_at(df, t_next)
+            entry = _price_at(df, d_enter)
+            exit_ = _price_at(df, d_exit)
             ret = (exit_ / entry - 1.0 - round_trip_cost) if entry and exit_ and entry > 0 else 0.0
             top_scores = top_factor_scores(getattr(pick, "scores", {}), 3, scoring_ids)
             pick_rows.append(

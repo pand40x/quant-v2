@@ -105,5 +105,16 @@ def pct_return(series: pd.Series, window: int) -> float:
 
 
 def monthly_resample(adj_close: pd.Series) -> pd.Series:
-    """Business month-end series for momentum factors."""
-    return adj_close.resample("BME").last().dropna()
+    """Business month-end series for momentum factors — COMPLETED months only.
+
+    The trailing resample bucket covers the in-progress month; keeping it
+    silently turns 12-1 momentum into 12-0 at month-start rebalances (the
+    skip month — short-term reversal — is the whole point of the factor).
+    Edge case: when a month's last trade predates the BME label (holiday),
+    that complete month is also dropped and the skip spans ~1 month + a few
+    days — far closer to the definition than the 1-day skip this prevents.
+    """
+    m = adj_close.resample("BME").last().dropna()
+    if len(m) and adj_close.index[-1] < m.index[-1]:
+        m = m.iloc[:-1]
+    return m

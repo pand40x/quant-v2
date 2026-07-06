@@ -21,7 +21,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.core.db import init_db
-from app.modules.backtest.engine import _price_at, _rebalance_dates
+from app.modules.backtest.engine import _next_trading_day, _price_at, _rebalance_dates
 from app.modules.backtest.metrics import beta_alpha, metrics_from_monthly
 from app.modules.fundamentals.repository import load_fundamentals_view
 from app.modules.market_data.repository import BENCHMARK
@@ -125,6 +125,12 @@ async def _precompute(
     frames: list[Frame] = []
     for i in range(len(rebal) - 1):
         t, t_next = rebal[i], rebal[i + 1]
+        # t+1 execution — same convention as engine.py: the signal needs
+        # day-t's close, so fwd_ret (the calibration label) must be measured
+        # from the NEXT trading day's close. Filling at t inflates momentum
+        # labels via the overnight drift and biases every adoption gate.
+        d_enter = _next_trading_day(bench.index, t) or t
+        d_exit = _next_trading_day(bench.index, t_next) or t_next
         fmap = await load_fundamentals_view(t.to_pydatetime()) if with_fundamentals else None
         scored = run_at(panel, sector_of, candidates, t, fundamentals_map=fmap)
         if not scored:
@@ -133,8 +139,8 @@ async def _precompute(
         rows, atr, secs, syms, fwd = [], [], [], [], []
         for ss in scored:
             df = panel.get(ss.symbol)
-            entry = _price_at(df, t) if df is not None else None
-            exit_ = _price_at(df, t_next) if df is not None else None
+            entry = _price_at(df, d_enter) if df is not None else None
+            exit_ = _price_at(df, d_exit) if df is not None else None
             if not (entry and exit_ and entry > 0):
                 continue
             rows.append([ss.scores.get(a, np.nan) for a in algo_ids])
@@ -146,7 +152,7 @@ async def _precompute(
             continue
         sec_codes = np.unique(secs, return_inverse=True)[1]
         sym_codes = np.argsort(np.argsort(np.array(syms)))  # rank → alphabetical tie-break
-        b_e, b_x = _price_at(bench, t), _price_at(bench, t_next)
+        b_e, b_x = _price_at(bench, d_enter), _price_at(bench, d_exit)
         b_ret = (b_x / b_e - 1.0) if b_e and b_x else 0.0
         frames.append(
             Frame(

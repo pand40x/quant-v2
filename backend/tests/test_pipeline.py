@@ -78,3 +78,48 @@ def test_runner_applies_production_atr_soft_penalty(monkeypatch):
     assert by_symbol["LOW_ATR"].combined_score == 80.0
     assert by_symbol["HIGH_ATR"].combined_score == 77.0  # 80 - (6.0-5.5)*6.0
     assert "atr_score_penalty" in by_symbol["HIGH_ATR"].veto_reasons
+
+
+def test_momentum_rank_uses_raw_return_not_clipped_score():
+    """Two stocks both past the +50% clip (score exactly 100): the one with
+    the far larger raw 12-1 return must out-rank the alphabetically-earlier
+    one. Before the fix the saturated block sorted by ticker name."""
+    bench = _frame(n=500, drift=0.0005, seed=99)
+    # AAA gets the EXTREME return, BBB the modest one — under the old code
+    # both clip to score 100 and the (value, symbol) tie-break hands the
+    # alphabetically-later BBB the higher percentile. The raw-feature rank
+    # must give AAA the top spot.
+    ctxs = [
+        SymbolContext(symbol="AAA", prices=_frame(drift=0.0060, seed=1), at=bench.index[-1], benchmark=bench),
+        SymbolContext(symbol="BBB", prices=_frame(drift=0.0025, seed=2), at=bench.index[-1], benchmark=bench),
+        SymbolContext(symbol="CCC", prices=_frame(drift=0.0000, seed=3), at=bench.index[-1], benchmark=bench),
+    ]
+    out = run_strategy(ctxs, MOMENTUM_BREAKOUT)
+    by_sym = {s.symbol: s for s in out}
+    mom_aaa = by_sym["AAA"].features["mom_12_1"]
+    mom_bbb = by_sym["BBB"].features["mom_12_1"]
+    assert mom_bbb > 0.5 and mom_aaa > mom_bbb  # both clipped at score level
+    # Percentile (stored back into scores) must follow the raw return order.
+    assert by_sym["AAA"].scores["momentum_12_1"] > by_sym["BBB"].scores["momentum_12_1"]
+
+
+def test_momentum_12_1_skips_the_most_recent_completed_month():
+    """A huge rally confined to the most recent month must NOT enter 12-1
+    momentum when computed at the following month's start (the backtest's
+    rebalance day). Before the fix the partial-month bucket made iloc[-2]
+    'yesterday' → 12-0 momentum."""
+    idx = pd.date_range("2024-01-01", "2026-07-01", freq="B")
+    close = pd.Series(100.0, index=idx)
+    rally = (idx >= "2026-06-01") & (idx <= "2026-06-30")
+    close[rally] = 300.0  # +200% rally entirely inside June 2026
+    close[idx > "2026-06-30"] = 300.0
+    df = pd.DataFrame(
+        {"open": close, "high": close, "low": close, "close": close,
+         "adj_close": close, "volume": 1e6},
+        index=idx,
+    )
+    at = pd.Timestamp("2026-07-01")  # first trading day: rebalance fires here
+    ctx = SymbolContext(symbol="X", prices=df[df.index <= at], at=at)
+    res = Momentum12_1().compute(ctx)
+    # Skip-month excludes June's rally: numerator = May close (100) → mom ≈ 0.
+    assert res.features["mom_12_1"] == 0.0

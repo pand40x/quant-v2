@@ -234,3 +234,14 @@ def test_top_factor_scores_can_filter_to_scoring_algorithms():
         {"algo": "momentum_12_1", "avg_score": 80.0},
         {"algo": "trend_leaders", "avg_score": 60.0},
     ]
+
+
+def test_metrics_max_drawdown_measures_from_initial_capital():
+    from app.modules.backtest.metrics import metrics_from_monthly, sortino_calmar
+
+    # Drawdown starting at period 1 must be measured from capital (1.0).
+    m = metrics_from_monthly([-0.20, 0.30], years=1.0)
+    assert m["max_drawdown"] == -0.2
+
+    sc = sortino_calmar([-0.20, 0.30], years=1.0)
+    assert sc["calmar"] != 0.0  # was zeroed when max_dd read 0.0

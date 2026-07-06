@@ -111,6 +111,21 @@ istatistiksel olarak zayıf. Detay: docs/REPORT-PHASE2.md, docs/REPORT-PHASE3-ex
   backtest %73.8→**%83.3** CAGR / 1.90→**2.11** Sharpe / −%20.6→**−%17.2** maks-düşüş, etiketler sağlam
   (max combined ~72, dağılım normal). DIAGNOSTİK artık **11 gözlem faktörü.** docs/BRIEFING-QUANT-METHODS.md §7.
 
+## Faz 6b (2026-07-06): motor denetimi düzeltmeleri (4 kritik)
+- **Kesitsel rank HAM feature üzerinden:** momentum_12_1 skoru +%50'de 100'e
+  kırpılır; kırpılmış skoru ranklamak doymuş bloğu ALFABETİK sıralıyordu
+  (BIST'te blok büyük). `runner.py` artık `mom_12_1` / `resid_mom_12_1`
+  feature'larını ranklıyor. Skoru ranklamaya geri DÖNME.
+- **12-1 gerçekten son ayı atlar:** `monthly_resample` yarım kalan cari ay
+  kovasını düşürür — önceden ay-başı rebalance'larda faktör 12-0'a dönüşüyordu
+  (iloc[-2] = dünkü kapanış). Tatil-sonu edge'i docstring'de.
+- **Kalibrasyon + diagnostics t+1 dolum:** `_precompute` fwd_ret etiketi ve
+  underperform pick-return'leri artık motorla aynı t+1 konvansiyonunda.
+  2026-07-06 ÖNCESİ tüm calibration_runs bias'lı dolumla üretildi — eski
+  koşularla yeni koşuları karşılaştırma.
+- **MaxDD başlangıç sermayesinden:** `metrics.py` eğrisinin başına 1.0 eklendi
+  (ilk dönemde başlayan düşüş artık sayılıyor; Calmar da düzeldi).
+
 ## Faz 6 (2026-07-06): t+1 fill + yapışkan stop + dinamik kanıt
 - **t+1 execution:** sinyal 18:55'te t kapanışından üretilir; DOLUM ertesi işlem
   gününün kapanışıdır (`engine._next_trading_day`; horizon da aynı). Aynı-gün

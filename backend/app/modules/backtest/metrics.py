@@ -18,7 +18,10 @@ def metrics_from_monthly(monthly: list[float], years: float) -> dict[str, float]
     vol_ann = std_m * math.sqrt(12)
     sharpe = (mean_m / std_m) * math.sqrt(12) if std_m > 0 else 0.0
 
-    curve = np.cumprod(1.0 + arr) if n else np.array([1.0])
+    # Leading 1.0 = starting capital; without it a drawdown that begins in
+    # period 1 is measured from the already-fallen level ([-0.20, +0.30]
+    # would report max_dd = 0.0 instead of -0.20).
+    curve = np.concatenate(([1.0], np.cumprod(1.0 + arr))) if n else np.array([1.0])
     roll_max = np.maximum.accumulate(curve)
     max_dd = float((curve / roll_max - 1.0).min()) if n else 0.0
     win_rate = float((arr > 0).mean()) if n else 0.0
@@ -54,7 +57,7 @@ def sortino_calmar(monthly: list[float], years: float) -> dict[str, float]:
 
     eq = float(np.prod(1.0 + arr))
     cagr = eq ** (1.0 / years) - 1.0 if eq > 0 and years > 0 else -1.0
-    curve = np.cumprod(1.0 + arr)
+    curve = np.concatenate(([1.0], np.cumprod(1.0 + arr)))  # see metrics_from_monthly
     roll_max = np.maximum.accumulate(curve)
     max_dd = float((curve / roll_max - 1.0).min())
     calmar = (cagr / abs(max_dd)) if max_dd < 0 else 0.0

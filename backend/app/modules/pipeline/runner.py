@@ -98,7 +98,11 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
         ss.take_profit = ss.features.get("take_profit")
         raw_scores[ctx.symbol] = scores
         if MOMENTUM_ID in scores:
-            momentum_raw.append((scores[MOMENTUM_ID], ctx.symbol))
+            # Rank the RAW 12-1 return, not the clipped 0-100 score: every
+            # stock past +50%/12m clips to exactly 100, and rank ties break
+            # alphabetically — on TRY-nominal BIST that block is large, so
+            # the top of the heaviest factor would sort by ticker name.
+            momentum_raw.append((ss.features.get("mom_12_1", scores[MOMENTUM_ID]), ctx.symbol))
         results[ctx.symbol] = ss
 
     # --- Phase 2: cross-sectional rank (replace absolute score with percentile) ---
@@ -119,11 +123,15 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
             if parts:
                 raw_scores[s][VALUE_ID] = sum(parts) / len(parts)
 
-    # residual_momentum: single-signal cross-sectional percentile (its absolute
-    # score is monotonic in the raw residual, so ranking the score == ranking it).
+    # residual_momentum: single-signal cross-sectional percentile on the RAW
+    # residual — the 0-100 score clips at |z|=2, and the clipped tail is
+    # exactly where ranking matters (same defect class as momentum above).
     res_syms = [s for s in raw_scores if RESIDUAL_ID in raw_scores[s]]
     if res_syms:
-        res_rank = _xs_percentile([(raw_scores[s][RESIDUAL_ID], s) for s in res_syms])
+        res_rank = _xs_percentile([
+            (results[s].features.get("resid_mom_12_1", raw_scores[s][RESIDUAL_ID]), s)
+            for s in res_syms
+        ])
         for s in res_syms:
             raw_scores[s][RESIDUAL_ID] = res_rank[s]
 
