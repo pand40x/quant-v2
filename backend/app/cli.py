@@ -156,6 +156,29 @@ def rotation_ab():
     typer.echo(_json.dumps(out, ensure_ascii=False))
 
 
+@app.command("stop-cash-ab")
+def stop_cash_ab(ppf_annual: float = typer.Option(0.45, help="PPF net annual yield assumption")):
+    """A/B: mid-month stop proceeds idle vs parked in a money-market fund
+    (PPF) with T+2 equity settlement (and T+0 as the theoretical bound).
+    Saves ResearchRun 'stop_cash_ab'; GET /api/research/stop_cash_ab/latest."""
+    import json as _json
+    from datetime import UTC, datetime
+
+    from app.modules.backtest.horizon import run_stop_cash_backtests
+    from app.modules.backtest.models import ResearchRun
+    from app.modules.backtest.repository import save_research_run
+
+    async def _run():
+        payload = await run_stop_cash_backtests(ppf_annual=ppf_annual)
+        await save_research_run(
+            ResearchRun(name="stop_cash_ab", created_at=datetime.now(UTC), payload=payload)
+        )
+        return payload
+
+    out = asyncio.run(_run())
+    typer.echo(_json.dumps(out, ensure_ascii=False))
+
+
 @app.command("backtest-diagnostics")
 def backtest_diagnostics():
     """Print latest monthly/yearly BIST-vs-strategy diagnostics."""

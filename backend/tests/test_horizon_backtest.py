@@ -168,3 +168,32 @@ def test_rotation_policy_sim_carries_and_charges_only_changed_slots():
     assert out["periods"] == 2
     # Period-2 basket = UP (carried winner) + NEW (refill) → turnover 0.5.
     assert out["avg_turnover"] == 0.5
+
+
+def test_sleeve_path_ppf_grows_stop_cash_after_settlement():
+    """Stop proceeds start compounding in the PPF only after T+2 settlement;
+    idle mode (ppf_daily=0) stays frozen — the legacy behavior."""
+    dates = pd.date_range("2026-01-01", periods=8, freq="D")
+    prices = pd.DataFrame(
+        {"adj_close": [100.0, 96.0, 89.0, 90.0, 91.0, 92.0, 93.0, 94.0]}, index=dates
+    )
+
+    frozen, stop_date = _sleeve_path(prices, dates, dates[0], dates[-1], 0.10, 0.0)
+    assert stop_date == "2026-01-03"
+    assert frozen[-1] == frozen[2] == 0.89  # idle cash: flat at the stop close
+
+    daily = (1.0 + 0.45) ** (1.0 / 252.0) - 1.0
+    grown, _ = _sleeve_path(
+        prices, dates, dates[0], dates[-1], 0.10, 0.0,
+        ppf_daily=daily, ppf_settle_bars=2,
+    )
+    # Stop at index 2; settlement T+2 → accrual starts at index 5.
+    assert grown[3] == grown[4] == 0.89          # cash in transit, no yield
+    assert abs(grown[5] - 0.89 * (1 + daily)) < 1e-12
+    assert abs(grown[7] - 0.89 * (1 + daily) ** 3) < 1e-12
+
+    instant, _ = _sleeve_path(
+        prices, dates, dates[0], dates[-1], 0.10, 0.0,
+        ppf_daily=daily, ppf_settle_bars=0,
+    )
+    assert instant[-1] > grown[-1]  # T+0 bound beats T+2

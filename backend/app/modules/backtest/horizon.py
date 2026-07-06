@@ -47,7 +47,17 @@ def _sleeve_path(
     exit_date: pd.Timestamp,
     stop_loss: float | None,
     one_side_cost: float,
+    ppf_daily: float = 0.0,
+    ppf_settle_bars: int = 2,
 ) -> tuple[np.ndarray, str | None]:
+    """Daily relative-value path of one position (see module docstring).
+
+    `ppf_daily` > 0 parks the post-stop cash in a money-market fund (PPF):
+    the frozen stop proceeds start compounding `ppf_settle_bars` trading
+    days after the stop sale (BIST equity settlement is T+2 — the sale
+    proceeds only become investable cash then; PPF redemption is T+0 so
+    the next rebalance is unaffected). ppf_daily=0 = legacy idle cash.
+    """
     entry = _series_price_at(df, entry_date)
     if entry is None or entry <= 0:
         return np.ones(len(dates), dtype=float), None
@@ -61,10 +71,19 @@ def _sleeve_path(
             stop_date = pd.Timestamp(hit.index[0])
             stop_value = float(hit["adj_close"].iloc[0]) / entry - 2.0 * one_side_cost
 
+    stop_pos: int | None = None
+    if stop_date is not None:
+        later = np.flatnonzero(dates >= stop_date)
+        stop_pos = int(later[0]) if len(later) else None
+
     values: list[float] = []
-    for d in dates:
+    for i, d in enumerate(dates):
         if stop_date is not None and d >= stop_date and stop_value is not None:
-            values.append(stop_value)
+            grown = stop_value
+            if ppf_daily > 0.0 and stop_pos is not None:
+                ppf_bars = max(0, i - stop_pos - ppf_settle_bars)
+                grown = stop_value * (1.0 + ppf_daily) ** ppf_bars
+            values.append(grown)
             continue
         price = _series_price_at(df, d)
         rel = (price / entry) if price and price > 0 else 1.0
@@ -293,6 +312,8 @@ def _run_rotation_policy(
     policy: str,
     stop_loss: float,
     n_top: int,
+    ppf_annual: float = 0.0,
+    ppf_settle_bars: int = 2,
 ) -> dict:
     """Monthly sim where the NEXT basket depends on this month's outcomes.
 
@@ -336,7 +357,11 @@ def _run_rotation_policy(
                 sleeves.append(np.ones(len(dates), dtype=float))
                 gross_ret[symbol] = 0.0
                 continue
-            path, stop_date = _sleeve_path(df, dates, entry_date, exit_date, stop_loss, 0.0)
+            path, stop_date = _sleeve_path(
+                df, dates, entry_date, exit_date, stop_loss, 0.0,
+                ppf_daily=(1.0 + ppf_annual) ** (1.0 / 252.0) - 1.0 if ppf_annual > 0 else 0.0,
+                ppf_settle_bars=ppf_settle_bars,
+            )
             if stop_date is not None:
                 stopped.add(symbol)
             sleeves.append(path)
@@ -377,6 +402,8 @@ def _run_rotation_policy(
     return {
         "policy": policy,
         "stop_loss": stop_loss,
+        "ppf_annual": ppf_annual,
+        "ppf_settle_bars": ppf_settle_bars,
         "periods": len(monthly_net),
         "metrics": _daily_metrics(curve, benchmark),
         "avg_turnover": round(float(np.mean(turnovers[1:])), 3) if len(turnovers) > 1 else 1.0,
@@ -405,6 +432,42 @@ async def run_rotation_backtests(
         "strategy_id": "momentum_breakout",
         "top_n": settings.backtest_top_n,
         "stop_loss": stop_loss,
+        "execution": "t_plus_1_close",
+        "pick_source": "saved_monthly_backtest_rebalances",
+        "results": results,
+    }
+
+
+async def run_stop_cash_backtests(ppf_annual: float = 0.45) -> dict:
+    """A/B the treatment of mid-month stop proceeds under the production
+    rotation (full basket replacement): idle 0% vs PPF with T+2 settlement
+    vs PPF with T+0 (theoretical upper bound if settlement were instant)."""
+    await init_db()
+    run = await latest_run()
+    if not run or not run.rebalances:
+        raise RuntimeError("no saved backtest run; run the weekly backtest first")
+    monthly_rebal, pick_cache, symbols = _pick_cache_from_rebalances(
+        run.rebalances, pd.Timestamp(run.end).strftime("%Y-%m-%d")
+    )
+    panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
+    variants = [
+        ("idle_cash", 0.0, 2),
+        ("ppf_t_plus_2", ppf_annual, 2),
+        ("ppf_t_plus_0", ppf_annual, 0),
+    ]
+    results = []
+    for label, rate, settle in variants:
+        r = _run_rotation_policy(
+            panel, monthly_rebal, pick_cache, "full_replace",
+            0.10, settings.backtest_top_n, ppf_annual=rate, ppf_settle_bars=settle,
+        )
+        r["variant"] = label
+        results.append(r)
+    return {
+        "strategy_id": "momentum_breakout",
+        "top_n": settings.backtest_top_n,
+        "stop_loss": 0.10,
+        "ppf_annual_assumption": ppf_annual,
         "execution": "t_plus_1_close",
         "pick_source": "saved_monthly_backtest_rebalances",
         "results": results,
