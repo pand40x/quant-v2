@@ -19,7 +19,7 @@ function wrap(ui: ReactElement) {
 
 const sample = {
   date: '2026-05-11',
-  rows: [
+  signals: [
     { symbol: 'GARAN', combined_score: 87, label: 'STRONG_BUY', last_price: 124.30, stop_loss: 116.80, scores: { momentum: 92 }, features: { mom_12_1: 0.25, rsi: 58 }, veto_reasons: [], regime: 'BULL',
       sector: 'Banka', return_1d: 0.024, return_5d: 0.082, return_1m: 0.146 },
     { symbol: 'ASELS', combined_score: 81, label: 'STRONG_BUY', last_price: 64.85, stop_loss: 60.10, scores: { momentum: 85 }, features: { rsi: 62 }, veto_reasons: [], regime: 'BULL',

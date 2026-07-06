@@ -87,15 +87,16 @@ export function buildLiveBasketStats(
     const stoppedOut = pick.stopped_out === true && stopPrice !== null
     // A stop-sold position is CASH at the stop price for the rest of the
     // month — its value must not ride the live quote back up (or down).
-    const currentPrice = stoppedOut
-      ? stopPrice
-      : quote?.price ?? finiteNumber(pick.last_price) ?? entryPrice
+    // Without a live quote the honest value is UNKNOWN: totals carry the
+    // position at cost (neutral) and the row shows "veri yok" instead of a
+    // fake P&L off the weeks-old opening-snapshot close.
+    const currentPrice = stoppedOut ? stopPrice : quote?.price ?? null
     const targetTl = capital * (finiteNumber(pick.target_weight) ?? (picks.length ? 1 / picks.length : 0))
     const lots = entryPrice && entryPrice > 0 ? Math.floor(targetTl / entryPrice) : 0
     const entryCostTl = lots * (entryPrice ?? 0)
-    const marketValueTl = lots * (currentPrice ?? 0)
+    const marketValueTl = lots * (currentPrice ?? entryPrice ?? 0)
     const pnlTl = marketValueTl - entryCostTl
-    const pnlPct = entryCostTl > 0 ? pnlTl / entryCostTl : null
+    const pnlPct = currentPrice !== null && entryCostTl > 0 ? pnlTl / entryCostTl : null
     const dayPnl = stoppedOut ? null : dailyPnl(lots, currentPrice, quote)
     const stopDistancePct = !stoppedOut && currentPrice && stopPrice && stopPrice > 0
       ? currentPrice / stopPrice - 1

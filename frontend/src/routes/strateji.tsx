@@ -310,7 +310,7 @@ function AllocationPanel({
   const targetWeight = data.picks[0]?.target_weight ?? 0
   const targetPerName = capital * targetWeight
   const estimatedUsed = data.picks.reduce((sum, pick) => {
-    const price = livePrice(pick, quotes)
+    const price = planPrice(pick, quotes)
     if (!price || price <= 0) return sum
     return sum + Math.floor(targetPerName / price) * price
   }, 0)
@@ -762,7 +762,8 @@ function BasketTable({
     const price = livePrice(pick, quotes)
     const entry = pick.entry_price ?? pick.last_price
     const targetTl = capital * (pick.target_weight || targetWeight)
-    const lots = price && price > 0 ? Math.floor(targetTl / price) : null
+    const anchor = planPrice(pick, quotes)
+    const lots = anchor && anchor > 0 ? Math.floor(targetTl / anchor) : null
     const move = price && entry ? price / entry - 1 : null
     const status = stopStatus(price, pick.stop_price)
     return { pick, quote, price, entry, targetTl, lots, move, status }
@@ -1179,7 +1180,15 @@ function formatQuoteTs(value: string | null): string {
 }
 
 function livePrice(pick: MonthlyStrategyPick, quotes: Record<string, LiveQuote>): number | null {
-  return quotes[pick.symbol]?.price ?? pick.last_price ?? pick.entry_price ?? null
+  // Live means live: without a quote return null so consumers render "veri
+  // yok" instead of pricing the position off the (possibly weeks-old)
+  // opening-snapshot close.
+  return quotes[pick.symbol]?.price ?? null
+}
+
+/** Planning price for lot/allocation math — any reasonable anchor will do. */
+function planPrice(pick: MonthlyStrategyPick, quotes: Record<string, LiveQuote>): number | null {
+  return quotes[pick.symbol]?.price ?? pick.entry_price ?? pick.last_price ?? null
 }
 
 function stopStatus(price: number | null, stop: number | null): { label: string; tone: string } {

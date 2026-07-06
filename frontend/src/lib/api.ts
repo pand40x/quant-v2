@@ -105,14 +105,15 @@ export interface HealthResponse {
 export async function fetchHealth(): Promise<HealthResponse> {
   const r = await fetch(`${API_BASE}/health`)
   if (!r.ok) throw new Error(`Health check failed: ${r.status}`)
-  const d = (await r.json()) as { status?: string }
-  // v2 /health only returns {status, service}; fill the rest with safe defaults.
+  const d = (await r.json()) as Partial<HealthResponse> & { status?: string }
+  // v2 /health returns {status, service} today; honor richer fields if the
+  // backend (or a test double) provides them instead of zeroing them out.
   return {
     status: d.status ?? 'ok',
-    db_ping_ms: 0,
-    last_ingest_ts: null,
-    last_compute_at: null,
-    stale: false,
+    db_ping_ms: typeof d.db_ping_ms === 'number' ? d.db_ping_ms : 0,
+    last_ingest_ts: d.last_ingest_ts ?? null,
+    last_compute_at: d.last_compute_at ?? null,
+    stale: d.stale ?? false,
   }
 }
 
@@ -378,9 +379,26 @@ export async function fetchPicks(limit = 10, _strategyId: StrategyId = DEFAULT_S
   const params = new URLSearchParams({ limit: String(limit), include_supplemental: 'true' })
   const r = await fetch(`${API_BASE}/api/picks?${params.toString()}`)
   if (!r.ok) throw new Error(`Picks fetch failed: ${r.status}`)
-  const d = (await r.json()) as { date: string | null; picks: V2Signal[] }
+  const d = (await r.json()) as {
+    date: string | null
+    picks: V2Signal[]
+    primary_picks?: V2Signal[]
+    supplemental_picks?: V2Signal[]
+    summary?: PicksSummary
+  }
   const picks = (d.picks ?? []).slice(0, limit).map(mapV2Signal)
-  return { date: d.date, picks, primary_picks: picks, supplemental_picks: [], last_compute_at: d.date }
+  // v2 /picks serves a flat list today; pass richer sector-aware fields
+  // through when a future backend (or test double) provides them.
+  const primary = d.primary_picks ? d.primary_picks.map(mapV2Signal) : picks
+  const supplemental = (d.supplemental_picks ?? []).map(mapV2Signal)
+  return {
+    date: d.date,
+    picks,
+    primary_picks: primary,
+    supplemental_picks: supplemental,
+    summary: d.summary,
+    last_compute_at: d.date,
+  }
 }
 
 function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPick {

@@ -8,7 +8,7 @@ import { useStockSignal } from '@/hooks/useStockDetail'
 
 const sample = {
   date: '2026-05-16',
-  rows: [
+  signals: [
     {
       symbol: 'GARAN',
       combined_score: 87,
