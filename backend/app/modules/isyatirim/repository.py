@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
+
+from pymongo import UpdateOne
 
 from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
 
@@ -8,6 +10,102 @@ _FIN_FIELDS = [
     "net_income", "total_revenue", "gross_profit", "total_assets", "current_assets",
     "current_liabilities", "total_liabilities", "long_term_debt", "operating_cash_flow", "equity",
 ]
+
+
+async def upsert_foreign_snapshots(rows: list[dict]) -> int:
+    if not rows:
+        return 0
+    collection = ForeignRatioSnapshot.get_pymongo_collection()
+    await collection.bulk_write(
+        [
+            UpdateOne(
+                {"symbol": row["symbol"], "date": row["date"]},
+                {"$set": row},
+                upsert=True,
+            )
+            for row in rows
+        ],
+        ordered=False,
+    )
+    return len(rows)
+
+
+async def backfill_latest_foreign_snapshot() -> tuple[datetime | None, int]:
+    """Reconstruct one-week/month history without exposing Mongo operations to ingest."""
+    collection = ForeignRatioSnapshot.get_pymongo_collection()
+    latest = await collection.find_one({}, sort=[("date", -1)])
+    if not latest:
+        return None, 0
+
+    base = latest["date"]
+    rows = await collection.find({"date": base}).to_list(length=None)
+    dates = ((base - timedelta(days=7), "chg_1w"), (base - timedelta(days=30), "chg_1m"))
+    operations = []
+    for row in rows:
+        foreign_ratio = row.get("foreign_ratio")
+        if foreign_ratio is None:
+            continue
+        for target_date, change_key in dates:
+            change = row.get(change_key)
+            if change is None:
+                continue
+            reconstructed = {
+                "symbol": row["symbol"],
+                "date": target_date,
+                "foreign_ratio": round(foreign_ratio - change, 4),
+                "chg_1w": None,
+                "chg_1m": None,
+            }
+            operations.append(
+                UpdateOne(
+                    {"symbol": row["symbol"], "date": target_date},
+                    {"$setOnInsert": reconstructed},
+                    upsert=True,
+                )
+            )
+    if operations:
+        await collection.bulk_write(operations, ordered=False)
+    return base, len(operations)
+
+
+async def upsert_capital_events(rows: list[dict]) -> int:
+    if not rows:
+        return 0
+    collection = CapitalEvent.get_pymongo_collection()
+    await collection.bulk_write(
+        [
+            UpdateOne(
+                {
+                    "symbol": row["symbol"],
+                    "event_date": row["event_date"],
+                    "kind": row["kind"],
+                },
+                {"$set": row},
+                upsert=True,
+            )
+            for row in rows
+        ],
+        ordered=False,
+    )
+    return len(rows)
+
+
+async def upsert_isy_financials(rows: list[dict]) -> int:
+    if not rows:
+        return 0
+    collection = IsyFinancials.get_pymongo_collection()
+    await collection.bulk_write(
+        [
+            UpdateOne(
+                {"symbol": row["symbol"], "fiscal_year": row["fiscal_year"]},
+                {"$set": row},
+                upsert=True,
+            )
+            for row in rows
+        ],
+        ordered=False,
+    )
+    return len(rows)
 
 
 async def load_foreign_map(at: datetime | None = None) -> dict[str, dict]:

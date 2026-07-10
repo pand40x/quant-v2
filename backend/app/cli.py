@@ -22,7 +22,7 @@ def ingest_prices(period: str = "5y"):
     from app.core.db import init_db
     from app.modules.market_data.ingest import ingest_prices as _ip
     from app.modules.market_data.repository import BENCHMARK, FX
-    from app.modules.universe.seed import scoring_universe
+    from app.modules.universe.repository import scoring_universe
 
     async def _run():
         await init_db()
@@ -208,7 +208,10 @@ def backtest_research():
 
     from app.core.config import settings
     from app.core.db import init_db
-    from app.modules.backtest.diagnostics import build_diagnostics_payload, build_underperform_research
+    from app.modules.backtest.diagnostics import (
+        build_diagnostics_payload,
+        build_underperform_research,
+    )
     from app.modules.backtest.repository import latest_run
     from app.modules.market_data.repository import BENCHMARK, FX
     from app.modules.pipeline.engine import load_full_panel

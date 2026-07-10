@@ -10,8 +10,8 @@ from app.modules.market_data.corporate_actions import back_adjust
 from app.modules.market_data.repository import BENCHMARK, FX
 from app.modules.market_data.synthetic_sectors import build_sector_indices
 from app.modules.market_data.yfinance_source import fetch_ohlcv
-from app.modules.universe.repository import all_sectors
-from app.modules.universe.seed import load_seeds, scoring_universe
+from app.modules.universe.repository import all_sectors, scoring_universe
+from app.modules.universe.seed import load_seeds
 
 
 async def ingest_prices(symbols: list[str], period: str = "5y") -> dict:

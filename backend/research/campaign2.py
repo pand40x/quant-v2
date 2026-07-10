@@ -9,7 +9,6 @@ Run from backend/:  uv run python -m research.campaign2
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 from dataclasses import replace
 from pathlib import Path

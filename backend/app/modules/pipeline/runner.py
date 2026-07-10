@@ -13,9 +13,9 @@ from app.modules.algorithms.base import SymbolContext
 from app.modules.algorithms.regime import classify_regime
 from app.modules.algorithms.registry import BY_ID
 from app.modules.health.engine import compute_health
-from app.modules.strategy.risk_adjustments import apply_atr_score_penalty
 from app.modules.strategy.combiners import combine_missing_as_zero
 from app.modules.strategy.config import StrategyConfig
+from app.modules.strategy.risk_adjustments import apply_atr_score_penalty
 
 MOMENTUM_ID = "momentum_12_1"
 VALUE_ID = "value_composite"
@@ -64,6 +64,151 @@ def _suggest_size(label: str, atr_pct: float | None, regime: Regime) -> float:
     return round(min(base, settings.max_position_pct), 4)
 
 
+def _compute_symbol(
+    ctx: SymbolContext,
+    regime: Regime,
+    algo_ids: list[str],
+) -> tuple[ScoredSymbol, dict[str, float], tuple[float, str] | None]:
+    scored = ScoredSymbol(symbol=ctx.symbol, sector=ctx.sector, regime=regime.value)
+    close = ctx.prices["close"]
+    scored.last_price = float(close.iloc[-1])
+    scored.return_1d = _safe_ret(close, 1)
+    scored.return_5d = _safe_ret(close, 5)
+    scored.return_1m = _safe_ret(close, 21)
+
+    scores: dict[str, float] = {}
+    for algo_id in algo_ids:
+        algorithm = BY_ID.get(algo_id)
+        if algorithm is None:
+            continue
+        result = algorithm.compute(ctx)
+        scored.features.update(result.features)
+        if result.score is not None:
+            scores[algo_id] = result.score
+
+    scored.stop_loss = scored.features.get("stop_loss")
+    scored.take_profit = scored.features.get("take_profit")
+    momentum_pair = None
+    if MOMENTUM_ID in scores:
+        momentum_pair = (
+            scored.features.get("mom_12_1", scores[MOMENTUM_ID]),
+            ctx.symbol,
+        )
+    return scored, scores, momentum_pair
+
+
+def _rank_cross_sectional(
+    results: dict[str, ScoredSymbol],
+    raw_scores: dict[str, dict[str, float]],
+    momentum_raw: list[tuple[float, str]],
+) -> None:
+    """Replace clipped absolute factor scores with deterministic raw-feature ranks."""
+    for symbol, percentile in _xs_percentile(momentum_raw).items():
+        raw_scores[symbol][MOMENTUM_ID] = percentile
+
+    value_symbols = [symbol for symbol in raw_scores if VALUE_ID in raw_scores[symbol]]
+    if value_symbols:
+        ep_rank = _xs_percentile(
+            [
+                (results[symbol].features["val_ep"], symbol)
+                for symbol in value_symbols
+                if "val_ep" in results[symbol].features
+            ]
+        )
+        bp_rank = _xs_percentile(
+            [
+                (results[symbol].features["val_bp"], symbol)
+                for symbol in value_symbols
+                if "val_bp" in results[symbol].features
+            ]
+        )
+        for symbol in value_symbols:
+            parts = [rank[symbol] for rank in (ep_rank, bp_rank) if symbol in rank]
+            if parts:
+                raw_scores[symbol][VALUE_ID] = sum(parts) / len(parts)
+
+    residual_symbols = [
+        symbol for symbol in raw_scores if RESIDUAL_ID in raw_scores[symbol]
+    ]
+    if residual_symbols:
+        residual_rank = _xs_percentile(
+            [
+                (
+                    results[symbol].features.get(
+                        "resid_mom_12_1", raw_scores[symbol][RESIDUAL_ID]
+                    ),
+                    symbol,
+                )
+                for symbol in residual_symbols
+            ]
+        )
+        for symbol in residual_symbols:
+            raw_scores[symbol][RESIDUAL_ID] = residual_rank[symbol]
+
+
+def _apply_vetoes(
+    combined: float,
+    atr_pct: float | None,
+    regime: Regime,
+    config: StrategyConfig,
+) -> tuple[float, list[str]]:
+    reasons: list[str] = []
+    adjusted = apply_atr_score_penalty(combined, atr_pct)
+    if adjusted < combined:
+        combined = adjusted
+        reasons.append("atr_score_penalty")
+    if regime == Regime.PANIC and settings.veto_panic_cap < combined:
+        combined = settings.veto_panic_cap
+        reasons.append("panic_regime")
+    if (
+        atr_pct is not None
+        and atr_pct > settings.high_vol_atr_pct
+        and settings.veto_high_vol_cap < combined
+    ):
+        combined = settings.veto_high_vol_cap
+        reasons.append("high_volatility")
+    if (
+        config.bear_regime_cap is not None
+        and regime == Regime.BEAR
+        and config.bear_regime_cap < combined
+    ):
+        combined = config.bear_regime_cap
+        reasons.append("bear_regime")
+    return combined, reasons
+
+
+def _finalize_symbol(
+    ctx: SymbolContext,
+    scored: ScoredSymbol,
+    scores: dict[str, float],
+    regime: Regime,
+    config: StrategyConfig,
+) -> ScoredSymbol:
+    scoring_only = {key: value for key, value in scores.items() if key in config.weights}
+    combined = combine_missing_as_zero(scoring_only, config.weights)
+    scored.scores = dict(scores)
+    if combined is None:
+        scored.combined_score = None
+        scored.label = Label.AVOID.value
+        return scored
+
+    atr_pct = scored.features.get("atr_pct")
+    combined, reasons = _apply_vetoes(combined, atr_pct, regime, config)
+    scored.combined_score = round(combined, 2)
+    scored.regime = regime.value
+    scored.veto_reasons = reasons
+    label = score_to_label(
+        combined,
+        strong_buy=settings.label_strong_buy,
+        buy=settings.label_buy,
+        hold=settings.label_hold,
+    )
+    scored.label = label.value
+    scored.suggested_position_pct = _suggest_size(label.value, atr_pct, regime)
+    scored.health = _health(ctx)
+    return scored
+
+
 def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[ScoredSymbol]:
     regime = classify_regime(
         contexts[0].benchmark if contexts else None,
@@ -78,110 +223,24 @@ def run_strategy(contexts: list[SymbolContext], config: StrategyConfig) -> list[
 
     # --- Phase 1: per-symbol algorithms ---
     for ctx in contexts:
-        ss = ScoredSymbol(symbol=ctx.symbol, sector=ctx.sector, regime=regime.value)
-        close_px = ctx.prices["close"]
-        ss.last_price = float(close_px.iloc[-1])
-        ss.return_1d = _safe_ret(close_px, 1)
-        ss.return_5d = _safe_ret(close_px, 5)
-        ss.return_1m = _safe_ret(close_px, 21)
-        scores: dict[str, float] = {}
-        for algo_id in all_algo_ids:
-            algo = BY_ID.get(algo_id)
-            if algo is None:
-                continue
-            res = algo.compute(ctx)
-            ss.features.update(res.features)
-            if res.score is not None:
-                scores[algo_id] = res.score
-        # stop/target from vol_filter features
-        ss.stop_loss = ss.features.get("stop_loss")
-        ss.take_profit = ss.features.get("take_profit")
+        scored, scores, momentum_pair = _compute_symbol(ctx, regime, all_algo_ids)
         raw_scores[ctx.symbol] = scores
-        if MOMENTUM_ID in scores:
-            # Rank the RAW 12-1 return, not the clipped 0-100 score: every
-            # stock past +50%/12m clips to exactly 100, and rank ties break
-            # alphabetically — on TRY-nominal BIST that block is large, so
-            # the top of the heaviest factor would sort by ticker name.
-            momentum_raw.append((ss.features.get("mom_12_1", scores[MOMENTUM_ID]), ctx.symbol))
-        results[ctx.symbol] = ss
+        if momentum_pair is not None:
+            momentum_raw.append(momentum_pair)
+        results[ctx.symbol] = scored
 
     # --- Phase 2: cross-sectional rank (replace absolute score with percentile) ---
-    # momentum_12_1 (single signal) and value_composite (avg of E/P & B/P ranks).
-    for sym, pct in _xs_percentile(momentum_raw).items():
-        raw_scores[sym][MOMENTUM_ID] = pct
-
-    val_syms = [s for s in raw_scores if VALUE_ID in raw_scores[s]]
-    if val_syms:
-        ep_rank = _xs_percentile(
-            [(results[s].features["val_ep"], s) for s in val_syms if "val_ep" in results[s].features]
-        )
-        bp_rank = _xs_percentile(
-            [(results[s].features["val_bp"], s) for s in val_syms if "val_bp" in results[s].features]
-        )
-        for s in val_syms:
-            parts = [r[s] for r in (ep_rank, bp_rank) if s in r]
-            if parts:
-                raw_scores[s][VALUE_ID] = sum(parts) / len(parts)
-
-    # residual_momentum: single-signal cross-sectional percentile on the RAW
-    # residual — the 0-100 score clips at |z|=2, and the clipped tail is
-    # exactly where ranking matters (same defect class as momentum above).
-    res_syms = [s for s in raw_scores if RESIDUAL_ID in raw_scores[s]]
-    if res_syms:
-        res_rank = _xs_percentile([
-            (results[s].features.get("resid_mom_12_1", raw_scores[s][RESIDUAL_ID]), s)
-            for s in res_syms
-        ])
-        for s in res_syms:
-            raw_scores[s][RESIDUAL_ID] = res_rank[s]
+    _rank_cross_sectional(results, raw_scores, momentum_raw)
 
     # --- Phase 3: combine + veto + label + sizing + health ---
-    weights = config.weights
     for ctx in contexts:
-        ss = results[ctx.symbol]
-        scores = raw_scores[ctx.symbol]
-        scoring_only = {k: v for k, v in scores.items() if k in weights}
-        combined = combine_missing_as_zero(scoring_only, weights)
-        ss.scores = dict(scores)
-        if combined is None:
-            ss.combined_score = None
-            ss.label = Label.AVOID.value
-            results[ctx.symbol] = ss
-            continue
-
-        # veto ladder — caps sit below the STRONG_BUY threshold (49.99 < 50)
-        reasons: list[str] = []
-        atr_pct = ss.features.get("atr_pct")
-        adjusted = apply_atr_score_penalty(combined, atr_pct)
-        if adjusted < combined:
-            combined = adjusted
-            reasons.append("atr_score_penalty")
-        if regime == Regime.PANIC and settings.veto_panic_cap < combined:
-            combined = settings.veto_panic_cap
-            reasons.append("panic_regime")
-        if (
-            atr_pct is not None
-            and atr_pct > settings.high_vol_atr_pct
-            and settings.veto_high_vol_cap < combined
-        ):
-            combined = settings.veto_high_vol_cap
-            reasons.append("high_volatility")
-        if (
-            config.bear_regime_cap is not None
-            and regime == Regime.BEAR
-            and config.bear_regime_cap < combined
-        ):
-            combined = config.bear_regime_cap
-            reasons.append("bear_regime")
-
-        ss.combined_score = round(combined, 2)
-        ss.regime = regime.value
-        ss.veto_reasons = reasons
-        label = score_to_label(combined)
-        ss.label = label.value
-        ss.suggested_position_pct = _suggest_size(label.value, atr_pct, regime)
-        ss.health = _health(ctx)
-        results[ctx.symbol] = ss
+        results[ctx.symbol] = _finalize_symbol(
+            ctx,
+            results[ctx.symbol],
+            raw_scores[ctx.symbol],
+            regime,
+            config,
+        )
 
     # deterministic ordering by (-combined, symbol)
     ordered = sorted(

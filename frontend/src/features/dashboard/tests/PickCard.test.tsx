@@ -5,7 +5,7 @@ import type { ReactElement } from 'react'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: any) => {
-    const { activeProps, params, ...rest } = props
+    const { activeProps: _activeProps, params: _params, ...rest } = props
     return <a {...rest}>{children}</a>
   },
 }))

@@ -94,6 +94,7 @@ def cost_sensitivity(frames3yr, p: Params):
 async def main():
     frames = await get_frames()
     import pandas as pd
+
     from app.core.config import settings
     end = frames[-1].next_date
     win3 = [f for f in frames if f.date >= end - pd.DateOffset(years=settings.backtest_years)]

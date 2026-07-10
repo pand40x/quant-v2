@@ -14,7 +14,7 @@ from app.core.db import get_client
 from app.modules.data_health.checks import SourceProbe
 from app.modules.data_health.models.registry import REGISTRY, SourceSpec
 from app.modules.data_health.models.report import JobRunView
-from app.modules.universe.seed import BLACKLIST_SECTORS
+from app.modules.universe.repository import BLACKLIST_SECTORS
 
 
 def _db():

@@ -458,15 +458,15 @@ Yükleme: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/tr.anilsahin.
 `deploy/crontab` (UTC):
 ```cron
 # m h dom mon dow  command   (TZ=UTC; container env TZ=UTC)
-30 15 * * 1-5  cd /app && python -m app.cli cron run prices           --host dokploy >> /data/run/logs/cron.log 2>&1
-40 15 * * 1-5  cd /app && python -m app.cli cron run foreign-snapshot --host dokploy >> /data/run/logs/cron.log 2>&1
-55 15 * * 1-5  cd /app && python -m app.cli cron run signals          --host dokploy >> /data/run/logs/cron.log 2>&1
-0  4 * * 6     cd /app && python -m app.cli cron run fundamentals     --host dokploy >> /data/run/logs/cron.log 2>&1
-0  5 * * 0     cd /app && python -m app.cli cron run isy-capital      --host dokploy >> /data/run/logs/cron.log 2>&1
-0  6 1 1,4,7,10 * cd /app && python -m app.cli cron run isy-financials --host dokploy >> /data/run/logs/cron.log 2>&1
-5  6 1 1,4,7,10 * cd /app && python -m app.cli cron run bank-ratios    --host dokploy >> /data/run/logs/cron.log 2>&1
-0  4 * * 0     cd /app && python -m app.cli cron run backtest         --host dokploy >> /data/run/logs/cron.log 2>&1
-0  7 1 * *     cd /app && python -m app.cli cron run calibrate        --host dokploy >> /data/run/logs/cron.log 2>&1
+30 15 * * 1-5  cd /app/backend && uv run python -m app.cli cron run prices           --host dokploy >> /data/run/logs/cron.log 2>&1
+40 15 * * 1-5  cd /app/backend && uv run python -m app.cli cron run foreign-snapshot --host dokploy >> /data/run/logs/cron.log 2>&1
+55 15 * * 1-5  cd /app/backend && uv run python -m app.cli cron run signals          --host dokploy >> /data/run/logs/cron.log 2>&1
+0  4 * * 6     cd /app/backend && uv run python -m app.cli cron run fundamentals     --host dokploy >> /data/run/logs/cron.log 2>&1
+0  5 * * 0     cd /app/backend && uv run python -m app.cli cron run isy-capital      --host dokploy >> /data/run/logs/cron.log 2>&1
+0  6 1 1,4,7,10 * cd /app/backend && uv run python -m app.cli cron run isy-financials --host dokploy >> /data/run/logs/cron.log 2>&1
+5  6 1 1,4,7,10 * cd /app/backend && uv run python -m app.cli cron run bank-ratios    --host dokploy >> /data/run/logs/cron.log 2>&1
+0  4 * * 0     cd /app/backend && uv run python -m app.cli cron run backtest         --host dokploy >> /data/run/logs/cron.log 2>&1
+0  7 1 * *     cd /app/backend && uv run python -m app.cli cron run calibrate        --host dokploy >> /data/run/logs/cron.log 2>&1
 ```
 Bunu çalıştırmak için **ayrı bir `cron` servisi** (aynı image, `command: ["crond","-f","-l","8"]`)
 `deploy/docker-compose.prod.yml`'ye eklenir (web `backend` servisini meşgul etmesin):
@@ -491,7 +491,7 @@ Bunu çalıştırmak için **ayrı bir `cron` servisi** (aynı image, `command: 
 **(B) Dokploy Scheduled Jobs** (panel/ "Schedules" — her job ayrı zamanlanmış
 görev, aynı image'da tek komut koşar). Dokploy UI'da iş başına:
 - Name: `quant-prices` · Schedule (cron, UTC): `30 15 * * 1-5` ·
-  Command: `python -m app.cli cron run prices --host dokploy` · Service: `backend`.
+  Command: `uv run python -m app.cli cron run prices --host dokploy` · Service: `quant_v2_backend`.
 - Diğer 8 job için aynı kalıp (yukarıdaki UTC tablosu). Bu, in-container crond'a
   gerek bırakmaz, loglar Dokploy job geçmişinde + `job_runs`'ta görünür. **Tercih
   edilen**, çünkü ayrı servis/crond bakımı yok, Dokploy zaten zamanlamayı yönetir.

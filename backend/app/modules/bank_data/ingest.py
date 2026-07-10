@@ -20,7 +20,11 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import SEED_DIR
 from app.core.db import init_db
-from app.modules.universe.models import BankRatio
+from app.modules.bank_data.repository import (
+    backfill_missing_availability,
+    count_bank_ratios,
+    upsert_bank_ratios,
+)
 
 DISCLOSURE_DELAY_DAYS = 75
 ANNUAL_DISCLOSURE_DELAY_DAYS = 180
@@ -233,17 +237,8 @@ def parse_tbb_excel(path: str, period: str, period_end: datetime) -> list[dict]:
 
 
 async def ingest_tbb_file(path: str, period: str, period_end: datetime) -> int:
-    from pymongo import UpdateOne
-
     docs = parse_tbb_excel(path, period, period_end)
-    if not docs:
-        return 0
-    col = BankRatio.get_pymongo_collection()
-    await col.bulk_write(
-        [UpdateOne({"symbol": d["symbol"], "period": d["period"]}, {"$set": d}, upsert=True) for d in docs],
-        ordered=False,
-    )
-    return len(docs)
+    return await upsert_bank_ratios(docs)
 
 
 async def ingest_isyatirim_bank_ratios() -> dict:
@@ -258,7 +253,6 @@ async def ingest_isyatirim_bank_ratios() -> dict:
     cur_year = datetime.now(UTC).year
     periods = [(cur_year - 1 - k, 12) for k in range(4)]
     y0 = periods[0][0]
-    col = BankRatio.get_pymongo_collection()
     n = 0
     for sym in banks:
         try:
@@ -273,12 +267,18 @@ async def ingest_isyatirim_bank_ratios() -> dict:
             if roe is None and roa is None:
                 continue
             pe = datetime(y0, 12, 31, tzinfo=UTC)
-            await col.update_one(
-                {"symbol": sym, "period": f"{y0}Y-IY"},
-                {"$set": {"symbol": sym, "period": f"{y0}Y-IY", "roe": roe, "roa": roa,
-                          "period_end": pe, "available_at": pe + timedelta(days=DISCLOSURE_DELAY_DAYS),
-                          "source": "isyatirim"}},
-                upsert=True,
+            await upsert_bank_ratios(
+                [
+                    {
+                        "symbol": sym,
+                        "period": f"{y0}Y-IY",
+                        "roe": roe,
+                        "roa": roa,
+                        "period_end": pe,
+                        "available_at": pe + timedelta(days=DISCLOSURE_DELAY_DAYS),
+                        "source": "isyatirim",
+                    }
+                ]
             )
             n += 1
         except Exception as e:  # noqa: BLE001
@@ -312,24 +312,18 @@ async def bootstrap_bank_ratios() -> dict:
         print(f"  {f} → {n} banks")
         total += n
     if not files:
-        existing = await BankRatio.find_all().count()
+        existing = await count_bank_ratios()
         print("  No TBB .xlsx in data/seed/ (drop 'tbb_*_YYYYQn.xlsx' to expand).")
         print(f"  bank_quality currently runs on {existing} seed rows.")
     # PIT integrity: stamp available_at on any row missing it (legacy IR-seed rows store
     # None = "seed/unknown"). Derive period_end from the period label, then cap at today —
     # if we already hold the row it is public now, so available_at must be <= today.
-    col = BankRatio.get_pymongo_collection()
     now = datetime.now(UTC)
-    backfilled = 0
-    async for d in col.find({"available_at": None}):
-        pe = d.get("period_end") or _period_end_from_str(d.get("period", ""))
-        if pe is None:
-            continue
-        if pe.tzinfo is None:
-            pe = pe.replace(tzinfo=UTC)
-        avail = min(_available_at_for_period(d.get("period", ""), pe), now)
-        await col.update_one({"_id": d["_id"]}, {"$set": {"period_end": pe, "available_at": avail}})
-        backfilled += 1
+    backfilled = await backfill_missing_availability(
+        now=now,
+        period_end_for=_period_end_from_str,
+        available_at_for=_available_at_for_period,
+    )
     if backfilled:
         print(f"  PIT backfill: stamped available_at on {backfilled} row(s)")
     return {"isyatirim_banks": iy["isyatirim_banks"], "tbb_files": len(files),

@@ -17,7 +17,7 @@ import pandas as pd
 
 from app.core.config import settings
 from app.modules.backtest.calibration import ALGO_IDS
-from app.modules.backtest.metrics import metrics_from_monthly, trade_stats
+from app.modules.backtest.metrics import trade_stats
 from research.harness import BASELINE_COST, Params, _combined, _select, get_frames, replay
 
 OUT = Path(__file__).resolve().parent / "out"
@@ -29,7 +29,8 @@ def _spearman(a: np.ndarray, b: np.ndarray) -> float:
         return 0.0
     ra = np.argsort(np.argsort(a)).astype(float)
     rb = np.argsort(np.argsort(b)).astype(float)
-    ra -= ra.mean(); rb -= rb.mean()
+    ra -= ra.mean()
+    rb -= rb.mean()
     d = np.sqrt((ra**2).sum() * (rb**2).sum())
     return float((ra * rb).sum() / d) if d > 0 else 0.0
 
@@ -84,10 +85,12 @@ async def main() -> None:
 
     # per-calendar-year
     yearly = {}
-    by_year_port = defaultdict(list); by_year_bench = defaultdict(list)
-    for f, r, b in zip(win3 if False else frames, res_full.monthly, res_full.bench_monthly):
+    by_year_port = defaultdict(list)
+    by_year_bench = defaultdict(list)
+    for f, r, b in zip(frames, res_full.monthly, res_full.bench_monthly, strict=True):
         y = f.date.year
-        by_year_port[y].append(r); by_year_bench[y].append(b)
+        by_year_port[y].append(r)
+        by_year_bench[y].append(b)
     for y in sorted(by_year_port):
         pr = np.prod([1 + x for x in by_year_port[y]]) - 1
         br = np.prod([1 + x for x in by_year_bench[y]]) - 1
@@ -101,7 +104,7 @@ async def main() -> None:
 
     # per-regime (month level + trade level)
     regime_month = defaultdict(lambda: {"port": [], "bench": []})
-    for f, r, b in zip(frames, res_full.monthly, res_full.bench_monthly):
+    for f, r, b in zip(frames, res_full.monthly, res_full.bench_monthly, strict=True):
         regime_month[f.regime]["port"].append(r)
         regime_month[f.regime]["bench"].append(b)
     regime = {}
@@ -120,7 +123,7 @@ async def main() -> None:
 
     # monthly detail (full history)
     monthly = []
-    for f, r, b in zip(frames, res_full.monthly, res_full.bench_monthly):
+    for f, r, b in zip(frames, res_full.monthly, res_full.bench_monthly, strict=True):
         monthly.append({
             "date": str(f.date.date()), "regime": f.regime,
             "port": round(r, 4), "bench": round(b, 4), "excess": round(r - b, 4),

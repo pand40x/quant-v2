@@ -15,7 +15,7 @@ import { Link } from '@tanstack/react-router'
 import { Moon, RefreshCw, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { fetchHealth, fetchPicksTrack } from '@/lib/api'
+import { fetchHealth, fetchMarketPulseSnapshot } from '@/lib/api'
 import { PRODUCT_NAV_ITEMS } from '@/lib/productSurfaces'
 import { useTheme } from '@/lib/monitor-ui'
 import { cn } from '@/lib/format'
@@ -164,12 +164,12 @@ function pulseSeverity(
 
 function MarketPulseChip() {
   const { data } = useQuery({
-    queryKey: ['monitor:track', 30, 'slim', 12],
-    queryFn: () => fetchPicksTrack(30, { slim: true, topN: 12 }),
+    queryKey: ['monitor:market-pulse'],
+    queryFn: fetchMarketPulseSnapshot,
     staleTime: 60_000,
   })
 
-  const snap = data?.latest_snapshot
+  const snap = data
   if (!snap || snap.n_total === 0) {
     return (
       <span

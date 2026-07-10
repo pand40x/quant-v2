@@ -15,6 +15,7 @@ import {
   fetchPicks,
   fetchQuotes,
   fetchStockHistory,
+  type LiveQuote,
   type SignalRow,
   type Label,
 } from '@/lib/api'
@@ -128,6 +129,23 @@ function buildPickNarrative(pick: SignalRow): string {
 const PROD_ALGOS = SCORING_FACTORS
 const OBS_ALGOS = OBSERVABILITY_FACTORS
 const isObsRelevantForSector = isFactorRelevantForSector
+
+function applyLiveQuote(pick: SignalRow, quote: LiveQuote | undefined): SignalRow {
+  const hasPrice = typeof quote?.price === 'number' && Number.isFinite(quote.price)
+  if (!quote || !hasPrice) {
+    return { ...pick, quote_source: null, quote_ts: null, quote_previous_close: null }
+  }
+  const hasChange =
+    typeof quote.change_pct === 'number' && Number.isFinite(quote.change_pct)
+  return {
+    ...pick,
+    last_price: quote.price,
+    return_1d: hasChange ? quote.change_pct : null,
+    quote_source: quote.source,
+    quote_ts: quote.ts ?? null,
+    quote_previous_close: quote.previous_close,
+  }
+}
 // scoreVerdict / firstFailingGate / rowExplanation also come from the catalog.
 
 /* ───────────────────────────────────────────────────────────────────────────
@@ -155,27 +173,25 @@ export function MonitorPage() {
     refetchInterval: 60_000,
     staleTime: 30_000,
   })
-  const applyLive = (p: SignalRow): SignalRow => {
-    const q = quotesQ.data?.[p.symbol]
-    const hasPrice = typeof q?.price === 'number' && Number.isFinite(q.price)
-    if (!q || !hasPrice) {
-      return { ...p, quote_source: null, quote_ts: null, quote_previous_close: null }
-    }
-    const hasChange = typeof q.change_pct === 'number' && Number.isFinite(q.change_pct)
-    return {
-      ...p,
-      last_price: q.price,
-      return_1d: hasChange ? q.change_pct : null,
-      quote_source: q.source,
-      quote_ts: q.ts ?? null,
-      quote_previous_close: q.previous_close,
-    }
-  }
-
-  const primaryPicks = (picksQ.data?.primary_picks ?? picksQ.data?.picks ?? []).map(applyLive)
-  const supplementalPicks = picksQ.data?.supplemental_picks ?? []
+  const primaryPicks = useMemo(
+    () =>
+      (picksQ.data?.primary_picks ?? picksQ.data?.picks ?? []).map((pick) =>
+        applyLiveQuote(pick, quotesQ.data?.[pick.symbol]),
+      ),
+    [picksQ.data, quotesQ.data],
+  )
+  const supplementalPicks = useMemo(
+    () => picksQ.data?.supplemental_picks ?? [],
+    [picksQ.data],
+  )
   const summary = picksQ.data?.summary ?? null
-  const allFromPicks = (picksQ.data?.picks ?? []).map(applyLive)
+  const allFromPicks = useMemo(
+    () =>
+      (picksQ.data?.picks ?? []).map((pick) =>
+        applyLiveQuote(pick, quotesQ.data?.[pick.symbol]),
+      ),
+    [picksQ.data, quotesQ.data],
+  )
   const selected =
     allFromPicks.find((p) => p.symbol === selectedSym) ??
     primaryPicks[0] ??
@@ -327,12 +343,6 @@ function SignalTower({
     </section>
   )
 }
-
-/* ───────────────────────────────────────────────────────────────────────────
-   ÖNERI KAZANC IZI — recommendation earnings track card
-   Fetches /api/picks/track with cohort=rolling|latest, renders headline
-   avg_return, TRY notional gain, secondary stats, and a dual sparkline.
-   ─────────────────────────────────────────────────────────────────────────── */
 
 type CardTint = {
   bg: string

@@ -64,8 +64,8 @@ Davranış (PLAN §2/§3/§5):
   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/tr.anilsahin.quant.prices.plist`.
   Her iş için bir plist (klonla, Label + son cron-arg + `StartCalendarInterval` değiştir).
 - **Prod (Dokploy):** `deploy/crontab` (UTC, 9 satır). **Tercih: Dokploy "Schedules"** —
-  her satır bir zamanlanmış görev (`python -m app.cli cron run <job> --host dokploy`,
-  Service `backend`); ek servis/crond gerekmez. Alternatif (option A) container-içi
+  her satır bir zamanlanmış görev (`uv run python -m app.cli cron run <job> --host dokploy`,
+  Service `quant_v2_backend`); ek servis/crond gerekmez. Alternatif (option A) container-içi
   crond: `deploy/docker-compose.prod.yml` içindeki yorumlu `cron` servisini aç
   (Dockerfile'a `cron` kur + `COPY deploy/crontab /etc/cron.d/quant`).
 
@@ -73,10 +73,10 @@ Davranış (PLAN §2/§3/§5):
 - Panel: **https://dokploy.anilsahin.tr** · compose `8uTrsWrdBJMDaM43NtUlD` ·
   env `g3Td1IlKR0f57SSbHzejY`. Kimlik bilgileri macOS keychain'de
   (`DOKPLOY_*` servis adları).
-- Compose: `deploy/docker-compose.prod.yml` (build context = repo kökü).
+- Compose: `docker-compose.prod.yml` (build context = repo kökü).
 - GitHub `main` push → autoDeploy. Traefik TLS, `DOMAIN` env'i Dokploy'da set edilir.
-- Servisler: `mongo` (volume `mongo_data`), `backend` (uvicorn :8000), `frontend`
-  (nginx :80, `/api` → backend proxy).
+- Servisler: `quant_v2_mongo` (volume `quant_v2_mongo_data`), `quant_v2_backend`
+  (uvicorn :8000), `frontend` (nginx :8080, `/api` → backend proxy).
 
 ## Yerel geliştirme
 ```bash

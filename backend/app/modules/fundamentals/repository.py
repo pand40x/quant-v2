@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from pymongo import UpdateOne
+
 from app.modules.fundamentals.models import AnalystData, Fundamentals
 
 _FIELDS = [
@@ -13,6 +15,33 @@ _FIELDS = [
 
 def _as_dict(f: Fundamentals) -> dict:
     return {k: getattr(f, k) for k in _FIELDS}
+
+
+async def upsert_fundamentals(rows: list[dict]) -> int:
+    """Persist annual rows while keeping Mongo details inside the repository boundary."""
+    if not rows:
+        return 0
+    collection = Fundamentals.get_pymongo_collection()
+    await collection.bulk_write(
+        [
+            UpdateOne(
+                {"symbol": row["symbol"], "fiscal_year": row["fiscal_year"]},
+                {"$set": row},
+                upsert=True,
+            )
+            for row in rows
+        ],
+        ordered=False,
+    )
+    return len(rows)
+
+
+async def upsert_analyst(row: dict) -> bool:
+    if not row:
+        return False
+    collection = AnalystData.get_pymongo_collection()
+    await collection.update_one({"symbol": row["symbol"]}, {"$set": row}, upsert=True)
+    return True
 
 
 async def load_fundamentals_view(at: datetime | None = None) -> dict[str, dict]:

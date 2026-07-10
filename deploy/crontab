@@ -1,17 +1,17 @@
 # quant-v2 cron schedule — PROD (Dokploy / container). TZ = UTC (container env TZ=UTC).
 # Summer IST = UTC+3, so 18:30 IST close-window jobs run at 15:30 UTC.
-# Every line goes through the single wrapper: python -m app.cli cron run <job>
+# Every line goes through the single wrapper: uv run python -m app.cli cron run <job>
 # (job_runs stamp + flock no-overlap lock + retry/backoff + timeout + holiday guard).
 # --host dokploy is stamped on each run. Logs append to /data/run/logs/cron.log;
 # the wrapper additionally rotates per-job logs under /data/run/logs/<job>.log.
 #
 # m h dom mon dow  command
-30 15 * * 1-5     cd /app && python -m app.cli cron run prices           --host dokploy >> /data/run/logs/cron.log 2>&1
-40 15 * * 1-5     cd /app && python -m app.cli cron run foreign-snapshot --host dokploy >> /data/run/logs/cron.log 2>&1
-55 15 * * 1-5     cd /app && python -m app.cli cron run signals          --host dokploy >> /data/run/logs/cron.log 2>&1
-0  4 * * 6        cd /app && python -m app.cli cron run fundamentals     --host dokploy >> /data/run/logs/cron.log 2>&1
-0  5 * * 0        cd /app && python -m app.cli cron run isy-capital      --host dokploy >> /data/run/logs/cron.log 2>&1
-0  6 1 1,4,7,10 * cd /app && python -m app.cli cron run isy-financials   --host dokploy >> /data/run/logs/cron.log 2>&1
-5  6 1 1,4,7,10 * cd /app && python -m app.cli cron run bank-ratios      --host dokploy >> /data/run/logs/cron.log 2>&1
-0  4 * * 0        cd /app && python -m app.cli cron run backtest         --host dokploy >> /data/run/logs/cron.log 2>&1
-0  7 1 * *        cd /app && python -m app.cli cron run calibrate        --host dokploy >> /data/run/logs/cron.log 2>&1
+30 15 * * 1-5     cd /app/backend && uv run python -m app.cli cron run prices           --host dokploy >> /data/run/logs/cron.log 2>&1
+40 15 * * 1-5     cd /app/backend && uv run python -m app.cli cron run foreign-snapshot --host dokploy >> /data/run/logs/cron.log 2>&1
+55 15 * * 1-5     cd /app/backend && uv run python -m app.cli cron run signals          --host dokploy >> /data/run/logs/cron.log 2>&1
+0  4 * * 6        cd /app/backend && uv run python -m app.cli cron run fundamentals     --host dokploy >> /data/run/logs/cron.log 2>&1
+0  5 * * 0        cd /app/backend && uv run python -m app.cli cron run isy-capital      --host dokploy >> /data/run/logs/cron.log 2>&1
+0  6 1 1,4,7,10 * cd /app/backend && uv run python -m app.cli cron run isy-financials   --host dokploy >> /data/run/logs/cron.log 2>&1
+5  6 1 1,4,7,10 * cd /app/backend && uv run python -m app.cli cron run bank-ratios      --host dokploy >> /data/run/logs/cron.log 2>&1
+0  4 * * 0        cd /app/backend && uv run python -m app.cli cron run backtest         --host dokploy >> /data/run/logs/cron.log 2>&1
+0  7 1 * *        cd /app/backend && uv run python -m app.cli cron run calibrate        --host dokploy >> /data/run/logs/cron.log 2>&1

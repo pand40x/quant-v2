@@ -5,10 +5,12 @@ Her gün ~259 hisseyi tarar, 0-100 birleşik skor + 4 kademeli etiket
 (`STRONG_BUY/BUY/HOLD/AVOID`) + stop/hedef + sağlık göstergesi üretir ve
 standart 3 yıllık backtest ile kendini doğrular. **Modüler monolith.**
 
-## Sonuç (son backtest, 2.94 yıl)
-Strateji **CAGR %67.3 / Sharpe 1.73**, BIST100 **%47.5 / 1.55** — **+%27.7 yıllık
-alpha**. Ayrıntı: [docs/REPORT.md](docs/REPORT.md). *(TRY nominal — enflasyon notu
-raporda.)*
+## Sonuç ve kanıt
+Karşılaştırılabilirlik için yalnızca sabit **3 yıllık** standart backtest kullanılır.
+Güncel sonuçlar veritabanındaki son koşudan `/api/backtest/latest` ve Backtest sayfasına
+gelir; README'ye zamanla bayatlayan performans sayısı sabitlenmez. Tarihsel araştırma
+kararları ve TRY-nominal/enflasyon uyarıları [docs/REPORT.md](docs/REPORT.md) ile faz
+raporlarında korunur.
 
 ## Hızlı başlangıç
 ```bash
@@ -29,7 +31,7 @@ cd frontend && npm install && npm run dev
 ## Yapı
 ```
 backend/   modüler monolith (FastAPI + Beanie/Mongo + pandas + yfinance + Typer)
-frontend/  React + Vite + TS + Tailwind (light, full-width) + TanStack Query
+frontend/  React + Vite + TS + Tailwind (dark varsayılan + light) + TanStack Query
 deploy/    docker-compose (dev/prod) + Dokploy/Traefik
 docs/      ARCHITECTURE · ALGORITHMS · BACKTEST · REPORT
 data/seed/ sektör/üyelik/banka seed CSV'leri

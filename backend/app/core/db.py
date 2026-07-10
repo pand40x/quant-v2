@@ -5,7 +5,13 @@ from beanie import init_beanie
 from pymongo import AsyncMongoClient
 
 from app.core.config import settings
-from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun, ResearchRun, WeightAbRun
+from app.modules.backtest.models import (
+    BacktestRun,
+    CalibrationRun,
+    HorizonRun,
+    ResearchRun,
+    WeightAbRun,
+)
 from app.modules.fundamentals.models import AnalystData, Fundamentals
 from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
 from app.modules.market_data.models import PriceBar

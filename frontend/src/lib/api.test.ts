@@ -2,12 +2,41 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   fetchBacktestBenchmarkSet,
+  fetchMarketPulseSnapshot,
   fetchMonthlyStrategy,
   fetchPicks,
   fetchScanner,
   fetchStockHistory,
-  fetchStrategyCatalog,
 } from './api'
+
+describe('fetchMarketPulseSnapshot', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        date: '2026-07-10',
+        count: 261,
+        label_distribution: { STRONG_BUY: 12, BUY: 34, HOLD: 80, AVOID: 135 },
+      }),
+    } as Response))
+  })
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('maps scanner distribution to the compact top-bar snapshot', async () => {
+    const snapshot = await fetchMarketPulseSnapshot()
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/scanner'))
+    expect(snapshot).toEqual({
+      date: '2026-07-10',
+      n_total: 261,
+      n_strong_buy: 12,
+      n_buy: 34,
+      n_hold: 80,
+      n_avoid: 135,
+    })
+  })
+})
 
 describe('fetchPicks', () => {
   beforeEach(() => {
@@ -325,21 +354,5 @@ describe('fetchBacktestBenchmarkSet', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/backtest/benchmark-set'), { cache: 'no-store' })
     expect(data.items[0].id).toBe('strategy')
     expect(data.notes[0]).toContain('BIST100')
-  })
-})
-
-describe('fetchStrategyCatalog', () => {
-  beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ strategies: [] }),
-    } as Response))
-  })
-
-  afterEach(() => { vi.unstubAllGlobals() })
-
-  it('fetches strategy catalog from backend', async () => {
-    await fetchStrategyCatalog()
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/strategies/catalog'))
   })
 })

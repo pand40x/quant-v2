@@ -11,9 +11,8 @@ from app.modules.pipeline.data_loader import build_contexts
 from app.modules.pipeline.runner import run_strategy
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 from app.modules.strategy.config import StrategyConfig
-from app.modules.universe.repository import all_sectors
+from app.modules.universe.repository import all_sectors, scoring_universe
 from app.modules.universe.resolve import resolve_universe
-from app.modules.universe.seed import scoring_universe
 
 
 async def load_full_panel() -> tuple[dict[str, pd.DataFrame], dict[str, str], list[str]]:

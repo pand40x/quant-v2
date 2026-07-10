@@ -5,13 +5,11 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import yfinance as yf
-from pymongo import UpdateOne
 
 from app.core.db import init_db
-from app.modules.fundamentals.models import AnalystData, Fundamentals
+from app.modules.fundamentals.repository import upsert_analyst, upsert_fundamentals
 from app.modules.market_data.yfinance_source import yahoo_ticker
-from app.modules.universe.repository import all_sectors
-from app.modules.universe.seed import scoring_universe
+from app.modules.universe.repository import all_sectors, scoring_universe
 
 # Banks & insurance are DISABLED for now (their data comes later).
 EXCLUDED_SECTORS = {"Banka", "Sigorta"}
@@ -81,21 +79,15 @@ def fetch_symbol(symbol: str, years: int = 3) -> tuple[list[dict], dict | None]:
 
 
 async def ingest_fundamentals_and_analysts(symbols: list[str]) -> dict:
-    fcol = Fundamentals.get_pymongo_collection()
-    acol = AnalystData.get_pymongo_collection()
     ok_f = ok_a = 0
     failed: list[str] = []
     for i, sym in enumerate(symbols, 1):
         try:
             funds, analyst = await asyncio.to_thread(fetch_symbol, sym)
             if funds:
-                await fcol.bulk_write(
-                    [UpdateOne({"symbol": sym, "fiscal_year": d["fiscal_year"]}, {"$set": d}, upsert=True) for d in funds],
-                    ordered=False,
-                )
+                await upsert_fundamentals(funds)
                 ok_f += 1
-            if analyst:
-                await acol.update_one({"symbol": sym}, {"$set": analyst}, upsert=True)
+            if analyst and await upsert_analyst(analyst):
                 ok_a += 1
         except Exception as e:  # noqa: BLE001
             failed.append(sym)

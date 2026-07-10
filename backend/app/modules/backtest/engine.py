@@ -108,7 +108,7 @@ async def run_standard_backtest(
             period_ret = 0.0  # cash
         elif settings.position_sizing == "inverse_vol":
             w = inverse_vol_weights(vols)
-            period_ret = sum(wi * ri for wi, ri in zip(w, rets))
+            period_ret = sum(wi * ri for wi, ri in zip(w, rets, strict=True))
         else:
             period_ret = sum(rets) / len(rets)  # equal weight
 

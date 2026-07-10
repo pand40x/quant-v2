@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from app.modules.backtest.models import BacktestRun, CalibrationRun, HorizonRun, ResearchRun, WeightAbRun
+from app.modules.backtest.models import (
+    BacktestRun,
+    CalibrationRun,
+    HorizonRun,
+    ResearchRun,
+    WeightAbRun,
+)
 
 
 async def save_run(run: BacktestRun) -> str:

@@ -3,11 +3,11 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.28 /uv /usr/local/bin/uv
 
-COPY backend/pyproject.toml backend/uv.lock* /app/backend/
+COPY backend/pyproject.toml backend/uv.lock /app/backend/
 WORKDIR /app/backend
-RUN uv sync --no-dev --frozen || uv sync --no-dev
+RUN uv sync --no-dev --locked
 
 COPY backend /app/backend
 COPY data /app/data

@@ -2,9 +2,9 @@
 import numpy as np
 import pandas as pd
 
+from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import SymbolContext
 from app.modules.algorithms.scoring.momentum_12_1 import Momentum12_1
-from app.domain.types import AlgorithmResult
 from app.modules.pipeline import runner
 from app.modules.pipeline.runner import run_strategy
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT

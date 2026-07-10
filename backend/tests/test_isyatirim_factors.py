@@ -7,8 +7,11 @@ from app.modules.algorithms.base import SymbolContext
 from app.modules.algorithms.observability.bank_quality import BankQuality
 from app.modules.algorithms.observability.dilution_flag import DilutionFlag
 from app.modules.algorithms.observability.foreign_flow import ForeignFlow
-from app.modules.data_health.repository import bank_ratio_pit_violation_query, capital_event_range_violation_query
 from app.modules.bank_data.ingest import parse_tbb_excel
+from app.modules.data_health.repository import (
+    bank_ratio_pit_violation_query,
+    capital_event_range_violation_query,
+)
 from app.modules.isyatirim.ingest import _non_negative_ratio
 from app.modules.isyatirim.source import parse_tr_number
 from app.modules.universe.seed import bank_ratio_seed_dates

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 const STORAGE_KEY = 'bist-scanner-welcome-dismissed'
 
@@ -7,12 +7,9 @@ const STORAGE_KEY = 'bist-scanner-welcome-dismissed'
  * isn't dropped into a wall of numbers. Dismissible (per browser).
  */
 export default function WelcomeCard() {
-  const [dismissed, setDismissed] = useState(true)
-
-  useEffect(() => {
-    const v = localStorage.getItem(STORAGE_KEY)
-    setDismissed(v === '1')
-  }, [])
+  const [dismissed, setDismissed] = useState(
+    () => localStorage.getItem(STORAGE_KEY) === '1',
+  )
 
   function dismiss() {
     localStorage.setItem(STORAGE_KEY, '1')

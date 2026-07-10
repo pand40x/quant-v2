@@ -14,9 +14,19 @@ export function useWatchlist() {
 }
 
 export function useAddToWatchlist() {
-  return useMutation({ mutationFn: async (_symbol: string) => EMPTY })
+  return useMutation({
+    mutationFn: async (symbol: string) => {
+      void symbol
+      return EMPTY
+    },
+  })
 }
 
 export function useRemoveFromWatchlist() {
-  return useMutation({ mutationFn: async (_symbol: string) => EMPTY })
+  return useMutation({
+    mutationFn: async (symbol: string) => {
+      void symbol
+      return EMPTY
+    },
+  })
 }

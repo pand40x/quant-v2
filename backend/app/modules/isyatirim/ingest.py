@@ -3,15 +3,17 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from pymongo import UpdateOne
-
 from app.core.db import init_db
 from app.modules.fundamentals.ingest import EXCLUDED_SECTORS
-from app.modules.fundamentals.models import AnalystData
+from app.modules.fundamentals.repository import upsert_analyst
 from app.modules.isyatirim import source
-from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, IsyFinancials
-from app.modules.universe.repository import all_sectors
-from app.modules.universe.seed import scoring_universe
+from app.modules.isyatirim.repository import (
+    backfill_latest_foreign_snapshot,
+    upsert_capital_events,
+    upsert_foreign_snapshots,
+    upsert_isy_financials,
+)
+from app.modules.universe.repository import all_sectors, scoring_universe
 
 # İş Yatırım ONERI (Turkish) → english rec_key used by analyst_consensus factor
 _ONERI = {
@@ -48,8 +50,7 @@ async def ingest_foreign_snapshot(at: datetime | None = None) -> dict:
         [source.SCREEN_FIELDS["close"], source.SCREEN_FIELDS["foreign_ratio"],
          source.SCREEN_FIELDS["foreign_chg_1w"], source.SCREEN_FIELDS["foreign_chg_1m"]],
     )
-    col = ForeignRatioSnapshot.get_pymongo_collection()
-    ops = []
+    docs = []
     for r in rows:
         sym = _ticker(r.get("Hisse", ""))
         if not sym:
@@ -60,10 +61,8 @@ async def ingest_foreign_snapshot(at: datetime | None = None) -> dict:
             "chg_1w": source.parse_tr_number(r.get("44")),
             "chg_1m": source.parse_tr_number(r.get("45")),
         }
-        ops.append(UpdateOne({"symbol": sym, "date": at}, {"$set": doc}, upsert=True))
-    if ops:
-        await col.bulk_write(ops, ordered=False)
-    return {"date": str(at.date()), "symbols": len(ops)}
+        docs.append(doc)
+    return {"date": str(at.date()), "symbols": await upsert_foreign_snapshots(docs)}
 
 
 async def backfill_foreign_partial() -> dict:
@@ -71,31 +70,10 @@ async def backfill_foreign_partial() -> dict:
     the foreign ratio ~1 week and ~1 month ago (ratio_past = ratio_now - change). Seeds a
     thin level history (3 points) until daily snapshots accumulate; for real long history
     see the deferred PDF-archive/MKK work (memory: project-open-foreign-backfill)."""
-    col = ForeignRatioSnapshot.get_pymongo_collection()
-    latest = await col.find_one({}, sort=[("date", -1)])
-    if not latest:
+    base, reconstructed = await backfill_latest_foreign_snapshot()
+    if base is None:
         return {"written": 0}
-    base = latest["date"]
-    rows = await col.find({"date": base}).to_list(length=None)
-    d1w, d1m = base - timedelta(days=7), base - timedelta(days=30)
-    ops, n = [], 0
-    for r in rows:
-        fr = r.get("foreign_ratio")
-        if fr is None:
-            continue
-        for d, chg in ((d1w, r.get("chg_1w")), (d1m, r.get("chg_1m"))):
-            if chg is None:
-                continue
-            # $setOnInsert: never overwrite a real (already-captured) snapshot
-            ops.append(UpdateOne(
-                {"symbol": r["symbol"], "date": d},
-                {"$setOnInsert": {"symbol": r["symbol"], "date": d,
-                                  "foreign_ratio": round(fr - chg, 4), "chg_1w": None, "chg_1m": None}},
-                upsert=True))
-            n += 1
-    if ops:
-        await col.bulk_write(ops, ordered=False)
-    return {"base_date": str(base.date()), "reconstructed_points": n}
+    return {"base_date": str(base.date()), "reconstructed_points": reconstructed}
 
 
 # ---- Capital events / dividends (per symbol) ----
@@ -103,13 +81,11 @@ _KIND = {"01": "bedelli", "02": "bedelsiz", "03": "bedelli_bedelsiz", "04": "tem
 
 
 async def ingest_capital_events(symbols: list[str]) -> dict:
-    col = CapitalEvent.get_pymongo_collection()
-    acol = AnalystData.get_pymongo_collection()
     ok, failed, analyst_n = 0, [], 0
     for i, sym in enumerate(symbols, 1):
         try:
             events = await asyncio.to_thread(source.fetch_capital_events, sym)
-            ops = []
+            docs = []
             for e in events:
                 kind = _KIND.get(str(e.get("SHT_KODU")), None)
                 if kind is None:
@@ -124,25 +100,21 @@ async def ingest_capital_events(symbols: list[str]) -> dict:
                     "bonus_ratio": _non_negative_ratio(e.get("SHHE_BDSZ_IK_ORAN")),
                     "cash_dividend_ratio": _non_negative_ratio(e.get("SHHE_NAKIT_TM_ORAN")),
                 }
-                ops.append(UpdateOne(
-                    {"symbol": sym, "event_date": ed, "kind": kind}, {"$set": doc}, upsert=True))
-            if ops:
-                await col.bulk_write(ops, ordered=False)
+                docs.append(doc)
+            await upsert_capital_events(docs)
             # İş Yatırım analyst view (ONERI/HEDEF_FIYAT) — same response, current values
             rec = next((e for e in events if e.get("ONERI") or e.get("HEDEF_FIYAT")), None)
             if rec:
                 target = source.parse_tr_number(rec.get("HEDEF_FIYAT"))
                 if target:
-                    await acol.update_one(
-                        {"symbol": sym},
-                        {"$set": {
+                    await upsert_analyst(
+                        {
                             "symbol": sym, "target_mean": target,
                             "rec_key": _ONERI.get(str(rec.get("ONERI") or "").strip().upper()),
                             "upside": source.parse_tr_number(rec.get("GETIRI_POT")),
                             "n_analysts": None, "source": "isyatirim",
                             "fetched_at": datetime.now(UTC),
-                        }},
-                        upsert=True,
+                        }
                     )
                     analyst_n += 1
             ok += 1
@@ -159,13 +131,12 @@ async def ingest_financials(symbols: list[str], n_years: int = 4) -> dict:
     cur_year = datetime.now(UTC).year
     years = [cur_year - 1 - k for k in range(n_years)]  # latest fully-released annuals
     periods = [(y, 12) for y in years]
-    col = IsyFinancials.get_pymongo_collection()
     ok, failed = 0, []
     for i, sym in enumerate(symbols, 1):
         try:
             rows = await asyncio.to_thread(source.fetch_mali_tablo, sym, periods, "XI_29")
             by_code = {r.get("itemCode"): r for r in rows}
-            ops = []
+            docs = []
             for idx, y in enumerate(years):
                 vkey = f"value{idx + 1}"
 
@@ -192,9 +163,8 @@ async def ingest_financials(symbols: list[str], n_years: int = 4) -> dict:
                     doc["total_liabilities"] = cl + ltd
                 if any(doc[f] is not None for f in
                        ("net_income", "total_assets", "total_revenue", "operating_cash_flow")):
-                    ops.append(UpdateOne({"symbol": sym, "fiscal_year": y}, {"$set": doc}, upsert=True))
-            if ops:
-                await col.bulk_write(ops, ordered=False)
+                    docs.append(doc)
+            await upsert_isy_financials(docs)
             ok += 1
         except Exception as e:  # noqa: BLE001
             failed.append(sym)

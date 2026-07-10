@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+
 import InfoTooltip from '@/components/InfoTooltip'
 import { usePicks } from '@/hooks/usePicks'
 import { cn, formatAgeTr } from '@/lib/format'
@@ -76,8 +78,9 @@ function buildFallbackSummary(primaryPicks: SignalRow[]): PicksSummary {
 }
 
 function FreshnessChip({ lastComputeAt }: { lastComputeAt: string | null }) {
+  const nowMs = useNowMs()
   if (!lastComputeAt) return null
-  const ageMs = Date.now() - new Date(lastComputeAt).getTime()
+  const ageMs = nowMs - new Date(lastComputeAt).getTime()
   const ageMin = Math.max(0, Math.floor(ageMs / 60_000))
   const tone =
     ageMin <= 30
@@ -97,4 +100,13 @@ function FreshnessChip({ lastComputeAt }: { lastComputeAt: string | null }) {
       Son güncelleme: {formatAgeTr(lastComputeAt)} önce
     </span>
   )
+}
+
+function useNowMs(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
+  return nowMs
 }

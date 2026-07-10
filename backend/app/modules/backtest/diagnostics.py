@@ -6,8 +6,8 @@ without touching MongoDB or the production signal engine.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import Iterable, Mapping, Sequence
 
 import pandas as pd
 

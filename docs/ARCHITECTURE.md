@@ -13,10 +13,12 @@ backend/app/
 └── modules/
     ├── market_data/  yfinance kaynağı · repository (Beanie izole) · sentetik sektör endeksleri
     ├── universe/     seed yükleme · resolve_universe (point-in-time + likidite) · repository
-    ├── algorithms/   base.Algorithm · indicators · scoring/* (8) · regime · vol_filter · registry
+    ├── algorithms/   base.Algorithm · indicators · scoring + gözlem faktörleri · regime · registry
     ├── strategy/     config · combiners (missing_as_zero) · builtin (momentum_breakout)
     ├── pipeline/     data_loader · runner (combine/veto/label/sizing/health) · engine · selection
-    ├── backtest/     engine (standart 3yr) · metrics · repository · models
+    ├── backtest/     engine (standart 3yr) · kalibrasyon · horizon · metrics · repository
+    ├── data_health/  saf kontroller · probe repository · manifest/servis
+    ├── ops/          cron wrapper · job kayıtları · kilit/retry/uyarı
     └── signals/      compute_all_signals · repository · models
 └── api/             FastAPI app + routes
 └── cli.py           Typer: bootstrap · ingest-prices · compute-signals · backtest
@@ -49,7 +51,7 @@ compute / backtest:
 
 ## Teknoloji
 Backend: Python 3.12, FastAPI, **Beanie 2.x (pymongo async)** + MongoDB, pandas/
-numpy, yfinance, Typer. Frontend: React + Vite + TS + Tailwind (light) + TanStack
+numpy, yfinance, Typer. Frontend: React + Vite + TS + Tailwind (dark varsayılan + light) + TanStack
 Query. Deploy: Docker Compose + Dokploy + Traefik.
 
 > Not: Beanie 2.x motor'ü bıraktı; `pymongo.AsyncMongoClient` +

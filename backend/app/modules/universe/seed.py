@@ -7,10 +7,12 @@ from calendar import monthrange
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import SEED_DIR
-from app.modules.universe.models import BankRatio, IndexMembership, SectorMap
+from app.modules.universe.repository import (
+    upsert_membership,
+    upsert_sector,
+    upsert_seed_bank_ratio,
+)
 
-# Sectors removed from the scoring universe (systematically negative). Banks stay IN.
-BLACKLIST_SECTORS = {"Tekstil", "Teknoloji", "Çimento", "İlaç / Sağlık"}
 BANK_RATIO_SEED_DISCLOSURE_DAYS = 45
 
 
@@ -39,9 +41,10 @@ async def load_seeds() -> dict[str, int]:
             sym = row["symbol"].strip()
             if not sym:
                 continue
-            await SectorMap.find_one(SectorMap.symbol == sym).upsert(
-                {"$set": {"sector": row["sector"].strip(), "subsector": row.get("subsector", "").strip()}},
-                on_insert=SectorMap(symbol=sym, sector=row["sector"].strip(), subsector=row.get("subsector", "").strip()),
+            await upsert_sector(
+                sym,
+                row["sector"].strip(),
+                row.get("subsector", "").strip(),
             )
             counts["sectors"] += 1
 
@@ -56,14 +59,12 @@ async def load_seeds() -> dict[str, int]:
                 if row.get("left_at")
                 else None
             )
-            await IndexMembership.find_one(
-                IndexMembership.symbol == sym, IndexMembership.joined_at == joined
-            ).upsert(
-                {"$set": {"left_at": left, "confidence": row.get("confidence", "medium")}},
-                on_insert=IndexMembership(
-                    symbol=sym, joined_at=joined, left_at=left,
-                    confidence=row.get("confidence", "medium"), source=row.get("source", "seed"),
-                ),
+            await upsert_membership(
+                symbol=sym,
+                joined_at=joined,
+                left_at=left,
+                confidence=row.get("confidence", "medium"),
+                source=row.get("source", "seed"),
             )
             counts["membership"] += 1
 
@@ -76,34 +77,19 @@ async def load_seeds() -> dict[str, int]:
                 v = _row.get(k, "").strip()
                 return float(v) if v else None
             period_end, available_at = bank_ratio_seed_dates(row["period"])
-            await BankRatio.find_one(
-                BankRatio.symbol == sym, BankRatio.period == row["period"]
-            ).upsert(
-                {"$set": {"npl_ratio": _f("npl_ratio"), "car_ratio": _f("car_ratio"),
-                          "nim": _f("nim"), "cost_to_income": _f("cost_to_income"),
-                          "period_end": period_end, "available_at": available_at,
-                          "source": row.get("source", "seed") or "seed"}},
-                on_insert=BankRatio(
-                    symbol=sym, period=row["period"], npl_ratio=_f("npl_ratio"),
-                    car_ratio=_f("car_ratio"), nim=_f("nim"), cost_to_income=_f("cost_to_income"),
-                    period_end=period_end, available_at=available_at,
-                    source=row.get("source", "seed") or "seed",
-                ),
+            await upsert_seed_bank_ratio(
+                {
+                    "symbol": sym,
+                    "period": row["period"],
+                    "npl_ratio": _f("npl_ratio"),
+                    "car_ratio": _f("car_ratio"),
+                    "nim": _f("nim"),
+                    "cost_to_income": _f("cost_to_income"),
+                    "period_end": period_end,
+                    "available_at": available_at,
+                    "source": row.get("source", "seed") or "seed",
+                }
             )
             counts["bank_ratios"] += 1
 
     return counts
-
-
-async def scoring_universe() -> list[str]:
-    """Symbols eligible for scoring: all sector-mapped symbols minus blacklist."""
-    syms = [
-        d.symbol
-        for d in await SectorMap.find_all().to_list()
-        if d.sector not in BLACKLIST_SECTORS
-    ]
-    return sorted(set(syms))
-
-
-async def all_seed_symbols() -> list[str]:
-    return sorted({d.symbol for d in await SectorMap.find_all().to_list()})

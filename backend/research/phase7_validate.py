@@ -149,7 +149,11 @@ async def main():
     }
 
     out = {
-        "winner_weights": {a: round(w, 4) for a, w in zip(ALGO_IDS, winner.weights) if w > 0},
+        "winner_weights": {
+            algorithm: round(weight, 4)
+            for algorithm, weight in zip(ALGO_IDS, winner.weights, strict=True)
+            if weight > 0
+        },
         "full_window": {"baseline": metrics_pack(frames, base), "winner": metrics_pack(frames, winner),
                         "reallocate_proportional": prop},
         "sensitivity": sens,
