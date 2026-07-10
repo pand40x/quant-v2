@@ -50,7 +50,8 @@ beslediği algo/faktörler, ingest CLI komutu, tazelik beklentisi ve eşikler.
 | `capital_events` | Sermaye olayları       | `capital_events`                             | dilution_flag (PIT-güvenli, event_date damgalı)                                            | `ingest-isyatirim`                  | Olay-bazlı (aylık tara) | ≤45g  | ≤90g  | >90g |
 | `bank_ratios`    | Banka rasyoları (TBB/İşY)| `bank_quarterly_ratios`                     | bank_quality (yalnız Banka sektörü)                                                         | `ingest-bank-ratios`                | Çeyreklik (~75g gecikme)| ≤120g | ≤220g | >220g|
 | `sectors`        | Sektör haritası (seed) | `sectors`                                    | Tüm pipeline (sektör eşlemesi, evren, sektör-cap, SYNTH endeks); EXCLUDED/BLACKLIST mantığı | `bootstrap` (seed)                  | Statik (seed)           | —     | —     | —¹   |
-| `index_membership`| BIST-100 üyeliği (seed)| `index_membership`                          | `universe.resolve` point-in-time evren + likidite filtresi                                  | `bootstrap` (seed)                  | Statik (seed)           | —     | —     | —¹   |
+| `index_membership`| BIST-100 üyeliği (seed)| `index_membership`                          | BIST-100 referans üyeliği; geniş tarama yaşam döngüsü değildir                              | `bootstrap` (seed)                  | Statik (seed)           | —     | —     | —¹   |
+| `listing_periods` | Kotasyon yaşam döngüsü  | `listing_periods`                           | Resmî ilk işlem/kot dışı tarihiyle point-in-time geniş evren                                | `ingest-listings`                   | Statik/resmî            | —     | ✅    | —¹   |
 | `signals`        | Sinyaller (çıktı)      | `signals`                                    | API çıktısı / canlı tarama (pipeline'ın ürettiği)                                           | `compute-signals`                   | Günlük (işgünü)         | ≤4g   | ≤7g   | >7g  |
 | `backtest_runs`  | Backtest koşusu (çıktı)| `backtest_runs`                              | Backtest Raporu sayfası                                                                     | `backtest`                          | Manuel/haftalık         | ≤30g  | ≤90g  | >90g |
 | `calibration_runs`| Kalibrasyon (çıktı)   | `calibration_runs`                           | Backtest sayfası güven bölümü                                                               | `calibrate`                         | Manuel/seyrek           | (raporla, eşiksiz)      |||
@@ -219,7 +220,8 @@ BIST-ÖZGÜ
                                → Banka Kalitesi (yalnız Banka)
 EVREN (seed, statik)
   • Sektör haritası            sectors                   sembol→sektör; BLACKLIST/EXCLUDED mantığı
-  • BIST-100 üyeliği           index_membership          point-in-time evren çözümü
+  • BIST-100 üyeliği           index_membership          referans endeks üyeliği
+  • Kotasyon yaşam döngüsü     listing_periods           point-in-time geniş evren çözümü
 ÇIKTI
   • Sinyaller                  signals                   günlük skor/etiket/veto/sizing
   • Backtest / Kalibrasyon     backtest_runs / calibration_runs
@@ -782,4 +784,3 @@ oranlar `pct`. Hiç yeni renk paleti uydurulmaz — mevcut emerald/amber/rose/sl
    `DOCUMENT_MODELS` değişmez (job_runs hariç, o da kardeş görevde). Modül mevcut
    sisteme sıfır-davranış-değişikliği ile eklenir.
 ```
-

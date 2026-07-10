@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 
 import typer
 
@@ -30,6 +31,14 @@ def ingest_prices(period: str = "5y"):
         return await _ip(syms + [BENCHMARK, FX], period)
 
     typer.echo(asyncio.run(_run()))
+
+
+@app.command("ingest-listings")
+def ingest_listings():
+    """Ingest official Borsa İstanbul first-trade and permanent-delisting dates."""
+    from app.modules.universe.listing_ingest import ingest_listing_periods
+
+    typer.echo(asyncio.run(ingest_listing_periods()))
 
 
 @app.command("repair-prices")
@@ -106,11 +115,21 @@ def weight_ab(
             cal = await latest_calibration()
             if cal is None or not cal.decision.get("chosen_weights"):
                 raise RuntimeError("no calibration decision with chosen_weights; pass --weights-json")
+            if not cal.decision.get("adopt_calibrated"):
+                raise RuntimeError(
+                    "latest calibration did not adopt a candidate; pass an explicit "
+                    "--weights-json only for research"
+                )
             weights = {k: float(v) for k, v in cal.decision["chosen_weights"].items()}
             ab_label = label or str(cal.decision.get("chosen", "calibration_chosen"))
         unknown = set(weights) - set(MOMENTUM_BREAKOUT.scoring_algos)
         if unknown:
             raise RuntimeError(f"unknown scoring algos in weights: {sorted(unknown)}")
+        missing = set(MOMENTUM_BREAKOUT.scoring_algos) - set(weights)
+        if missing:
+            raise RuntimeError(f"weights must cover every scoring algo: missing {sorted(missing)}")
+        if any(not math.isfinite(value) or value <= 0 for value in weights.values()):
+            raise RuntimeError("all candidate weights must be finite and positive")
 
         default_res = await run_standard_backtest(persist=False)
         cand_cfg = replace(MOMENTUM_BREAKOUT, id=f"ab_{ab_label}", weights=weights)
@@ -124,10 +143,19 @@ def weight_ab(
             default_metrics=default_res["strategy"],
             candidate_metrics=cand_res["strategy"],
             benchmark_metrics=default_res["benchmark"],
+            performance_evidence_valid=bool(
+                default_res["performance_evidence_valid"]
+                and cand_res["performance_evidence_valid"]
+            ),
         )
         await save_weight_ab(doc)
-        return {"label": ab_label, "window": default_res["window"],
-                "default": default_res["strategy"], "candidate": cand_res["strategy"]}
+        return {
+            "label": ab_label,
+            "window": default_res["window"],
+            "default": default_res["strategy"],
+            "candidate": cand_res["strategy"],
+            "performance_evidence_valid": doc.performance_evidence_valid,
+        }
 
     out = asyncio.run(_run())
     typer.echo(_json.dumps(out, ensure_ascii=False))
@@ -135,9 +163,7 @@ def weight_ab(
 
 @app.command("rotation-ab")
 def rotation_ab():
-    """A/B monthly rotation policies: full_replace vs carry_winners vs
-    carry_overlap (all with the -10% close stop, t+1 fills). Saves a
-    ResearchRun named 'rotation_ab'; GET /api/research/rotation_ab/latest."""
+    """Report the retired rotation experiment and its invalid-methodology reason."""
     import json as _json
     from datetime import UTC, datetime
 
@@ -306,7 +332,7 @@ def ingest_bank_ratios():
 
 @app.command()
 def calibrate():
-    """Calibrate algorithm weights (train/test + walk-forward, anti-overfit)."""
+    """Calibrate weights (train/validation/test + embargoed walk-forward)."""
     from app.modules.backtest.calibration import run_calibration
 
     out = asyncio.run(run_calibration())
@@ -315,8 +341,7 @@ def calibrate():
 
 @app.command("calibrate-extended")
 def calibrate_extended():
-    """Phase-3 experiment: 8-factor vs 11-factor (adds vol_filter, low_risk_momentum,
-    quality_value_momentum) weight calibration, train/test + walk-forward."""
+    """Legacy campaign rerun: production vs production+3 observability factors."""
     from app.modules.backtest.calibration import run_calibration_extended
 
     out = asyncio.run(run_calibration_extended())
@@ -325,8 +350,7 @@ def calibrate_extended():
 
 @app.command("calibrate-value")
 def calibrate_value():
-    """H1 experiment: 8-factor vs 9-factor (adds value_composite = E/P+B/P cross-sectional
-    rank) OOS calibration + value-factor IC/t-stat. Adopt only if OOS beats default."""
+    """Value campaign: production plus E/P+B/P; validation selection + final test."""
     from app.modules.backtest.calibration import run_calibration_value
 
     out = asyncio.run(run_calibration_value())
@@ -345,8 +369,7 @@ def calibrate_factors():
 
 @app.command("calibrate-briefing")
 def calibrate_briefing():
-    """Remaining briefing experiments: H6 residual momentum (add/swap), H8 sector-neutral
-    momentum, H7 turnover + hysteresis no-trade band. OOS-tested under the margin+DSR gate."""
+    """Remaining H8 sector-neutral experiment (H6 is production; H7 is retired)."""
     from app.modules.backtest.calibration import run_calibration_briefing_rest
 
     out = asyncio.run(run_calibration_briefing_rest())

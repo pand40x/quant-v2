@@ -3,6 +3,8 @@ not in yfinance. Observability/live-only (current value; PIT series accrues from
 snapshots). Does NOT feed combined_score."""
 from __future__ import annotations
 
+import math
+
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import score_high
@@ -21,14 +23,23 @@ class ForeignFlow(Algorithm):
         if c1m is None and c1w is None:
             return self._none()
         parts = []
-        if c1m is not None:
+        if c1m is not None and math.isfinite(float(c1m)):
             parts.append(score_high(c1m, -0.5, 0.5))  # monthly Δ in foreign ratio (pp)
-        if c1w is not None:
+        if c1w is not None and math.isfinite(float(c1w)):
             parts.append(score_high(c1w, -0.3, 0.3))
+        if not parts:
+            return self._none()
         score = sum(parts) / len(parts)
+        feats: dict[str, float] = {}
+        ratio = f.get("foreign_ratio")
+        if ratio is not None and math.isfinite(float(ratio)):
+            feats["foreign_ratio"] = float(ratio)
+        if c1m is not None and math.isfinite(float(c1m)):
+            feats["foreign_chg_1m"] = float(c1m)
+        if c1w is not None and math.isfinite(float(c1w)):
+            feats["foreign_chg_1w"] = float(c1w)
         return AlgorithmResult(
             score=float(score),
-            features={"foreign_ratio": float(f.get("foreign_ratio") or 0.0),
-                      "foreign_chg_1m": float(c1m) if c1m is not None else float("nan")},
+            features=feats,
             version=self.version,
         )

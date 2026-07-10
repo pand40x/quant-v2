@@ -132,6 +132,14 @@ function BacktestPage() {
         </p>
       )}
 
+      {data?.methodology?.performance_evidence_valid === false && (
+        <div className="mt-4 rounded border border-warn/40 bg-warn/10 px-3 py-2 font-mono text-[11px] leading-relaxed text-warn">
+          Bu koşu araştırma çıktısıdır, geçerli performans kanıtı değildir. Resmî
+          kotasyon yaşam-döngüsü kapsamı, tarihsel sektör sınıfları ve kesin çıkış
+          barları birlikte doğrulanmadan ağırlık benimsenemez.
+        </div>
+      )}
+
       {isLoading && <div className="mt-4 font-mono text-xs text-muted-foreground">yükleniyor…</div>}
       {isError && <div className="mt-4 font-mono text-xs text-neg-soft">Backtest raporu yüklenemedi.</div>}
 
@@ -359,6 +367,12 @@ function BenchmarkSetPanel({ data, isError }: { data?: V2BacktestBenchmarkSet; i
         </div>
       </div>
 
+      {!data.performance_evidence_valid && (
+        <div className="border-b border-warn/30 bg-warn/[0.06] px-4 py-2 font-mono text-[10px] leading-relaxed text-warn">
+          Bu karşılaştırma metodoloji kanıtı olarak kullanılamaz; PIT evren/sektör kapısı kapalı.
+        </div>
+      )}
+
       {strategy && (
         <div className="border-b border-border/60 bg-pos/[0.04] px-4 py-3">
           <BenchmarkBarRow
@@ -391,6 +405,7 @@ function BenchmarkSetPanel({ data, isError }: { data?: V2BacktestBenchmarkSet; i
               <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
                 {benchmarkExplanation(item)}
                 {item.annual_assumption !== undefined && ` Yıllık varsayım: ${pct(item.annual_assumption, 0)}.`}
+                {!item.comparison_valid && ` Kapsam: ${pct(item.coverage, 0)}; eksik dönemler nedeniyle α hesaplanmadı.`}
               </p>
             </div>
           )

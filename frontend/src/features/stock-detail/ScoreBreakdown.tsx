@@ -26,12 +26,12 @@ function scoreCategoryLabel(score: number): string {
 
 function combinedVerdictExplanation(label: string, score: number, coverage: { scored: number; total: number }): string {
   const cat = scoreCategoryLabel(score)
-  const action = label === 'STRONG_BUY' ? 'Yüksek convicition alım adayı'
+  const action = label === 'STRONG_BUY' ? 'Yüksek kanaatli alım adayı'
     : label === 'BUY' ? 'Alım adayı'
     : label === 'HOLD' ? 'İzlemede tut'
     : 'Mevcutsa azalt / yenisi alma'
   const coverageNote = coverage.scored < coverage.total
-    ? ` Dikkat: ${coverage.total} üretim algoritmasından sadece ${coverage.scored} tanesi puan üretti — ${coverage.total - coverage.scored} algo gate'i geçemedi ve combined_score yeniden normalize edildi.`
+    ? ` Dikkat: ${coverage.total} üretim algoritmasından sadece ${coverage.scored} tanesi puan üretti — ${coverage.total - coverage.scored} algoritma gate'i geçemedi. Eksik faktörler sıfır katkı sayılır; payda tüm üretim ağırlıklarını korur.`
     : ''
   return `${cat} skor → ${action}. Karar tek başına bu sayıya göre değil, alt-skorların hangilerinin yüksek olduğuna göre verilmeli.${coverageNote}`
 }

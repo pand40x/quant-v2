@@ -2,6 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 
+from app.modules.backtest.execution import (
+    net_round_trip,
+    position_period_return,
+    price_on,
+)
 from app.modules.backtest.horizon import (
     _cached_pick_symbols,
     _daily_metrics,
@@ -19,6 +24,39 @@ def test_horizon_rebalance_dates_keeps_only_complete_periods():
     assert [str(d.date()) for d in out] == ["2026-01-01", "2026-04-01", "2026-07-01"]
 
 
+def test_execution_fill_never_backfills_missing_session():
+    dates = pd.date_range("2026-01-01", periods=4, freq="D")
+    prices = pd.DataFrame({"adj_close": [100.0, 101.0, 102.0]}, index=dates[:3])
+    assert price_on(prices, dates[3]) is None
+    result = position_period_return(
+        prices,
+        dates,
+        dates[3],
+        dates[3],
+        stop_loss=0.10,
+        one_side_cost=0.001,
+        ppf_annual=0.45,
+        ppf_settle_sessions=2,
+    )
+    assert result.status == "cash_no_entry" and result.ret == 0.0
+
+
+def test_execution_flags_missing_exact_exit_as_unresolved():
+    dates = pd.date_range("2026-01-01", periods=4, freq="D")
+    prices = pd.DataFrame({"adj_close": [100.0, 101.0, 102.0]}, index=dates[:3])
+    result = position_period_return(
+        prices,
+        dates,
+        dates[0],
+        dates[3],
+        stop_loss=None,
+        one_side_cost=0.001,
+        ppf_annual=0.0,
+        ppf_settle_sessions=2,
+    )
+    assert result.status == "unresolved_exit"
+
+
 def test_sleeve_path_stops_once_and_stays_in_cash():
     dates = pd.date_range("2026-01-01", periods=5, freq="D")
     prices = pd.DataFrame({"adj_close": [100.0, 96.0, 89.0, 110.0, 120.0]}, index=dates)
@@ -34,7 +72,7 @@ def test_sleeve_path_stops_once_and_stays_in_cash():
 
     assert stop_date == "2026-01-03"
     assert values[-1] == values[2]
-    assert round(float(values[-1]), 4) == 0.888
+    assert round(float(values[-1]), 4) == round(net_round_trip(0.89, 0.001), 4)
 
 
 def test_daily_metrics_uses_daily_drawdown_not_period_end_only():
@@ -107,8 +145,9 @@ def test_horizon_executes_at_t_plus_1_close():
     # Entry = day 1 close (110), exit = day 4 close (113) — the +10% overnight
     # jump after the signal day must NOT be captured.
     one_side = settings.backtest_slippage_bps / 10_000.0
-    expected = 113.0 / 110.0 - 1.0 - 2 * one_side
+    expected = net_round_trip(113.0 / 110.0, one_side) - 1.0
     assert abs(period["ret"] - expected) < 1e-9
+    assert result["metrics"]["final_equity_x"] == round(1.0 + expected, 4)
     assert period["date"] == "2026-01-06"      # execution day, not signal day
     assert period["exit_date"] == "2026-01-09"
 
@@ -119,6 +158,21 @@ def test_next_trading_day_skips_to_strictly_later_bar():
     cal = pd.DatetimeIndex(["2026-01-05", "2026-01-06", "2026-01-08"])
     assert str(_next_trading_day(cal, pd.Timestamp("2026-01-06")).date()) == "2026-01-08"
     assert _next_trading_day(cal, pd.Timestamp("2026-01-08")) is None
+
+
+def test_rebalance_dates_preserves_month_first_anchor_for_midmonth_cutoff():
+    from app.modules.backtest.engine import _rebalance_dates
+
+    calendar = pd.date_range("2026-01-02", "2026-03-31", freq="B")
+    dates = _rebalance_dates(
+        calendar, pd.Timestamp("2026-01-15"), pd.Timestamp("2026-03-20")
+    )
+
+    assert [str(date.date()) for date in dates] == [
+        "2026-01-02",
+        "2026-02-02",
+        "2026-03-02",
+    ]
 
 
 def test_rotate_basket_policies():
@@ -145,29 +199,6 @@ def test_rotate_basket_policies():
 
     # No history → everyone starts fresh.
     assert rotate_basket("carry_winners", None, {}, set(), new_picks, 4) == new_picks
-
-
-def test_rotation_policy_sim_carries_and_charges_only_changed_slots():
-    """2-period synthetic check: carry_winners keeps the winner (no re-buy
-    cost) and replaces the loser from the new list."""
-    from app.modules.backtest.horizon import _run_rotation_policy
-
-    days = pd.date_range("2026-01-05", periods=9, freq="D")
-    bench = pd.DataFrame({"adj_close": [100.0] * 9}, index=days)
-    up = pd.DataFrame({"adj_close": [100, 102, 104, 106, 108, 110, 112, 114, 116]}, index=days, dtype=float)
-    down = pd.DataFrame({"adj_close": [100, 99, 97, 96, 95, 94, 93, 92, 91]}, index=days, dtype=float)
-    fresh = pd.DataFrame({"adj_close": [50, 50, 50, 50, 50, 51, 52, 53, 54]}, index=days, dtype=float)
-    panel = {"XU100": bench, "UP": up, "DOWN": down, "NEW": fresh}
-
-    monthly = [days[0], days[4], days[8]]
-    cache = {days[0]: ["UP", "DOWN"], days[4]: ["NEW", "UP"]}
-
-    out = _run_rotation_policy(panel, monthly, cache, "carry_winners", 0.10, 2)
-
-    assert out["policy"] == "carry_winners"
-    assert out["periods"] == 2
-    # Period-2 basket = UP (carried winner) + NEW (refill) → turnover 0.5.
-    assert out["avg_turnover"] == 0.5
 
 
 def test_sleeve_path_ppf_grows_stop_cash_after_settlement():

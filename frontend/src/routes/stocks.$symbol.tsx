@@ -242,7 +242,7 @@ function StatStrip({ signal }: { signal: SignalRow }) {
   const prox52w = features.proximity_52w
   const rsi = features.rsi
   const atrPct = features.atr_pct
-  const pe = features.pe
+  const earningsYield = features.val_ep
 
   const fmtCompactTL = (v: number) => {
     if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1)}B`
@@ -295,7 +295,7 @@ function StatStrip({ signal }: { signal: SignalRow }) {
                   ? 'text-foreground/80'
                   : 'text-neg-soft'
         }
-        title="Relatif hacim (5g ortalamasına göre). fifty_two_week ≥ 1.2 gate'i; ≥ 1.5 belirgin breakout işareti"
+        title="Relatif hacim (5g / 60g ortalama). 52-hafta skorunda yumuşak bileşendir; hard gate değildir"
       />
       <Stat
         label="52W%"
@@ -327,29 +327,29 @@ function StatStrip({ signal }: { signal: SignalRow }) {
       />
       <Stat
         label="ATR%"
-        value={atrPct !== undefined ? `%${(atrPct * 100).toFixed(1)}` : '—'}
+        value={atrPct !== undefined ? `%${atrPct.toFixed(1)}` : '—'}
         tone={
           atrPct === undefined
             ? 'text-muted-foreground'
-            : atrPct > 0.06
+            : atrPct > 6
               ? 'text-warn'
               : 'text-foreground/80'
         }
-        title="Günlük volatilite — >%6 yüksek oynaklık (low_risk_momentum gate'i %4.5)"
+        title="ATR / fiyat — >%6 yüksek oynaklık; yüzde-puan cinsinden"
       />
       <Stat
-        label="PE"
-        value={pe !== undefined && pe > 0 ? formatPct(pe / 100, false) : pe !== undefined && pe <= 0 ? 'neg.' : '—'}
+        label="E/P"
+        value={earningsYield !== undefined ? formatPct(earningsYield, true, 1) : '—'}
         tone={
-          pe === undefined || pe <= 0
+          earningsYield === undefined || earningsYield <= 0
             ? 'text-muted-foreground'
-            : pe < 15
+            : earningsYield >= 0.10
               ? 'text-pos'
-              : pe < 30
+              : earningsYield >= 0.04
                 ? 'text-foreground/80'
                 : 'text-warn'
         }
-        title="Fiyat / Kazanç oranı — quality_value_momentum gate'i ≤50 ve >0"
+        title="Kazanç verimi (net kâr / piyasa değeri); value_composite gözlem faktörü"
       />
     </div>
   )

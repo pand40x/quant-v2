@@ -1,5 +1,10 @@
 # BIST Quant Scanner — Backtest Raporu
 
+> **TARİHSEL / GÜNCEL KANIT DEĞİL:** Bu rapordaki sayılar
+> `2026-07-10-formula-audit-v2` öncesi evren, formül ve yürütme motoruyla üretildi.
+> Güncel metodoloji için `docs/BACKTEST.md` esas alınmalı; ingest-listings → calibrate
+> → backtest yeniden koşulmadan aşağıdaki performans değerleri kullanılmamalıdır.
+
 > **⚠️ GÜNCELLEME (Faz 4, 2026-06):** Güncel standart koşu (**9-faktör** — H6 residüel momentum
 > scoring'e eklendi): **CAGR %83.3 · Sharpe 2.11 · maks-düşüş −%17.2 · excess +%35.7/yıl** vs
 > BIST100 %47.5 / 1.55. (Residüel momentum öncesi 8-faktör repair-sonrası %73.8 / 1.90 / −%20.6.) Faz 4'te yfinance'in

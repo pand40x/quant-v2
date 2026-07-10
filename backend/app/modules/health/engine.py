@@ -76,7 +76,7 @@ def _realized_vol(close: pd.Series, n: int = 120) -> float | None:
 
 def health_label(score: float | None, green: float = 80.0, red: float = 35.0) -> str:
     """🟢 green (≥green) / 🟡 neutral / 🔴 red (<red) / unknown."""
-    if score is None:
+    if score is None or not np.isfinite(score):
         return "unknown"
     if score >= green:
         return "green"
@@ -104,12 +104,18 @@ def compute_health(
     # Relative strength vs benchmark (ratio of 60d returns).
     if benchmark is not None and not benchmark.empty and "adj_close" in benchmark.columns and len(close) >= 61:
         rs = relative_strength(close, benchmark["adj_close"], 60)
-        comps["rel_strength_60d"] = score_high(rs, 0.85, 1.5) if rs is not None else None
+        comps["rel_strength_60d"] = (
+            score_high(rs, 0.85, 1.5) if np.isfinite(rs) else None
+        )
     else:
         comps["rel_strength_60d"] = None
 
     m20 = pct_return(close, 20) if len(close) >= 21 else None
-    comps["momentum_20d"] = score_high(m20 * 100.0, -12.0, 18.0) if m20 is not None else None
+    comps["momentum_20d"] = (
+        score_high(m20 * 100.0, -12.0, 18.0)
+        if m20 is not None and np.isfinite(m20)
+        else None
+    )
 
     r2 = _signed_trend_r2(close)
     comps["trend_quality"] = score_high(r2, -0.1, 0.85) if r2 is not None else None
@@ -129,8 +135,11 @@ def compute_health(
     rv = _realized_vol(close)
     comps["low_volatility"] = score_low(rv, 0.25, 0.85) if rv is not None else None
 
-    avail = {k: v for k, v in comps.items() if v is not None}
-    rounded = {k: (round(float(v), 1) if v is not None else None) for k, v in comps.items()}
+    avail = {k: v for k, v in comps.items() if v is not None and np.isfinite(v)}
+    rounded = {
+        k: (round(float(v), 1) if v is not None and np.isfinite(v) else None)
+        for k, v in comps.items()
+    }
     if len(avail) < 3:
         return {"score": None, "label": "unknown", "components": rounded}
 

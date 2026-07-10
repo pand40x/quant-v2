@@ -1,5 +1,12 @@
 # BRIEFING — Proven Equity-Quant Methods vs. quant-v2 Engine
 
+> **TARİHSEL ARAŞTIRMA KAYDI:** Faktör kampanyaları ve sayısal sonuçlar
+> `2026-07-10-formula-audit-v2` öncesine aittir. Güncel üretim faktörleri için
+> `docs/ALGORITHMS.md`, güncel doğrulama protokolü için `docs/BACKTEST.md` geçerlidir.
+> Özellikle aşağıdaki H7 turnover/histeresis sayıları geçersizdir: eski simülatör
+> stop+PPF frame getirisinden maliyeti tersine kurmaya çalışıyor ve taşınan
+> pozisyonun giriş/stop durumunu korumuyordu; H7 çalışma hattı emekliye ayrıldı.
+
 **Tarih:** 2026-06-02 · **Tür:** ARAŞTIRMA (kod değişmedi; yalnızca bu doküman yazıldı).
 **Amaç:** Sanayide ve akademide kanıtlanmış hisse-quant yöntemlerini, **quant-v2** (BIST
 swing tarayıcı) motorunun mevcut hâline karşı konumlandırmak; her yöntem için

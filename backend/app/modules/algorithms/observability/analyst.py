@@ -1,6 +1,8 @@
 """Analyst Consensus — target-price upside × recommendation tilt. Observability."""
 from __future__ import annotations
 
+import math
+
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import score_high
@@ -24,7 +26,13 @@ class AnalystConsensus(Algorithm):
             return self._none()
         price = float(ctx.prices["close"].iloc[-1]) if len(ctx.prices) else None
         target = a.get("target_mean")
-        if not price or not target:
+        if (
+            not price
+            or not target
+            or not math.isfinite(float(price))
+            or not math.isfinite(float(target))
+            or float(target) <= 0
+        ):
             return self._none()
         upside = target / price - 1.0
         tilt = REC_TILT.get((a.get("rec_key") or "none").lower(), 0.5)

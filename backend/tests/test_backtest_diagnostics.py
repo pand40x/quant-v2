@@ -245,3 +245,5 @@ def test_metrics_max_drawdown_measures_from_initial_capital():
 
     sc = sortino_calmar([-0.20, 0.30], years=1.0)
     assert sc["calmar"] != 0.0  # was zeroed when max_dd read 0.0
+    assert sc["downside_dev_annual"] == 0.4899
+    assert sc["sortino"] == 1.225

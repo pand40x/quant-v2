@@ -1,5 +1,8 @@
 # REPORT — Faz 4: Standart Backtest Ay-Bazlı Teşhis & Motor-Yükseltme Hipotezleri
 
+> Tarihsel rapor: performans sayıları `2026-07-10-formula-audit-v2` öncesidir ve
+> güncel kanıt olarak kullanılmaz. Güncel kurallar `docs/BACKTEST.md` içindedir.
+
 **Tarih:** 2026-06-02 · **Tür:** SALT-OKUNUR ANALİZ (Mongo'ya yazılmadı, `backtest`/`compute-signals`
 koşulmadı; yalnızca bu doküman yazıldı). · **Girdi:** `backtest_runs` en güncel doc
 (`_id=6a1e4007…`, oluşturma 2026-06-02 02:29 UTC).

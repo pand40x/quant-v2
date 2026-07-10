@@ -18,7 +18,9 @@ class DilutionFlag(Algorithm):
     def compute(self, ctx: SymbolContext) -> AlgorithmResult:
         d = ctx.dilution
         if not d or d.get("months_since_rights") is None:
-            return AlgorithmResult(score=CLEAN, features={}, version=self.version)
+            # The source stores events, not a per-symbol "checked clean" row.
+            # Absence therefore cannot distinguish no event from no coverage.
+            return self._none()
         months = d["months_since_rights"]
         if months > WINDOW_M:
             return AlgorithmResult(score=CLEAN, features={"months_since_rights": float(months)}, version=self.version)

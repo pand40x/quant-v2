@@ -101,7 +101,7 @@ function buildPickNarrative(pick: SignalRow): string {
   const rsi = features.rsi
   const atrPct = features.atr_pct
   const mom = features.mom_12_1
-  const fscore = features.fscore
+  const fscore = features.fscore_points
 
   if (mom !== undefined && mom > 0.2) {
     parts.push(`Yıllık +%${(mom * 100).toFixed(0)} trend`)
@@ -112,8 +112,8 @@ function buildPickNarrative(pick: SignalRow): string {
     if (rsi < 35) parts.push(`aşırı satılmış (RSI ${rsi.toFixed(0)})`)
     else if (rsi > 70) parts.push(`aşırı alınmış (RSI ${rsi.toFixed(0)})`)
   }
-  if (atrPct !== undefined && atrPct > 0.06) {
-    parts.push(`yüksek oynaklık %${(atrPct * 100).toFixed(1)}`)
+  if (atrPct !== undefined && atrPct > 6) {
+    parts.push(`yüksek oynaklık %${atrPct.toFixed(1)}`)
   }
   if (fscore !== undefined && fscore >= 7) {
     parts.push(`bilanço sağlam ${Math.round(fscore)}/9`)
@@ -1613,10 +1613,8 @@ function buildScannerColumns(roleMap: Map<string, PickRole>) {
         </span>
       ),
     }),
-    // Liquidity context — every production scoring algo consumes either
-    // `avg_volume_tl` (trend_leaders ≥ 50M gate) or `rvol_5d`
-    // (volume_breakout ≥ 1.5, fifty_two_week ≥ 1.2). Surfacing both in
-    // the table is the simplest way to make "why is this in/out?" legible.
+    // Liquidity context: trend_leaders hard-gates ADV; fifty_two_week uses
+    // RVOL as a soft score component. Both remain useful diagnostics.
     scanCh.accessor((row) => num(row.features?.avg_volume_tl), {
       id: 'avg_volume_tl',
       header: 'ADV ₺',

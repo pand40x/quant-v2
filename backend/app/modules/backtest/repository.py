@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.modules.backtest.methodology import METHODOLOGY_VERSION
 from app.modules.backtest.models import (
     BacktestRun,
     CalibrationRun,
@@ -30,7 +31,11 @@ async def save_weight_ab(run: WeightAbRun) -> str:
 
 
 async def latest_weight_ab() -> WeightAbRun | None:
-    return await WeightAbRun.find_all().sort("-created_at").first_or_none()
+    return (
+        await WeightAbRun.find({"methodology_version": METHODOLOGY_VERSION})
+        .sort("-created_at")
+        .first_or_none()
+    )
 
 
 async def save_research_run(run: ResearchRun) -> str:
@@ -39,23 +44,41 @@ async def save_research_run(run: ResearchRun) -> str:
 
 
 async def latest_research_run(name: str) -> ResearchRun | None:
-    return await ResearchRun.find({"name": name}).sort("-created_at").first_or_none()
+    return (
+        await ResearchRun.find(
+            {"name": name, "methodology_version": METHODOLOGY_VERSION}
+        )
+        .sort("-created_at")
+        .first_or_none()
+    )
 
 
 async def latest_run() -> BacktestRun | None:
-    return await BacktestRun.find_all().sort("-created_at").first_or_none()
+    return (
+        await BacktestRun.find({"methodology_version": METHODOLOGY_VERSION})
+        .sort("-created_at")
+        .first_or_none()
+    )
 
 
 async def latest_horizon_run() -> HorizonRun | None:
-    return await HorizonRun.find_all().sort("-created_at").first_or_none()
+    return (
+        await HorizonRun.find({"methodology_version": METHODOLOGY_VERSION})
+        .sort("-created_at")
+        .first_or_none()
+    )
 
 
 async def latest_calibration() -> CalibrationRun | None:
-    # The Validation page shows the PRODUCTION (8-factor) calibration only. The other
-    # experiments (11factor, 9factor_value, factor_engineering) live in the DB + docs
-    # but must not hijack the default view (different shapes/decision keys).
+    # The Validation page shows only the current production calibration. Research
+    # campaigns live in the DB but must not hijack the default view.
     return (
-        await CalibrationRun.find({"experiment": "8factor"})
+        await CalibrationRun.find(
+            {
+                "experiment": "production",
+                "methodology_version": METHODOLOGY_VERSION,
+            }
+        )
         .sort("-created_at")
         .first_or_none()
     )

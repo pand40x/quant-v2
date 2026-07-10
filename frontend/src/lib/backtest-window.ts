@@ -157,10 +157,36 @@ export function metricsFromMonthlyReturns(
 function buildEquityCurve(
   rows: V2BacktestLatest['rebalances'],
   sourceCurve: V2BacktestLatest['equity_curve'],
-  start: number,
   fallbackEnd: string,
 ): V2BacktestLatest['equity_curve'] {
   if (rows.length === 0) return []
+
+  const first = rows[0]
+  const last = rows[rows.length - 1]
+  const firstExit = first.exit_date
+  const windowEnd = last.exit_date ?? fallbackEnd
+  const firstExitPoint = firstExit
+    ? sourceCurve.find((point) => point.date === firstExit)
+    : undefined
+  if (first.enter_date && firstExitPoint) {
+    const strategyStart = firstExitPoint.strategy / (1 + first.ret)
+    const benchmarkStart = firstExitPoint.benchmark / (1 + first.benchmark_ret)
+    if (strategyStart > 0 && benchmarkStart > 0) {
+      const daily = sourceCurve.filter(
+        (point) => point.date >= first.enter_date! && point.date <= windowEnd,
+      )
+      return [
+        { date: first.date, strategy: 1, benchmark: 1 },
+        ...daily.map((point) => ({
+          date: point.date,
+          strategy: round(point.strategy / strategyStart, 4),
+          benchmark: round(point.benchmark / benchmarkStart, 4),
+        })),
+      ]
+    }
+  }
+
+  // Compatibility fallback for synthetic/legacy monthly curves.
   let strategy = 1
   let benchmark = 1
   const curve: V2BacktestLatest['equity_curve'] = [{
@@ -171,12 +197,7 @@ function buildEquityCurve(
   rows.forEach((row, i) => {
     strategy *= 1 + row.ret
     benchmark *= 1 + row.benchmark_ret
-    const previousDate = curve[curve.length - 1].date
-    const sourceDate = sourceCurve[start + i + 1]?.date
-    const fallbackDate = rows[i + 1]?.date ?? fallbackEnd
-    const date = sourceDate && Date.parse(sourceDate) > Date.parse(previousDate)
-      ? sourceDate
-      : fallbackDate
+    const date = row.exit_date ?? rows[i + 1]?.date ?? fallbackEnd
     curve.push({
       date,
       strategy: round(strategy, 4),
@@ -184,6 +205,20 @@ function buildEquityCurve(
     })
   })
   return curve
+}
+
+function maxDrawdownFromCurve(
+  curve: V2BacktestLatest['equity_curve'],
+  key: 'strategy' | 'benchmark',
+): number {
+  let peak = 1
+  let maxDrawdown = 0
+  for (const point of curve) {
+    const value = point[key]
+    peak = Math.max(peak, value)
+    maxDrawdown = Math.min(maxDrawdown, value / peak - 1)
+  }
+  return round(maxDrawdown, 4)
 }
 
 function compareToStrategy(
@@ -285,6 +320,9 @@ export function buildBacktestWindowReport(
     const benchmarkReturns = allRows.map((row) => row.benchmark_ret)
     const metrics = metricsFromMonthlyReturns(strategyReturns, partialYears)
     const benchmarkMetrics = metricsFromMonthlyReturns(benchmarkReturns, partialYears)
+    const equityCurve = buildEquityCurve(allRows, data.equity_curve, selectedMonth.date)
+    metrics.max_drawdown = maxDrawdownFromCurve(equityCurve, 'strategy')
+    benchmarkMetrics.max_drawdown = maxDrawdownFromCurve(equityCurve, 'benchmark')
     return {
       key,
       label: option.label,
@@ -297,7 +335,7 @@ export function buildBacktestWindowReport(
       metrics,
       benchmark_metrics: benchmarkMetrics,
       rebalances: allRows,
-      equity_curve: buildEquityCurve(allRows, data.equity_curve, 0, selectedMonth.date),
+      equity_curve: equityCurve,
       benchmarkSet: benchmarkSet
         ? windowBenchmarkSet(benchmarkSet, '1y', 0, allRows.length, partialYears, strategyReturns, metrics)
         : undefined,
@@ -308,6 +346,9 @@ export function buildBacktestWindowReport(
   const benchmarkReturns = rebalances.map((row) => row.benchmark_ret)
   const metrics = metricsFromMonthlyReturns(strategyReturns, years)
   const benchmarkMetrics = metricsFromMonthlyReturns(benchmarkReturns, years)
+  const equityCurve = buildEquityCurve(rebalances, data.equity_curve, data.end)
+  metrics.max_drawdown = maxDrawdownFromCurve(equityCurve, 'strategy')
+  benchmarkMetrics.max_drawdown = maxDrawdownFromCurve(equityCurve, 'benchmark')
 
   return {
     key,
@@ -321,7 +362,7 @@ export function buildBacktestWindowReport(
     metrics,
     benchmark_metrics: benchmarkMetrics,
     rebalances,
-    equity_curve: buildEquityCurve(rebalances, data.equity_curve, start, data.end),
+    equity_curve: equityCurve,
     benchmarkSet: benchmarkSet
       ? windowBenchmarkSet(benchmarkSet, key, start, rebalances.length, years, strategyReturns, metrics)
       : undefined,

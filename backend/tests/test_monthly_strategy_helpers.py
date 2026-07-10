@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pandas as pd
 import pytest
 
 from app.api.routes import _no_store_json
@@ -39,13 +40,13 @@ def test_same_day_ignores_intraday_time():
     assert not same_day(datetime(2026, 6, 3), datetime(2026, 6, 4))
 
 
-def test_monthly_strategy_pick_uses_precise_equal_weight_and_stop():
+def test_monthly_strategy_pick_uses_supplied_weight_and_stop():
     pick = monthly_strategy_pick(
-        {"symbol": "ASELS", "last_price": 100.0}, rank=1, n_picks=12
+        {"symbol": "ASELS", "last_price": 100.0}, rank=1, target_weight=0.1234567
     )
 
     assert pick["rank"] == 1
-    assert pick["target_weight"] == pytest.approx(1 / 12, rel=0, abs=0.000001)
+    assert pick["target_weight"] == 0.123457
     assert pick["entry_price"] == 100.0
     assert pick["stop_price"] == 90.0
 
@@ -72,7 +73,8 @@ def test_apply_t_plus_1_fill_reanchors_entry_and_stop():
     picks = [monthly_strategy_pick({"symbol": "ASELS", "last_price": 100.0}, 1, 1)]
     panel = {"ASELS": _panel_df(["2026-06-01", "2026-06-02", "2026-06-03"], [100.0, 104.0, 90.0])}
 
-    pending = apply_t_plus_1_fill(picks, panel, datetime(2026, 6, 1))
+    calendar = pd.DatetimeIndex(["2026-06-01", "2026-06-02", "2026-06-03"])
+    pending = apply_t_plus_1_fill(picks, panel, datetime(2026, 6, 1), calendar)
 
     assert pending is False
     # Entry = first close AFTER the snapshot day (104), not the snapshot close (100).
@@ -86,12 +88,24 @@ def test_apply_t_plus_1_fill_pending_when_no_post_snapshot_bar():
     picks = [monthly_strategy_pick({"symbol": "ASELS", "last_price": 100.0}, 1, 1)]
     panel = {"ASELS": _panel_df(["2026-06-01"], [100.0])}  # fresh month: only snapshot bar
 
-    pending = apply_t_plus_1_fill(picks, panel, datetime(2026, 6, 1))
+    calendar = pd.DatetimeIndex(["2026-06-01", "2026-06-02"])
+    pending = apply_t_plus_1_fill(picks, panel, datetime(2026, 6, 1), calendar)
 
     assert pending is True
     # Provisional anchor stays on the signal close, flagged as such.
     assert picks[0]["entry_price"] == 100.0
     assert picks[0]["entry_basis"] == "signal_close_pending_fill"
+    assert picks[0]["entry_date"] is None
+
+
+def test_apply_t_plus_1_fill_does_not_use_a_later_symbol_bar():
+    picks = [monthly_strategy_pick({"symbol": "ASELS", "last_price": 100.0}, 1, 1)]
+    panel = {"ASELS": _panel_df(["2026-06-01", "2026-06-03"], [100.0, 104.0])}
+    calendar = pd.DatetimeIndex(["2026-06-01", "2026-06-02", "2026-06-03"])
+
+    pending = apply_t_plus_1_fill(picks, panel, datetime(2026, 6, 1), calendar)
+
+    assert pending is True
     assert picks[0]["entry_date"] is None
 
 
@@ -105,6 +119,7 @@ def _horizon_run(results):
     return SimpleNamespace(
         created_at=datetime(2026, 7, 6, 12, 0),
         execution="t_plus_1_close",
+        performance_evidence_valid=True,
         results=results,
     )
 
@@ -114,7 +129,7 @@ def test_build_stop_evidence_uses_one_month_pair():
         {"horizon_months": 1, "stop_loss": None,
          "metrics": {"final_equity_x": 6.92, "cagr": 0.907, "max_drawdown": -0.238,
                      "sharpe": 2.54, "start": "2023-07-04", "end": "2026-07-02"}},
-        {"horizon_months": 1, "stop_loss": 0.10,
+        {"horizon_months": 1, "stop_loss": 0.10, "ppf_annual": 0.45,
          "metrics": {"final_equity_x": 7.56, "cagr": 0.964, "max_drawdown": -0.192,
                      "sharpe": 3.00, "start": "2023-07-04", "end": "2026-07-02"}},
         {"horizon_months": 3, "stop_loss": None, "metrics": {"final_equity_x": 3.48}},
@@ -128,6 +143,8 @@ def test_build_stop_evidence_uses_one_month_pair():
     assert e["stop_loss_pct"] == 0.10
     assert e["computed_at"] == "2026-07-06"
     assert e["execution"] == "t_plus_1_close"
+    assert e["ppf_annual_assumption"] == 0.45
+    assert "varsayımı %45.0" in e["note"]
     assert "2023-07-04" in e["note"]
 
 
@@ -135,4 +152,13 @@ def test_build_stop_evidence_none_without_snapshot_or_pair():
     assert build_stop_evidence(None) is None
     # Snapshot exists but lacks the 1-month stopped variant → no evidence.
     run = _horizon_run([{"horizon_months": 1, "stop_loss": None, "metrics": {}}])
+    assert build_stop_evidence(run) is None
+
+
+def test_build_stop_evidence_rejects_invalid_methodology_evidence():
+    run = _horizon_run([
+        {"horizon_months": 1, "stop_loss": None, "metrics": {}},
+        {"horizon_months": 1, "stop_loss": 0.10, "metrics": {}},
+    ])
+    run.performance_evidence_valid = False
     assert build_stop_evidence(run) is None

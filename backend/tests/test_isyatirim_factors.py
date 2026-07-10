@@ -112,9 +112,9 @@ def test_foreign_flow_positive_inflow_high():
     assert ForeignFlow().compute(ctx).score > 70
 
 
-def test_dilution_clean_when_no_event():
+def test_dilution_unknown_when_no_coverage_marker():
     ctx = SymbolContext(symbol="X", prices=_frame(), at=_frame().index[-1])
-    assert DilutionFlag().compute(ctx).score == 100.0
+    assert DilutionFlag().compute(ctx).score is None
 
 
 def test_dilution_penalised_when_recent_rights():
@@ -125,9 +125,30 @@ def test_dilution_penalised_when_recent_rights():
 
 def test_bank_quality_banks_only():
     df = _frame()
-    ratios = {"car_ratio": 0.17, "npl_ratio": 0.03, "roe": 0.35, "nim": 0.05, "cost_to_income": 0.45}
+    ratios = {
+        "car_ratio": 0.17,
+        "npl_ratio": 0.03,
+        "roe": 0.35,
+        "roa": 0.02,
+        "nim": 0.05,
+        "cost_to_income": 0.45,
+    }
     non_bank = SymbolContext(symbol="X", prices=df, at=df.index[-1], sector="Sanayi", bank_ratios=ratios)
     assert BankQuality().compute(non_bank).score is None
     bank = SymbolContext(symbol="AKBNK", prices=df, at=df.index[-1], sector="Banka", bank_ratios=ratios)
     res = BankQuality().compute(bank)
     assert res.score is not None and res.score > 60
+
+
+def test_bank_quality_does_not_renormalize_partial_ratio_set():
+    df = _frame()
+    bank = SymbolContext(
+        symbol="AKBNK",
+        prices=df,
+        at=df.index[-1],
+        sector="Banka",
+        bank_ratios={"car_ratio": 0.20, "npl_ratio": 0.02},
+    )
+    result = BankQuality().compute(bank)
+    assert result.score is None
+    assert result.features["bank_quality_evaluated"] == 2.0

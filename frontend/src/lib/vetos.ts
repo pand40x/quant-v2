@@ -16,82 +16,28 @@ export interface VetoInfo {
 }
 
 const VETO_TABLE: Record<string, Omit<VetoInfo, 'key'>> = {
-  no_fundamentals: {
-    label: 'Bilanço yok',
+  atr_score_penalty: {
+    label: 'ATR cezası',
     title:
-      'Bilanço verisi yok — F-Score hesaplanamadı. Sadece teknik sinyaller ile STRONG_BUY verilmedi (60 tavanı uygulandı).',
+      'ATR/fiyat %5,5 üzerindeyken birleşik skordan her ek yüzde-puan için 6 puan düşülür.',
     severity: 'warn',
-  },
-  bank_fundamentals_excluded: {
-    label: 'Banka — F-Score uygulanmadı',
-    title:
-      'Bankalar için Piotroski F-Score endüstriyel kriterleri (cari oran, OCF, brüt marj) anlamlı değil — bu yüzden F-Score skor üretmedi. Diğer 3 sinyal (momentum + mean reversion + analyst) ile karar verildi; skor tavanı 75 olarak yumuşatıldı.',
-    severity: 'info',
-  },
-  bank_fundamentals_insufficient: {
-    label: 'Banka — yeterli veri yok',
-    title:
-      'Banka bilanço yapısı tespit edildi ancak BankFScore hesabı için en az 3 kriter değerlendirilemedi (özsermaye / aktifler / kâr değişimi verisi eksik). Kalite belirsiz; skor tavanı 75 ile sınırlandı.',
-    severity: 'warn',
-  },
-  bank_low_quality: {
-    label: 'Banka kalitesi düşük',
-    title:
-      'BankFScore < 60: zayıf sermaye yeterliği, daralan bilanço veya kâr/ROE bozulması. Skor tavanı 65 — STRONG_BUY hak edilmedi.',
-    severity: 'danger',
-  },
-  bank_medium_quality: {
-    label: 'Banka kalitesi orta',
-    title:
-      'BankFScore 60-80 arası: sermaye yeterliği yeterli ama strong tier değil, kârlılık veya büyüme tutarsız. Skor tavanı 80 — BUY mümkün ama STRONG_BUY için diğer sinyallerin onaylaması yetersiz.',
-    severity: 'warn',
-  },
-  insurance_low_quality: {
-    label: 'Sigorta kalitesi düşük',
-    title:
-      'InsuranceQualityScore < 60: zayıf sermaye yeterliği, kâr veya ROE bozulması. Sigorta firması için solvency riski yüksek. Skor tavanı 65 — STRONG_BUY hak edilmedi.',
-    severity: 'danger',
-  },
-  insurance_medium_quality: {
-    label: 'Sigorta kalitesi orta',
-    title:
-      'InsuranceQualityScore 60-80 arası: sermaye yeterliği var ama strong tier değil. Sigorta için sermaye eşikleri bankalardan yüksek (teknik karşılıklar nedeniyle). Skor tavanı 78.',
-    severity: 'warn',
-  },
-  sparse_fundamentals: {
-    label: 'Az kriterli F-Score',
-    title:
-      '7 kriterden az değerlendirme yapılabildi (bilanço alanları eksik). Skor 65 ile sınırlandı.',
-    severity: 'warn',
-  },
-  low_quality: {
-    label: 'Düşük kaliteli bilanço',
-    title:
-      'F-Score oranı %55 altında (Piotroski "düşük kalite" eşiği). Skor 50 ile sınırlandı.',
-    severity: 'danger',
-  },
-  f_below_7: {
-    label: 'Orta kaliteli bilanço',
-    title:
-      'F-Score oranı %55-78 arası — kalite tamamen onaylanmadı. Skor 60 ile sınırlandı, STRONG_BUY verilmedi.',
-    severity: 'info',
   },
   panic_regime: {
     label: 'Piyasa paniği',
     title:
-      'BIST100 endeksinin 60g ATR/fiyat oranı %4 üzerinde — olağandışı volatilite. Skor 40 ile sınırlandı (AVOID).',
+      'BIST100 60g ATR/fiyat %4 üzerinde veya USDTRY 20g volatilitesi %2,5 üzerinde; skor 40 ile sınırlandı.',
     severity: 'danger',
   },
-  momentum_in_bear: {
-    label: 'Ayıda yüksek momentum',
+  high_volatility: {
+    label: 'Yüksek volatilite',
     title:
-      'Ayı piyasasında yüksek momentum güvenilmez — momentum skoru ortalamadan düşürüldü ve toplam 65 ile sınırlandı.',
+      'Hissenin ATR/fiyat oranı %6 üzerinde; birleşik skor 49,99 ile sınırlandı ve STRONG_BUY engellendi.',
     severity: 'warn',
   },
-  unknown_regime: {
-    label: 'Rejim belirsiz',
+  bear_regime: {
+    label: 'Ayı rejimi',
     title:
-      'BIST100 endeks verisi 200 bardan az — piyasa rejimi sınıflandırılamadı. Fail-safe: skor 50 ile sınırlandı.',
+      'BIST100 200 günlük ortalamasının altında; birleşik skor 49,99 ile sınırlandı ve STRONG_BUY engellendi.',
     severity: 'warn',
   },
 }

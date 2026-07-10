@@ -49,9 +49,11 @@ def sortino_calmar(monthly: list[float], years: float) -> dict[str, float]:
     if n == 0:
         return {"sortino": 0.0, "calmar": 0.0, "downside_dev_annual": 0.0}
     mean_m = float(arr.mean())
-    downside = arr[arr < 0.0]
-    # MAR=0 downside deviation (root-mean-square of negative months), annualized.
-    dd_m = float(np.sqrt((downside**2).mean())) if len(downside) else 0.0
+    # MAR=0 downside deviation: positive months contribute zero, but remain in
+    # the observation count. Averaging only negative months is a different,
+    # sample-dependent denominator and misstates the standard Sortino ratio.
+    downside = np.minimum(arr, 0.0)
+    dd_m = float(np.sqrt((downside**2).mean()))
     dd_ann = dd_m * math.sqrt(12)
     sortino = (mean_m / dd_m) * math.sqrt(12) if dd_m > 0 else 0.0
 

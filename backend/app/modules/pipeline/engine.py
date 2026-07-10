@@ -36,8 +36,16 @@ def run_at(
     foreign_map: dict[str, dict] | None = None,
     dilution_map: dict[str, dict] | None = None,
     bank_ratios_map: dict[str, dict] | None = None,
+    listing_periods: dict[str, dict] | None = None,
 ) -> list[ScoredSymbol]:
-    eligible = resolve_universe(candidates, panel, at)
+    benchmark = panel.get(BENCHMARK)
+    eligible = resolve_universe(
+        candidates,
+        panel,
+        at,
+        reference_calendar=benchmark.index if benchmark is not None else None,
+        listing_periods=listing_periods,
+    )
     contexts = build_contexts(
         panel, sector_of, eligible, at, fundamentals_map, analyst_map,
         foreign_map, dilution_map, bank_ratios_map,
@@ -48,10 +56,24 @@ def run_at(
 
 
 async def run_live(at: pd.Timestamp | None = None) -> list[ScoredSymbol]:
+    from app.modules.universe.repository import listing_periods_map
+
     panel, sector_of, candidates = await load_full_panel()
+    listing_periods = await listing_periods_map()
     if at is None:
-        at = max((df.index.max() for df in panel.values()), default=pd.Timestamp.utcnow())
-    return run_at(panel, sector_of, candidates, pd.Timestamp(at))
+        benchmark = panel.get(BENCHMARK)
+        at = (
+            benchmark.index.max()
+            if benchmark is not None and not benchmark.empty
+            else max((df.index.max() for df in panel.values()), default=pd.Timestamp.utcnow())
+        )
+    return run_at(
+        panel,
+        sector_of,
+        candidates,
+        pd.Timestamp(at),
+        listing_periods=listing_periods or None,
+    )
 
 
 __all__ = ["load_full_panel", "run_at", "run_live", "SCORING"]

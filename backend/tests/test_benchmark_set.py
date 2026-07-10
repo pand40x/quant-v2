@@ -70,10 +70,14 @@ def test_build_benchmark_set_compares_strategy_against_multiple_anchors():
         "start": dates[0],
         "end": dates[-1],
         "years": 0.25,
+        "methodology": {"performance_evidence_valid": True},
         "rebalances": [
-            {"date": dates[0], "ret": 0.10, "benchmark_ret": 0.04, "picks": ["AAA", "BBB"]},
-            {"date": dates[1], "ret": -0.02, "benchmark_ret": 0.01, "picks": ["BBB"]},
-            {"date": dates[2], "ret": 0.03, "benchmark_ret": 0.02, "picks": ["AAA"]},
+            {"date": dates[0], "enter_date": dates[0], "exit_date": dates[1],
+             "ret": 0.10, "benchmark_ret": 0.04, "picks": ["AAA", "BBB"]},
+            {"date": dates[1], "enter_date": dates[1], "exit_date": dates[2],
+             "ret": -0.02, "benchmark_ret": 0.01, "picks": ["BBB"]},
+            {"date": dates[2], "enter_date": dates[2], "exit_date": dates[3],
+             "ret": 0.03, "benchmark_ret": 0.02, "picks": ["AAA"]},
         ],
         "equity_curve": [
             {"date": dates[0], "strategy": 1.0, "benchmark": 1.0},
@@ -97,6 +101,7 @@ def test_build_benchmark_set_compares_strategy_against_multiple_anchors():
     )
 
     assert out["strategy_id"] == "momentum_breakout"
+    assert out["performance_evidence_valid"] is True
     assert [item["id"] for item in out["items"]] == [
         "strategy",
         "bist100_price",
@@ -123,3 +128,30 @@ def test_build_benchmark_set_compares_strategy_against_multiple_anchors():
     assert cash["actual_data"] is False
     assert cash["annual_assumption"] == 0.12
     assert "varsayım" in cash["note_tr"].lower()
+
+
+def test_incomplete_benchmark_coverage_does_not_publish_alpha():
+    dates = ["2024-01-02", "2024-02-01", "2024-03-01"]
+    run = {
+        "strategy_id": "momentum_breakout",
+        "start": dates[0],
+        "end": dates[-1],
+        "years": 2 / 12,
+        "methodology": {"performance_evidence_valid": False},
+        "rebalances": [
+            {"date": dates[0], "enter_date": dates[0], "exit_date": dates[1],
+             "ret": 0.10, "benchmark_ret": 0.04, "picks": ["AAA"]},
+            {"date": dates[1], "enter_date": dates[1], "exit_date": dates[2],
+             "ret": 0.02, "benchmark_ret": 0.01, "picks": ["AAA"]},
+        ],
+    }
+    fx = _price_frame([10.0, 11.0], dates[1:])
+
+    out = build_benchmark_set(run, fx=fx)
+
+    usdtry = next(item for item in out["items"] if item["id"] == "usdtry")
+    assert usdtry["coverage"] == 0.5
+    assert usdtry["comparison_valid"] is False
+    assert usdtry["comparison"]["excess_total_return"] is None
+    assert usdtry["comparison"]["excess_cagr"] is None
+    assert out["performance_evidence_valid"] is False

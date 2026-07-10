@@ -46,17 +46,19 @@ class Settings(BaseSettings):
     backtest_years: int = 3
     backtest_slippage_bps: float = 10.0  # per side; stock commission = 0
     # Net annual money-market (PPF) yield used for parking mid-month stop
-    # proceeds (adopted rule, Faz 6d: sell at stop -> T+2 settlement -> PPF
-    # until the next rebalance). Results scale ~linearly with this rate;
-    # update it when TCMB territory shifts. stop_cash_ab research: +9.2pp
-    # CAGR at 0.45 vs idle cash on the 2023-2026 window.
+    # proceeds: sell at stop -> T+2 settlement -> PPF until rebalance. This is
+    # an explicit scenario assumption, not a historical rate series or a
+    # guaranteed yield; override QUANT_PPF_ANNUAL when the regime changes.
     ppf_annual: float = 0.45
+    monthly_stop_loss_pct: float = 0.10
+    ppf_settle_sessions: int = 2
     backtest_top_n: int = 12
     backtest_sector_cap: int = 2  # sector-aware soft cap per rebalance
+    backtest_min_universe_size: int = 200  # evidence gate for partial/missing sector seeds
     position_sizing: str = "inverse_vol"  # "equal" | "inverse_vol" — basket weighting of the picks
 
-    # Data lookback for the engine (trading days). 420 ≈ needed for 52w + 12-1.
-    price_lookback_days: int = 460
+    # Minimum intended history: residual momentum regresses ~756 sessions.
+    price_lookback_days: int = 800
 
 
 settings = Settings()

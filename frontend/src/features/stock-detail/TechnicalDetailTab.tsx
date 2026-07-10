@@ -75,13 +75,13 @@ const FEATURES: FeatureRow[] = [
   {
     label: 'Günlük oynaklık (ATR/fiyat)',
     key: 'atr_pct',
-    format: (v) => `${(v * 100).toFixed(2)}%`,
+    format: (v) => `${v.toFixed(2)}%`,
     interpret: (v) => {
-      if (v < 0.025) return { verdict: 'great', badge: 'Düşük vol', plain: `Günlük ~%${(v * 100).toFixed(1)} hareket — sakin, pozisyonu rahat tutabilirsin.` }
-      if (v < 0.045) return { verdict: 'good', badge: 'Normal', plain: `Günlük ~%${(v * 100).toFixed(1)} hareket — tipik BIST hissesi seviyesi.` }
-      if (v < 0.06) return { verdict: 'neutral', badge: 'Yüksek', plain: `Günlük ~%${(v * 100).toFixed(1)} hareket — pozisyon büyüklüğünü küçük tut.` }
-      if (v < 0.08) return { verdict: 'warn', badge: 'Çok yüksek', plain: `Günlük ~%${(v * 100).toFixed(1)} hareket — riskli, küçük pozisyon + geniş stop.` }
-      return { verdict: 'bad', badge: 'Tehlikeli', plain: `Günlük ~%${(v * 100).toFixed(1)} hareket — manipülasyon/halt riski, kaçınılması önerilir.` }
+      if (v < 2.5) return { verdict: 'great', badge: 'Düşük vol', plain: `Günlük ~%${v.toFixed(1)} hareket — sakin oynaklık.` }
+      if (v < 4.5) return { verdict: 'good', badge: 'Normal', plain: `Günlük ~%${v.toFixed(1)} hareket — normal oynaklık bandı.` }
+      if (v < 6) return { verdict: 'neutral', badge: 'Yüksek', plain: `Günlük ~%${v.toFixed(1)} hareket — pozisyon büyüklüğünü küçük tut.` }
+      if (v < 8) return { verdict: 'warn', badge: 'Çok yüksek', plain: `Günlük ~%${v.toFixed(1)} hareket — yüksek risk; skor tavanı devreye girebilir.` }
+      return { verdict: 'bad', badge: 'Tehlikeli', plain: `Günlük ~%${v.toFixed(1)} hareket — aşırı oynaklık.` }
     },
     detail: '14 günlük Average True Range / kapanış fiyatı. Yatırımcı için günlük tipik dalgalanma yüzdesi.',
   },
@@ -92,9 +92,9 @@ const FEATURES: FeatureRow[] = [
     interpret: () => ({
       verdict: 'neutral',
       badge: 'Risk yönetimi',
-      plain: `Bu fiyatın altına düşerse, normal volatilitenin çok ötesinde bir hareket var demektir → pozisyonu kapat. Günlük hareketlerin ~%95'ini hesaba katar.`,
+      plain: 'Volatilite filtresinin 2,5×ATR teknik referansıdır; aylık stratejinin sabit −%10 kapanış stopuyla aynı kural değildir.',
     }),
-    detail: 'Son kapanış − 2.5×ATR. Günlük tipik dalgalanmaların ~2.5 standart sapması — alttan geçilirse trend bozulmuş demektir.',
+    detail: 'Son kapanış − 2,5×ATR. ATR standart sapma değildir; bu seviye yalnız teknik referanstır.',
   },
   {
     label: 'Önerilen kâr alma seviyesi',
@@ -103,13 +103,13 @@ const FEATURES: FeatureRow[] = [
     interpret: () => ({
       verdict: 'neutral',
       badge: 'Kâr planı',
-      plain: `Bu seviyeye ulaşırsa pozisyonun %50'sini kapat, kalanını trailing stop ile koru. Asimetrik R:R (2.5 stop / 4 hedef) momentum + kalite ekranlarının kazandıran azınlığına ağırlık verir.`,
+      plain: 'Volatilite filtresinin 4×ATR teknik hedefidir; üretim aylık stratejisi otomatik kâr alma veya trailing stop uygulamaz.',
     }),
-    detail: 'Son kapanış + 4.0×ATR. Stop-loss ile birlikte ~1:1.6 risk/getiri oranı oluşturur (35-45% hit-rate stratejilerinin matematiksel sweet-spot\'u).',
+    detail: 'Son kapanış + 4,0×ATR; gözlemsel hedef, yürütme emri değildir.',
   },
   {
     label: 'Piotroski F-Score — bilanço sağlığı',
-    key: 'fscore',
+    key: 'fscore_points',
     format: (v) => `${Math.round(v)} / 9`,
     interpret: (v) => {
       if (v >= 8) return { verdict: 'great', badge: 'Çok sağlam', plain: `${Math.round(v)}/9 — kârlılık, borç yönetimi ve verimlilik kriterlerinin neredeyse tümü olumlu.` }

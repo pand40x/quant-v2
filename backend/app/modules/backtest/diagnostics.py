@@ -86,6 +86,8 @@ def _monthly_rows(rebalances: Sequence[Mapping]) -> list[dict]:
                 "verdict": str(rb.get("verdict") or rebalance_verdict(ret, bench)),
                 "regime": _regime_value(rb.get("regime")),
                 "picks": list(rb.get("picks") or []),
+                "executions": list(rb.get("executions") or []),
+                "execution_valid": bool(rb.get("execution_valid", False)),
             }
         )
     return rows
@@ -408,13 +410,6 @@ def diagnose_underperform_cause(row: Mapping, pick_returns: Sequence[Mapping]) -
     return "mixed_underperformance"
 
 
-def _price_at(df: pd.DataFrame | None, at: pd.Timestamp) -> float | None:
-    if df is None:
-        return None
-    w = df[df.index <= at]
-    return float(w["adj_close"].iloc[-1]) if not w.empty else None
-
-
 def _avg_scores(picks: Sequence[object], allowed: set[str] | None = None) -> dict[str, float]:
     buckets: dict[str, list[float]] = defaultdict(list)
     for pick in picks:
@@ -448,10 +443,9 @@ def build_underperform_research(
 ) -> list[dict]:
     """Reconstruct pick/factor details for months where strategy did not beat BIST."""
     from app.modules.pipeline.engine import run_at
-    from app.modules.pipeline.selection import select_sector_aware
     from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 
-    round_trip_cost = 2 * slippage_bps / 10_000.0
+    del slippage_bps  # returns come from the exact execution engine persisted on each row
     scoring_ids = set(MOMENTUM_BREAKOUT.scoring_algos)
     underperform = [row for row in rows if not row.get("beat_benchmark")]
     details: list[dict] = []
@@ -467,29 +461,31 @@ def build_underperform_research(
         if idx + 1 >= len(dates):
             continue
         t_next = dates[idx + 1]
-        # t+1 execution — mirror engine.py so pick-level returns reconcile
-        # with the stored month returns (bench calendar drives the shift).
-        from app.modules.backtest.engine import _next_trading_day
-        from app.modules.market_data.repository import BENCHMARK
-
-        bench_idx = panel[BENCHMARK].index if BENCHMARK in panel else None
-        d_enter = (_next_trading_day(bench_idx, t) or t) if bench_idx is not None else t
-        d_exit = (_next_trading_day(bench_idx, t_next) or t_next) if bench_idx is not None else t_next
         scored = run_at(dict(panel), dict(sector_of), list(candidates), t)
-        picks = select_sector_aware(scored, top_n, sector_cap)
+        scored_by_symbol = {pick.symbol: pick for pick in scored}
+        stored_symbols = [str(symbol) for symbol in row.get("picks", [])]
+        picks = [
+            scored_by_symbol[symbol]
+            for symbol in stored_symbols[:top_n]
+            if symbol in scored_by_symbol
+        ]
+        execution_by_symbol = {
+            str(execution.get("symbol")): execution
+            for execution in row.get("executions", [])
+        }
 
         pick_rows: list[dict] = []
         for pick in picks:
-            df = panel.get(pick.symbol)
-            entry = _price_at(df, d_enter)
-            exit_ = _price_at(df, d_exit)
-            ret = (exit_ / entry - 1.0 - round_trip_cost) if entry and exit_ and entry > 0 else 0.0
+            execution = execution_by_symbol.get(pick.symbol, {})
+            raw_ret = execution.get("ret")
+            ret = float(raw_ret) if isinstance(raw_ret, (int, float)) else 0.0
             top_scores = top_factor_scores(getattr(pick, "scores", {}), 3, scoring_ids)
             pick_rows.append(
                 {
                     "symbol": pick.symbol,
                     "sector": pick.sector,
                     "ret": _round4(ret),
+                    "execution_status": execution.get("status", "missing"),
                     "combined_score": pick.combined_score,
                     "label": pick.label,
                     "top_scores": top_scores,

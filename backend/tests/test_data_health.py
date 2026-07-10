@@ -5,6 +5,8 @@ the existing convention of not being unit-tested.
 """
 from datetime import date, datetime, timedelta
 
+import pytest
+
 from app.modules.data_health.checks import (
     CheckContext,
     SourceProbe,
@@ -219,12 +221,13 @@ def test_missing_factor_skipped_when_no_data():
     assert check_missing_factor_rate("analyst_consensus", {}, {}).status is Status.SKIPPED
 
 
-def test_dilution_flag_low_none_is_green():
-    # dilution_flag base is 1.0 (never returns None) → any None is GREEN.
+def test_dilution_flag_base_tracks_event_source_coverage():
+    # Event-only storage has no checked-clean marker, so its source gap is the
+    # expected None-rate rather than being silently treated as a clean score.
     base = structural_base(_ctx(), {"capital_events": 0.99})
     summary = {"dilution_flag": {"none": 0, "total": 100}}
     assert check_missing_factor_rate("dilution_flag", summary, base).status is Status.GREEN
-    assert base["dilution_flag"] == 1.0
+    assert base["dilution_flag"] == pytest.approx(0.01)
 
 
 def test_bank_quality_nonbank_none_is_expected():

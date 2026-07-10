@@ -34,7 +34,7 @@ function buildNarrative(pick: SignalRow): string {
   const rsi = pick.features.rsi
   const atrPct = pick.features.atr_pct
   const mom = pick.features.mom_12_1
-  const fscore = pick.features.fscore
+  const fscore = pick.features.fscore_points
 
   if (mom !== undefined && mom > 0.2) {
     parts.push(`Yıllık +%${(mom * 100).toFixed(0)} trend`)
@@ -45,8 +45,8 @@ function buildNarrative(pick: SignalRow): string {
     if (rsi < 35) parts.push(`aşırı satılmış (RSI ${rsi.toFixed(0)})`)
     else if (rsi > 70) parts.push(`aşırı alınmış (RSI ${rsi.toFixed(0)})`)
   }
-  if (atrPct !== undefined && atrPct > 0.06) {
-    parts.push(`yüksek oynaklık %${(atrPct * 100).toFixed(1)}`)
+  if (atrPct !== undefined && atrPct > 6) {
+    parts.push(`yüksek oynaklık %${atrPct.toFixed(1)}`)
   }
   if (fscore !== undefined && fscore >= 7) {
     parts.push(`bilanço sağlam ${Math.round(fscore)}/9`)
@@ -131,7 +131,7 @@ export default function PickCard({ pick }: { pick: SignalRow }) {
       {pick.suggested_allocation_pct != null && pick.suggested_allocation_pct > 0 && (
         <div
           className="mt-1 font-mono text-[10px] tabular text-accent"
-          title="Bugünkü picks içindeki score-ağırlıklı portföy payı. 24 aylık backtest, equal-weight'e göre +5.66pp CAGR. Yüksek skorlu pick'ler daha çok pay alır."
+          title="Bugünkü picks içindeki yapılandırılmış portföy payı; mevcut ayarda 120 günlük gerçekleşen volatilitenin tersine göre hesaplanır."
         >
           🎯 Picks içi pay: %{(pick.suggested_allocation_pct * 100).toFixed(1)}
         </div>

@@ -80,7 +80,7 @@ describe('buildLiveBasketStats', () => {
 })
 
 describe('buildLiveBasketStats — stop-cash model', () => {
-  it('freezes a stopped-out position at its stop price instead of riding the live quote', () => {
+  it('freezes a stopped-out position at its breaching close instead of riding the live quote', () => {
     const picks: MonthlyStrategyPick[] = [
       {
         ...pickBase,
@@ -92,9 +92,10 @@ describe('buildLiveBasketStats — stop-cash model', () => {
         stop_price: 90,
         stopped_out: true,
         stop_exit_date: '2026-06-10',
+        stop_exit_price: 88,
       },
     ]
-    // The stock recovered to 105 — but the rule sold at 90; P/L must stay -10%.
+    // The stock recovered to 105 — but the rule sold at the 88 close; P/L must stay -12%.
     const quotes: Record<string, LiveQuote> = {
       STOPPED: { price: 105, previous_close: 100, change_pct: 0.05, source: 'intraday', ts: null },
     }
@@ -103,13 +104,13 @@ describe('buildLiveBasketStats — stop-cash model', () => {
     const position = stats.positions[0]
 
     expect(position.stoppedOut).toBe(true)
-    expect(position.currentPrice).toBe(90)
-    expect(position.pnlPct).toBe(-0.1)
+    expect(position.currentPrice).toBe(88)
+    expect(position.pnlPct).toBe(-0.12)
     expect(position.dailyPnlTl).toBeNull()
     expect(position.stopDistancePct).toBeNull()
     expect(stats.stoppedCount).toBe(1)
-    expect(stats.stoppedCashTl).toBe(9_000) // 100 lot × 90 TL, cash
-    expect(stats.pnlTl).toBe(-1_000)
+    expect(stats.stoppedCashTl).toBe(8_800) // 100 lot × 88 TL, cash
+    expect(stats.pnlTl).toBe(-1_200)
     expect(stats.nearestStop).toBeNull()
     // Coverage counts only ACTIVE positions; a frozen cash slot needs no quote.
     expect(stats.fallbackCount).toBe(0)
@@ -117,15 +118,15 @@ describe('buildLiveBasketStats — stop-cash model', () => {
 })
 
 describe('buildMonthEndQuotes', () => {
-  it('prices historical baskets at month-end closes, skipping missing ones', () => {
+  it('prices historical baskets at planned period exits, skipping missing ones', () => {
     const picks = [
-      { ...pickBase, rank: 1, symbol: 'AAA', last_price: 100, target_weight: 0.5, entry_price: 100, stop_price: 90, month_end_price: 111 },
-      { ...pickBase, rank: 2, symbol: 'BBB', last_price: 95, target_weight: 0.5, entry_price: 100, stop_price: 90, month_end_price: null },
+      { ...pickBase, rank: 1, symbol: 'AAA', last_price: 100, target_weight: 0.5, entry_price: 100, stop_price: 90, period_exit_price: 111 },
+      { ...pickBase, rank: 2, symbol: 'BBB', last_price: 95, target_weight: 0.5, entry_price: 100, stop_price: 90, period_exit_price: null },
     ] as MonthlyStrategyPick[]
 
     const quotes = buildMonthEndQuotes(picks)
 
-    expect(quotes.AAA).toEqual({ price: 111, previous_close: null, change_pct: null, source: 'ay-sonu', ts: null })
+    expect(quotes.AAA).toEqual({ price: 111, previous_close: null, change_pct: null, source: 'dönem-çıkışı', ts: null })
     expect(quotes.BBB).toBeUndefined()
   })
 })

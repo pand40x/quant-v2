@@ -51,6 +51,16 @@ def test_missing_benchmark_still_scores():
     assert h["components"]["rel_strength_60d"] is None  # renormalized over the other 5
 
 
+def test_short_benchmark_does_not_poison_score_with_nan():
+    close = np.linspace(100, 160, 140)
+    h = compute_health(
+        _df(close, np.full(140, 1000.0)), _df(np.linspace(100, 105, 10))
+    )
+    assert h is not None and h["score"] is not None
+    assert np.isfinite(h["score"])
+    assert h["components"]["rel_strength_60d"] is None
+
+
 def test_insufficient_data_is_unknown():
     close = np.linspace(100, 110, 10)
     h = compute_health(_df(close), None)

@@ -28,6 +28,20 @@ class IndexMembership(Document):
         indexes = [pymongo.IndexModel([("symbol", 1), ("joined_at", 1)], unique=True)]
 
 
+class ListingPeriod(Document):
+    """Official Borsa İstanbul equity trading lifecycle by current ticker."""
+
+    symbol: str
+    listed_at: datetime
+    delisted_at: datetime | None = None
+    company_name: str | None = None
+    source: str = "borsa_istanbul"
+
+    class Settings:
+        name = "listing_periods"
+        indexes = [pymongo.IndexModel([("symbol", 1)], unique=True)]
+
+
 class BankRatio(Document):
     symbol: str
     period: str  # e.g. 2026Q1

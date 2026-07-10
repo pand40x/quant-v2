@@ -34,18 +34,16 @@ SCORING: list[Algorithm] = [
     FiftyTwoWeek(),
     SectorRotationShort(),
     RelativeBreakoutVsIndex(),
-    ResidualMomentum(),  # Faz 4/H6 — promoted from observability (OOS+DSR passed);
-                         # Faz 5 — re-weighted 0.03→0.14 (OOS+DSR validated).
+    ResidualMomentum(),
 ]
 
 # Observability algorithms run every pass and populate Signal.scores, but do NOT
-# enter combined_score. (Bank/insurance quality are intentionally absent — disabled
-# until their point-in-time data is supplied.)
+# enter combined_score. Bank quality is diagnostic only; no insurance-quality
+# algorithm exists until point-in-time insurer data is supplied.
 OBSERVABILITY: list[Algorithm] = [
-    # De-scored in Faz 5: negative-IC / pure-noise on real BIST data (OOS-validated removal).
-    MomentumAcceleration(),  # IC -0.044, t=-2.09 (significant negative)
-    MeanReversionRSI(),       # IC +0.003, t=0.17 (noise)
-    ShortMomentum3_1(),       # IC -0.001, t=-0.05 (noise)
+    MomentumAcceleration(),
+    MeanReversionRSI(),
+    ShortMomentum3_1(),
     VolFilter(),
     LowRiskMomentum(),
     PiotroskiFScore(),
@@ -57,8 +55,7 @@ OBSERVABILITY: list[Algorithm] = [
     ForeignFlow(),
     DilutionFlag(),
     BankQuality(),
-    HealthScore(),  # 6-component health composite — tested for scoring (regime-cond + flat),
-                    # neither passed the OOS gate; kept as observation (defensive-tilt research)
+    HealthScore(),
 ]
 
 ALL: list[Algorithm] = SCORING + OBSERVABILITY

@@ -22,7 +22,10 @@ class RelativeBreakoutVsIndex(Algorithm):
         if len(ratio) < 41:
             return self._none()
         cur = ratio.iloc[-1]
-        rel_high_40 = ratio.tail(40).max()
+        # Compare today's ratio with the PRIOR 40 sessions. Including today in
+        # the maximum makes proximity <= 1 and renders the 1.03 breakout target
+        # mathematically unreachable.
+        rel_high_40 = ratio.iloc[-41:-1].max()
         proximity = cur / rel_high_40 if rel_high_40 else 0.0
         rel_accel = cur / ratio.iloc[-20] if ratio.iloc[-20] else 0.0
         stock_n_ret = pct_return(df["adj_close"], 40)

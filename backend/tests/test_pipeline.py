@@ -4,7 +4,10 @@ import pandas as pd
 
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import SymbolContext
+from app.modules.algorithms.scoring.fifty_two_week import FiftyTwoWeek
 from app.modules.algorithms.scoring.momentum_12_1 import Momentum12_1
+from app.modules.algorithms.scoring.relative_breakout import RelativeBreakoutVsIndex
+from app.modules.algorithms.scoring.sector_rotation_short import SectorRotationShort
 from app.modules.pipeline import runner
 from app.modules.pipeline.runner import run_strategy
 from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
@@ -78,6 +81,70 @@ def test_runner_applies_production_atr_soft_penalty(monkeypatch):
     assert by_symbol["LOW_ATR"].combined_score == 80.0
     assert by_symbol["HIGH_ATR"].combined_score == 77.0  # 80 - (6.0-5.5)*6.0
     assert "atr_score_penalty" in by_symbol["HIGH_ATR"].veto_reasons
+
+
+def test_runner_treats_nonfinite_algorithm_score_as_missing(monkeypatch):
+    class NanAlgo:
+        def compute(self, ctx):
+            return AlgorithmResult(score=float("nan"), features={})
+
+    monkeypatch.setitem(runner.BY_ID, "nan_algo", NanAlgo())
+    cfg = StrategyConfig(
+        id="nan-test",
+        scoring_algos=["nan_algo"],
+        weights={"nan_algo": 1.0},
+        observability_algos=[],
+        bear_regime_cap=None,
+    )
+    prices = _frame()
+    result = run_strategy(
+        [SymbolContext("AAA", prices, prices.index[-1], benchmark=prices)], cfg
+    )[0]
+    assert result.scores == {}
+    assert result.combined_score == 0.0
+    assert result.label == "AVOID"
+
+
+def test_relative_breakout_compares_with_prior_40_day_high():
+    idx = pd.date_range("2025-01-01", periods=70, freq="B")
+    bench = _frame(n=70, drift=0.0, seed=50)
+    bench.index = idx
+    prices = bench.copy()
+    prices["adj_close"] = 100.0
+    prices["close"] = 100.0
+    prices.loc[idx[-1], ["adj_close", "close", "open", "high", "low"]] = [
+        102.0, 102.0, 102.0, 103.0, 101.0
+    ]
+    benchmark = bench.copy()
+    benchmark["adj_close"] = 100.0
+    result = RelativeBreakoutVsIndex().compute(
+        SymbolContext("AAA", prices, idx[-1], benchmark=benchmark)
+    )
+    assert result.features["rel_proximity"] == 1.02
+
+
+def test_sector_rotation_aligns_stock_sector_and_benchmark_sessions():
+    idx = pd.date_range("2026-01-01", periods=20, freq="B")
+    same = 100 * 1.01 ** np.arange(len(idx))
+    base = pd.DataFrame({"adj_close": same}, index=idx)
+    stock = base.drop(idx[-3])
+    result = SectorRotationShort().compute(
+        SymbolContext(
+            "AAA", stock, idx[-1], benchmark=base, sector_index=base
+        )
+    )
+    assert result.score is None
+    assert abs(result.features["stock_5d_excess"]) < 1e-12
+
+
+def test_fifty_two_week_returns_none_for_short_benchmark_not_nan():
+    prices = _frame(n=300, drift=0.002, seed=12)
+    benchmark = _frame(n=10, drift=0.001, seed=13)
+    benchmark.index = prices.index[-10:]
+    result = FiftyTwoWeek().compute(
+        SymbolContext("AAA", prices, prices.index[-1], benchmark=benchmark)
+    )
+    assert result.score is None
 
 
 def test_momentum_rank_uses_raw_return_not_clipped_score():

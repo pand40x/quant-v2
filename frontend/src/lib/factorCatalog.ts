@@ -11,7 +11,7 @@
    Keys are the canonical names the API adapter (lib/api.ts) guarantees are
    present in Signal.scores (it back-fills both canonical and backend-alias keys).
    `weight` mirrors backend strategy/builtin.py MOMENTUM_BREAKOUT.weights
-   (Faz 5: 6 scoring factors, Σ = 1.03). `short` is the compact label the Monitor
+   (6 scoring factors, Σ = 1.03). `short` is the compact label the Monitor
    uses in its width-constrained rows; ScoreBreakdown uses the full `label`.
    ────────────────────────────────────────────────────────────────────────── */
 
@@ -46,7 +46,7 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'momentum_12_1',
     label: 'Momentum 12-1',
-    weight: 0.305,
+    weight: 0.3305,
     sectorGate: null,
     fallbackMissingNote: 'Yeterli fiyat geçmişi yok (12+ ay gerekli)',
     gates: [],
@@ -59,11 +59,11 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'trend_leaders',
     label: 'Trend Liderleri',
-    weight: 0.22,
+    weight: 0.1226,
     sectorGate: null,
     fallbackMissingNote: 'Trend lider kriterleri karşılanmadı',
     gates: [
-      { feature: 'return_20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
+      { feature: 'ret20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
       { feature: 'rs60', op: '>', threshold: 1.03, label: 'Endekse göre relatif güç yetersiz (RS60 ≤ 1.03)', format: fmtNum },
       { feature: 'ema50_slope', op: '>', threshold: 0.005, label: 'EMA50 yokuşu yeterince dik değil', format: fmtPct },
       { feature: 'avg_volume_tl', op: '>=', threshold: 50_000_000, label: 'Likidite eşiği altında (< 50M TL)' },
@@ -77,13 +77,12 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'fifty_two_week',
     label: '52 Hafta Gücü',
-    weight: 0.175,
+    weight: 0.2073,
     sectorGate: null,
     fallbackMissingNote: '52-hafta zirvesi yakınında değil',
     gates: [
       { feature: 'proximity_52w', op: '>=', threshold: 90, label: '52-hafta zirvesine uzak (yakınlık < %90)', format: (v) => `${fmtNum(v)}%` },
-      { feature: 'return_20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
-      { feature: 'rvol_5d', op: '>', threshold: 1.2, label: 'Relatif hacim yetersiz (RVOL ≤ 1.2)', format: fmtNum },
+      { feature: 'ret20d', op: '>', threshold: 0, label: '20-gün getiri pozitif değil', format: fmtPct },
     ],
     plain: {
       good: '52 hafta zirvesine yakınlık güçlü; trend devamı teyitli.',
@@ -94,7 +93,7 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'sector_rotation_short',
     label: 'Sektör Rotasyonu',
-    weight: 0.175,
+    weight: 0.2646,
     sectorGate: null,
     fallbackMissingNote: 'Sektör rotasyonu koşulları sağlanmadı',
     gates: [],
@@ -107,7 +106,7 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'relative_breakout_vs_index',
     label: 'Endekse Göre Kırılım',
-    weight: 0.015,
+    weight: 0.0281,
     sectorGate: null,
     fallbackMissingNote: 'Endekse göre kırılım tespit edilmedi',
     gates: [],
@@ -120,7 +119,7 @@ export const SCORING_FACTORS: FactorMeta[] = [
   {
     key: 'residual_momentum',
     label: 'Residual Momentum',
-    weight: 0.14, // Faz 5: 0.03 → 0.14 (OOS+DSR validated)
+    weight: 0.0769,
     sectorGate: null,
     fallbackMissingNote: 'Endeksten arındırılmış momentum hesaplanamadı',
     gates: [],
@@ -133,10 +132,8 @@ export const SCORING_FACTORS: FactorMeta[] = [
 ]
 
 /* ── OBSERVABILITY — computed every pass, NOT in combined_score ──────────────
-   The three momentum factors were de-scored in Faz 5 (negative-IC / noise).
-   Only backend-produced factors are listed (the dead `volume_breakout`, which
-   has no backend algo, was removed). insurance_fscore is a sector-gated
-   placeholder kept until insurance data is supplied. */
+   Backend-produced factors are listed; `insurance_fscore` is the sole explicit
+   unavailable-data placeholder until an insurer PIT source exists. */
 export const OBSERVABILITY_FACTORS: FactorMeta[] = [
   {
     key: 'momentum_acceleration',
@@ -245,12 +242,8 @@ export const OBSERVABILITY_FACTORS: FactorMeta[] = [
     label: 'Düşük Riskli Momentum',
     short: 'Düşük Risk Mom',
     sectorGate: null,
-    fallbackMissingNote: 'Risk-ayarlı momentum kriterleri karşılanmadı',
-    gates: [
-      { feature: 'return_20d', op: '>', threshold: 0.015, label: '20-gün getiri eşik altı (< %1.5)', format: fmtPct },
-      { feature: 'atr_pct', op: '<', threshold: 4.5, label: 'Oynaklık çok yüksek (ATR ≥ %4.5)', format: (v) => `${fmtNum(v)}%` },
-      { feature: 'r2_log_price', op: '>', threshold: 0.5, label: 'Trend kalitesi düşük (R² ≤ 0.50)', format: fmtNum },
-    ],
+    fallbackMissingNote: 'En az 140 fiyat barı veya sonlu volatilite yok',
+    gates: [],
     plain: {
       good: 'Momentum risk başına verimli; oynaklık kontrollü.',
       neutral: 'Risk-ayarlı momentum orta.',
@@ -261,17 +254,85 @@ export const OBSERVABILITY_FACTORS: FactorMeta[] = [
     key: 'quality_value_momentum',
     label: 'Kalite-Değer-Momentum',
     short: 'Kalite-Değer-Mom',
-    sectorGate: null,
-    fallbackMissingNote: 'Kalite-değer-momentum kriterleri karşılanmadı',
-    gates: [
-      { feature: 'pe', op: '<=', threshold: 50, label: 'Değerleme gergin (PE > 50)', format: fmtNum },
-      { feature: 'pe', op: '>', threshold: 0, label: 'Negatif kazanç (PE ≤ 0)', format: fmtNum },
-      { feature: 'rs60', op: '>', threshold: 0.95, label: 'Endekse göre zayıf (RS60 ≤ 0.95)', format: fmtNum },
-    ],
+    sectorGate: 'non-bank-non-insurance',
+    fallbackMissingNote: 'Net kâr, aktif, pay adedi veya fiyat verisi eksik',
+    gates: [],
     plain: {
       good: 'Kalite, değer ve momentum birlikte destekliyor.',
       neutral: 'Faktör karışımı orta düzeyde.',
       bad: 'Kalite/değer/momentum karışımı zayıf.',
+    },
+  },
+  {
+    key: 'value_composite',
+    label: 'Değer Bileşiği',
+    sectorGate: 'non-bank-non-insurance',
+    fallbackMissingNote: 'Pozitif E/P veya B/P için PIT fundamental veri eksik',
+    gates: [],
+    plain: {
+      good: 'Kazanç ve defter değeri verimleri kesitsel olarak cazip.',
+      neutral: 'Değerleme evren ortalamasında.',
+      bad: 'Değerleme kesitsel olarak pahalı.',
+    },
+  },
+  {
+    key: 'gross_profitability',
+    label: 'Brüt Kârlılık',
+    sectorGate: 'non-bank-non-insurance',
+    fallbackMissingNote: 'Brüt kâr veya toplam aktif verisi eksik',
+    gates: [],
+    plain: {
+      good: 'Aktif başına brüt kârlılık güçlü.',
+      neutral: 'Brüt kârlılık orta düzeyde.',
+      bad: 'Aktif başına brüt kârlılık zayıf.',
+    },
+  },
+  {
+    key: 'low_volatility',
+    label: 'Düşük Volatilite',
+    sectorGate: null,
+    fallbackMissingNote: 'En az 60 günlük getiri verisi yok',
+    gates: [],
+    plain: {
+      good: '120 günlük gerçekleşen volatilite düşük.',
+      neutral: 'Gerçekleşen volatilite normal.',
+      bad: 'Gerçekleşen volatilite yüksek.',
+    },
+  },
+  {
+    key: 'foreign_flow',
+    label: 'Yabancı Akışı',
+    sectorGate: null,
+    fallbackMissingNote: 'Yabancı oranı tarihçesi yok',
+    gates: [],
+    plain: {
+      good: 'Yabancı sahiplik değişimi olumlu.',
+      neutral: 'Yabancı akışı nötr.',
+      bad: 'Yabancı sahiplik değişimi olumsuz.',
+    },
+  },
+  {
+    key: 'dilution_flag',
+    label: 'Sermaye Sulanması',
+    sectorGate: null,
+    fallbackMissingNote: 'Sermaye olayı verisi yok',
+    gates: [],
+    plain: {
+      good: 'Yakın dönemde sulandırıcı bedelli sermaye artırımı yok.',
+      neutral: 'Sermaye olayı etkisi sınırlı.',
+      bad: 'Yakın dönem bedelli sermaye artırımı sulanma riski taşıyor.',
+    },
+  },
+  {
+    key: 'health_score',
+    label: 'Sinyal Sağlığı',
+    sectorGate: null,
+    fallbackMissingNote: 'Sağlık bileşenleri hesaplanamadı',
+    gates: [],
+    plain: {
+      good: 'Altı bileşenli teknik sağlık güçlü.',
+      neutral: 'Teknik sağlık karışık.',
+      bad: 'Teknik sağlık zayıf veya bozuluyor.',
     },
   },
 ]

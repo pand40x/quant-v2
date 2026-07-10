@@ -2,6 +2,8 @@
 Momentum (6mo) + Liquidity. Needs fundamentals + price. Observability."""
 from __future__ import annotations
 
+import math
+
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import pct_return, score_high
@@ -38,10 +40,12 @@ class QualityValueMomentum(Algorithm):
         roa = ni / ta
         earnings_yield = ni / market_cap
         mom = pct_return(ctx.prices["adj_close"], 120)
+        if not math.isfinite(mom):
+            return self._none()
 
         quality = score_high(roa, 0.0, 0.20)
         value = score_high(earnings_yield, 0.0, 0.20)
-        momentum = score_high(mom, 0.0, 0.50) if mom == mom else 0.0
+        momentum = score_high(mom, 0.0, 0.50)
         score = quality * 0.35 + value * 0.35 + momentum * 0.30
         return AlgorithmResult(
             score=float(score),

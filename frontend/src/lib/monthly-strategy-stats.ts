@@ -1,15 +1,15 @@
 import type { LiveQuote, MonthlyStrategyPick } from './api'
 
-/** Synthetic quote map for HISTORICAL month views: each pick priced at its
- * month-end close. Overlaying today's live quotes on a basket that closed
+/** Synthetic quote map for HISTORICAL period views: each pick priced at its
+ * planned t+1 rebalance-exit close. Overlaying today's live quotes on a basket that closed
  * months ago produced absurd rows (RALYH Şubat-25: entry 77.57, live 213.40,
- * "+%175"); a past month must be audited at its own month-end prices. */
+ * "+%175"); a past basket must be audited at its own execution-period exit. */
 export function buildMonthEndQuotes(picks: MonthlyStrategyPick[]): Record<string, LiveQuote> {
   const out: Record<string, LiveQuote> = {}
   for (const pick of picks) {
-    const price = pick.month_end_price
+    const price = pick.period_exit_price ?? pick.month_end_price
     if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
-      out[pick.symbol] = { price, previous_close: null, change_pct: null, source: 'ay-sonu', ts: null }
+      out[pick.symbol] = { price, previous_close: null, change_pct: null, source: 'dönem-çıkışı', ts: null }
     }
   }
   return out
@@ -45,7 +45,7 @@ export interface LiveBasketStats {
   marketValueTl: number
   cashTl: number
   stoppedCount: number
-  /** Proceeds of stop-sold positions (frozen at their stop prices). */
+  /** Proceeds of stop-sold positions (frozen at actual breaching closes). */
   stoppedCashTl: number
   pnlTl: number
   pnlPct: number | null
@@ -99,13 +99,14 @@ export function buildLiveBasketStats(
     const hasLiveQuote = quote !== null
     const entryPrice = finiteNumber(pick.entry_price) ?? finiteNumber(pick.last_price)
     const stopPrice = finiteNumber(pick.stop_price)
-    const stoppedOut = pick.stopped_out === true && stopPrice !== null
-    // A stop-sold position is CASH at the stop price for the rest of the
-    // month — its value must not ride the live quote back up (or down).
+    const stopExitPrice = finiteNumber(pick.stop_exit_price)
+    const stoppedOut = pick.stopped_out === true && (stopExitPrice !== null || stopPrice !== null)
+    // A stop-sold position is CASH at the actual breaching close for the rest
+    // of the month — its value must not ride the live quote back up (or down).
     // Without a live quote the honest value is UNKNOWN: totals carry the
     // position at cost (neutral) and the row shows "veri yok" instead of a
     // fake P&L off the weeks-old opening-snapshot close.
-    const currentPrice = stoppedOut ? stopPrice : quote?.price ?? null
+    const currentPrice = stoppedOut ? (stopExitPrice ?? stopPrice) : quote?.price ?? null
     const targetTl = capital * (finiteNumber(pick.target_weight) ?? (picks.length ? 1 / picks.length : 0))
     const lots = entryPrice && entryPrice > 0 ? Math.floor(targetTl / entryPrice) : 0
     const entryCostTl = lots * (entryPrice ?? 0)

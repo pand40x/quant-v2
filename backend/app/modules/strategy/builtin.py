@@ -15,24 +15,13 @@ MOMENTUM_BREAKOUT = StrategyConfig(
         "relative_breakout_vs_index",
         "residual_momentum",
     ],
-    # Faz 6c (2026-07-06): robust_shrunk_0.5 ADOPTED — the first candidate in
-    # the project's history to clear the OOS+DSR double gate, evaluated on the
-    # CLEAN engine (t+1 fills everywhere, raw-feature ranks, real skip-month,
-    # honest MaxDD). Evidence chain:
-    #   1. Calibration (t+1 labels): OOS Sharpe 2.67 vs default 2.54
-    #      (margin >= 0.10), DSR 0.98 deflated by 4153 trials (PSR 1.00).
-    #   2. Full standard-backtest A/B (weight_ab_runs, 2023-07 -> 2026-07):
-    #      CAGR 59.8% -> 76.1%, Sharpe 1.46 -> 1.81, MaxDD -26.5% -> -18.3%,
-    #      win rate 63.9% -> 69.4%, alpha 18.7% -> 32.7%, beta 1.11 -> 1.06 —
-    #      no metric conceded.
-    # Structure vs the prior (Faz 5) default: trend_leaders thinned
-    # 0.22 -> ~0.12, sector_rotation 0.175 -> ~0.26 and fifty_two_week
-    # 0.175 -> ~0.21 thickened; residual_momentum 0.14 -> ~0.077.
-    # Values = the calibration's chosen_weights × 1.03: missing_as_zero
-    # divides by Σweights, so a uniform scale changes NO combined score —
-    # this only preserves the documented Σ=1.03 bookkeeping and the 50/40/30
-    # label range. Prior weights + their rationale live in git history;
-    # re-run `weight-ab` (full A/B) before any future change.
+    # Provisional inherited weights. Their 2026-07-06 evidence was produced by
+    # the pre-audit methodology and is intentionally hidden by
+    # METHODOLOGY_VERSION. Do not describe them as revalidated or change them
+    # from a new search until official listing coverage AND historical sector
+    # classification make `performance_evidence_valid=true`, then run
+    # calibrate -> backtest -> weight-ab. Uniform scaling is immaterial because
+    # missing_as_zero divides by Σweights; Σ=1.03 is bookkeeping only.
     weights={
         "momentum_12_1": 0.3305,
         "trend_leaders": 0.1226,

@@ -21,7 +21,7 @@ backend/app/
     ├── ops/          cron wrapper · job kayıtları · kilit/retry/uyarı
     └── signals/      compute_all_signals · repository · models
 └── api/             FastAPI app + routes
-└── cli.py           Typer: bootstrap · ingest-prices · compute-signals · backtest
+└── cli.py           Typer: bootstrap · ingest-listings · ingest-prices · compute-signals · calibrate · backtest
 ```
 
 ## Modülerliği gerçekten sağlayan kurallar

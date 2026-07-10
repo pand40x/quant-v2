@@ -3,7 +3,8 @@
 Borsa İstanbul için kişisel, akademik-faktör tabanlı swing-trade tarayıcısı.
 Her gün ~259 hisseyi tarar, 0-100 birleşik skor + 4 kademeli etiket
 (`STRONG_BUY/BUY/HOLD/AVOID`) + stop/hedef + sağlık göstergesi üretir ve
-standart 3 yıllık backtest ile kendini doğrular. **Modüler monolith.**
+standart 3 yıllık backtest ile ölçülür. Sonuç ancak PIT-evren ve yürütme
+geçerlilik kapıları açıksa kanıt sayılır. **Modüler monolith.**
 
 ## Sonuç ve kanıt
 Karşılaştırılabilirlik için yalnızca sabit **3 yıllık** standart backtest kullanılır.
@@ -19,8 +20,10 @@ docker compose -f deploy/docker-compose.dev.yml up -d
 
 # 2) Backend
 cd backend && uv sync
-uv run python -m app.cli bootstrap --period 5y   # veri (yfinance → Mongo)
+uv run python -m app.cli bootstrap --period 5y   # resmî kotasyon yaşam döngüsü + yfinance
+uv run python -m app.cli repair-prices            # ingest sonrası zorunlu
 uv run python -m app.cli compute-signals
+uv run python -m app.cli calibrate                 # TRAIN/VALIDATION/TEST + etkin DSR
 uv run python -m app.cli backtest
 uv run uvicorn app.api.app:app --port 8011
 

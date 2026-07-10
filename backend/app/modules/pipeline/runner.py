@@ -5,6 +5,8 @@ Deterministic: every ranking/ordering tie-breaks on (value, symbol).
 """
 from __future__ import annotations
 
+import math
+
 from app.core.config import settings
 from app.domain.enums import Label, Regime
 from app.domain.labels import score_to_label
@@ -83,8 +85,8 @@ def _compute_symbol(
             continue
         result = algorithm.compute(ctx)
         scored.features.update(result.features)
-        if result.score is not None:
-            scores[algo_id] = result.score
+        if result.score is not None and math.isfinite(result.score):
+            scores[algo_id] = min(100.0, max(0.0, float(result.score)))
 
     scored.stop_loss = scored.features.get("stop_loss")
     scored.take_profit = scored.features.get("take_profit")
@@ -105,6 +107,7 @@ def _rank_cross_sectional(
     """Replace clipped absolute factor scores with deterministic raw-feature ranks."""
     for symbol, percentile in _xs_percentile(momentum_raw).items():
         raw_scores[symbol][MOMENTUM_ID] = percentile
+        results[symbol].features["mom_xs_rank"] = percentile
 
     value_symbols = [symbol for symbol in raw_scores if VALUE_ID in raw_scores[symbol]]
     if value_symbols:

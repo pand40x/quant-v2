@@ -11,6 +11,7 @@ from typing import Any
 
 import pandas as pd
 
+from app.modules.backtest.execution import price_on
 from app.modules.backtest.metrics import metrics_from_monthly
 
 Period = tuple[pd.Timestamp, pd.Timestamp]
@@ -21,30 +22,36 @@ def _fmt_date(value: Any) -> str:
 
 
 def _price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
-    if df is None or df.empty or "adj_close" not in df:
-        return None
-    window = df[df.index <= at]
-    if window.empty:
-        return None
-    value = float(window["adj_close"].iloc[-1])
-    return value if value > 0 else None
+    return price_on(df, at)
 
 
 def _periods_from_run(run: Mapping[str, Any]) -> list[Period]:
     rebalances = list(run.get("rebalances") or [])
+    exact = [
+        (pd.Timestamp(row["enter_date"]), pd.Timestamp(row["exit_date"]))
+        for row in rebalances
+        if row.get("enter_date") and row.get("exit_date")
+    ]
+    if len(exact) == len(rebalances):
+        return exact
+
+    # Compatibility fallback for hand-built/unit-test payloads. Never infer
+    # monthly exits from a DAILY equity curve; an exactly monthly curve remains
+    # unambiguous for old fixtures.
     curve = list(run.get("equity_curve") or [])
-    if len(curve) >= len(rebalances) + 1:
+    if len(curve) == len(rebalances) + 1:
         return [
             (pd.Timestamp(row["date"]), pd.Timestamp(curve[i + 1]["date"]))
             for i, row in enumerate(rebalances)
             if row.get("date") and curve[i + 1].get("date")
         ]
-
-    periods: list[Period] = []
-    for i in range(len(rebalances) - 1):
-        if rebalances[i].get("date") and rebalances[i + 1].get("date"):
-            periods.append((pd.Timestamp(rebalances[i]["date"]), pd.Timestamp(rebalances[i + 1]["date"])))
-    return periods
+    if len(rebalances) >= 2:
+        return [
+            (pd.Timestamp(row["date"]), pd.Timestamp(rebalances[i + 1]["date"]))
+            for i, row in enumerate(rebalances[:-1])
+            if row.get("date") and rebalances[i + 1].get("date")
+        ]
+    return []
 
 
 def _series_period_returns(df: pd.DataFrame, periods: Sequence[Period]) -> list[float | None]:
@@ -110,7 +117,11 @@ def _item(
     annual_assumption: float | None = None,
 ) -> dict:
     clean_returns = [float(r) for r in returns if r is not None]
-    metrics = metrics_from_monthly(clean_returns, years)
+    total_periods = len(returns)
+    coverage = len(clean_returns) / total_periods if total_periods else 0.0
+    comparison_valid = bool(total_periods and len(clean_returns) == total_periods)
+    effective_years = years * coverage if coverage else years
+    metrics = metrics_from_monthly(clean_returns, effective_years)
     if item_id == "strategy":
         comparison = {
             "beat_months": None,
@@ -129,14 +140,24 @@ def _item(
         comparison = {
             "beat_months": beat_months,
             "beat_rate": round(beat_months / months, 4) if months else None,
-            "excess_total_return": round(strategy_metrics["total_return"] - metrics["total_return"], 4),
-            "excess_cagr": round(strategy_metrics["cagr"] - metrics["cagr"], 4),
+            "excess_total_return": (
+                round(strategy_metrics["total_return"] - metrics["total_return"], 4)
+                if comparison_valid
+                else None
+            ),
+            "excess_cagr": (
+                round(strategy_metrics["cagr"] - metrics["cagr"], 4)
+                if comparison_valid
+                else None
+            ),
         }
     out = {
         "id": item_id,
         "label": label,
         "kind": kind,
         "actual_data": actual_data,
+        "coverage": round(coverage, 4),
+        "comparison_valid": comparison_valid,
         "metrics": metrics,
         "comparison": comparison,
         "monthly_returns": [round(float(r), 4) if r is not None else None for r in returns],
@@ -265,6 +286,9 @@ def build_benchmark_set(
         "end": _fmt_date(run.get("end")) if run.get("end") else None,
         "years": round(years, 2),
         "periods": len(rebalances),
+        "performance_evidence_valid": bool(
+            (run.get("methodology") or {}).get("performance_evidence_valid", False)
+        ),
         "items": items,
         "monthly": monthly,
         "notes": [

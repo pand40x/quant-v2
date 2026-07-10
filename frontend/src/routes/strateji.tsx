@@ -44,6 +44,10 @@ export const Route = createFileRoute('/strateji')({
 
 const DEFAULT_CAPITAL = 1_000_000
 
+function weightingLabel(weighting: MonthlyStrategyResponse['weighting']) {
+  return weighting === 'inverse_vol' ? 'ters volatilite' : 'eşit ağırlık'
+}
+
 function StrategyPage() {
   const [selectedMonth, setSelectedMonth] = useState('')
   const [capital, setCapital] = useState(DEFAULT_CAPITAL)
@@ -55,13 +59,13 @@ function StrategyPage() {
 
   const symbols = useMemo(() => data?.picks.map((pick) => pick.symbol) ?? [], [data])
   // Live quotes belong to the CURRENT month only. A historical basket closed
-  // at its month end — pricing it with today's quotes produced nonsense
-  // ("giriş 77.57, canlı 213.40, +%175"); past months use month-end closes.
+  // at its planned next-rebalance t+1 exit — pricing it with today's quotes
+  // produced nonsense. Past periods use that exact exit close.
   const isPastMonth = useMemo(() => {
     if (!data?.month) return false
     const now = new Date()
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-    return data.month < ym
+    return data.month < ym && data.period_exit_date != null
   }, [data])
   const { data: liveQuotes = {} } = useQuery({
     queryKey: ['monthly-strategy-quotes', symbols.join(',')],
@@ -101,9 +105,9 @@ function StrategyPage() {
           <SingleWarning data={data} />
           {isPastMonth && (
             <div className="mt-4 rounded border border-warn/30 bg-warn/5 px-3 py-2 font-mono text-[11px] leading-snug text-warn">
-              Geçmiş ay görünümü — fiyatlar ve stop durumu bu ayın <strong>ay sonu
-              kapanışına</strong> göredir (canlı kotasyon bindirilmez); sepet ay sonunda
-              kapanıp yenilendi. Stop parası kural gereği ay sonuna kadar PPF'te bekletilir.
+              Geçmiş dönem görünümü — fiyatlar ve stop durumu planlı <strong>t+1
+              rebalance çıkışına</strong> göredir{data.period_exit_date ? ` (${data.period_exit_date})` : ''};
+              canlı kotasyon bindirilmez. Stop parası çıkışa kadar PPF'te bekletilir.
             </div>
           )}
 
@@ -119,7 +123,13 @@ function StrategyPage() {
 
           <OperationsDashboard data={data} capital={capital} quotes={quotes} pastMonth={isPastMonth} />
 
-          <BasketTable capital={capital} picks={data.picks} quotes={quotes} pastMonth={isPastMonth} />
+          <BasketTable
+            capital={capital}
+            picks={data.picks}
+            quotes={quotes}
+            weighting={data.weighting}
+            pastMonth={isPastMonth}
+          />
 
           <div className="mt-5 grid gap-4 xl:grid-cols-[1fr_1fr]">
             <DriftPanel data={data} />
@@ -217,7 +227,7 @@ function StrategySummary({ data }: { data: MonthlyStrategyResponse }) {
         icon={<Scale size={15} />}
         label="Sepet"
         value={`${data.picks.length}/${data.top_n}`}
-        sub={`eşit ağırlık · sektör cap ${data.sector_cap}`}
+        sub={`${weightingLabel(data.weighting)} · sektör cap ${data.sector_cap}`}
       />
       <MetricTile
         icon={<ShieldCheck size={15} />}
@@ -412,7 +422,7 @@ function OperationsDashboard({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <OperationMetric
           icon={<Activity size={15} />}
-          label={pastMonth ? 'Ay sonucu' : 'Canlı sepet'}
+          label={pastMonth ? 'Dönem sonucu' : 'Canlı sepet'}
           value={formatPct(stats.pnlPct)}
           sub={formatSignedTryAmount(stats.pnlTl)}
           tone={returnTone(stats.pnlPct)}
@@ -511,17 +521,17 @@ function LiveBasketStatsPanel({
         <div className="flex items-center gap-2">
           <BarChart3 size={15} className="text-muted-foreground" />
           <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            {pastMonth ? 'Ay sonu sepet istatistikleri' : 'Canlı sepet istatistikleri'}
+            {pastMonth ? 'Dönem çıkışı sepet istatistikleri' : 'Canlı sepet istatistikleri'}
           </h2>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">
-          {pastMonth ? 'fiyatlar ilgili ayın son kapanışıdır' : 'fiyatlar 60 sn aralıkla yenilenir'}
+          {pastMonth ? 'fiyatlar planlı t+1 rebalance çıkışıdır' : 'fiyatlar 60 sn aralıkla yenilenir'}
         </span>
       </div>
 
       <div className="grid gap-px bg-border/70 sm:grid-cols-2 xl:grid-cols-4">
-        <LiveStatCell label={pastMonth ? 'Ay sonu değeri' : 'Piyasa değeri'} value={formatTryAmount(stats.marketValueTl)} sub={`giriş maliyeti ${formatTryAmount(stats.entryCostTl)}`} />
-        <LiveStatCell label={pastMonth ? 'Ay P/L' : 'Canlı P/L'} value={formatSignedTryAmount(stats.pnlTl)} sub={formatPct(stats.pnlPct)} tone={returnTone(stats.pnlPct)} />
+        <LiveStatCell label={pastMonth ? 'Dönem çıkış değeri' : 'Piyasa değeri'} value={formatTryAmount(stats.marketValueTl)} sub={`giriş maliyeti ${formatTryAmount(stats.entryCostTl)}`} />
+        <LiveStatCell label={pastMonth ? 'Dönem P/L' : 'Canlı P/L'} value={formatSignedTryAmount(stats.pnlTl)} sub={formatPct(stats.pnlPct)} tone={returnTone(stats.pnlPct)} />
         <LiveStatCell label="Bugünkü etki" value={pastMonth ? '—' : formatSignedTryAmount(stats.dailyPnlTl)} sub={pastMonth ? 'geçmiş ay' : formatPct(stats.dailyPctOnEntryCost)} tone={pastMonth ? undefined : returnTone(stats.dailyPctOnEntryCost)} />
         <LiveStatCell label="Nakit tamponu" value={formatTryAmount(stats.cashTl)} sub="lot yuvarlama sonrası" />
         <LiveStatCell label="Veri kapsamı" value={coverageText} sub={formatPct(stats.coveragePct, false, 0)} tone={stats.fallbackCount ? 'text-warn' : 'text-pos'} />
@@ -530,7 +540,7 @@ function LiveBasketStatsPanel({
         <LiveStatCell label="En zayıf" value={worstText} tone={stats.worst ? returnTone(stats.worst.pnlPct) : 'text-muted-foreground'} sub={stats.worst ? formatTryAmount(stats.worst.marketValueTl) : '—'} />
         <LiveStatCell label="Stopa en yakın" value={nearestStopText} tone={stats.nearestStop && (stats.nearestStop.stopDistancePct ?? 0) <= 0.03 ? 'text-warn' : 'text-foreground'} sub={stats.nearestStop ? formatTryAmount(stats.nearestStop.currentPrice) : '—'} />
         <LiveStatCell label='Fiyat kaynağı' value={sourceSummary || 'fallback'} sub={`${stats.fallbackCount} snapshot fiyatı`} tone={stats.fallbackCount ? 'text-warn' : 'text-foreground'} />
-        <LiveStatCell label={pastMonth ? 'Fiyat zamanı' : 'Son quote'} value={pastMonth ? 'ay sonu kapanışı' : formatQuoteTs(stats.latestQuoteTs)} sub={pastMonth ? 'ilgili ayın son işlem günü' : 'borsa/veri sağlayıcı zamanı'} />
+        <LiveStatCell label={pastMonth ? 'Fiyat zamanı' : 'Son quote'} value={pastMonth ? 't+1 dönem çıkışı' : formatQuoteTs(stats.latestQuoteTs)} sub={pastMonth ? 'sonraki rebalance dolumu' : 'borsa/veri sağlayıcı zamanı'} />
         <LiveStatCell label="Pozisyon sayısı" value={`${stats.positions.length}`} sub="aylık sepet" />
       </div>
     </section>
@@ -569,15 +579,17 @@ function StopWatchPanel({
   quotes: Record<string, LiveQuote>
   pastMonth?: boolean
 }) {
-  // Past months are audited at their own month-end closes — calling those
+  // Past periods are audited at their planned t+1 exit closes — calling those
   // prices "canlı" was exactly the RALYH confusion; label the mode honestly.
-  const priceLabel = pastMonth ? 'Ay sonu' : 'Canlı'
+  const priceLabel = pastMonth ? 'Dönem çıkışı' : 'Canlı'
   const rows = picks
     .map((pick) => {
       const status = pickStopStatus(pick, livePrice(pick, quotes))
-      // A stop-sold position is frozen at its stop price (cash) — the live
-      // quote must not move its row anymore.
-      const price = status === 'stopped' ? pick.stop_price : livePrice(pick, quotes)
+      // A stop-sold position is frozen at its actual breaching close (cash) —
+      // the live quote must not move its row anymore.
+      const price = status === 'stopped'
+        ? (pick.stop_exit_price ?? pick.stop_price)
+        : livePrice(pick, quotes)
       const entry = pick.entry_price ?? pick.last_price
       const distance = status !== 'stopped' && price && pick.stop_price ? price / pick.stop_price - 1 : null
       const move = price && entry ? price / entry - 1 : null
@@ -785,14 +797,16 @@ function BasketTable({
   capital,
   picks,
   quotes,
+  weighting,
   pastMonth = false,
 }: {
   capital: number
   picks: MonthlyStrategyPick[]
   quotes: Record<string, LiveQuote>
+  weighting: MonthlyStrategyResponse['weighting']
   pastMonth?: boolean
 }) {
-  const priceLabel = pastMonth ? 'Ay sonu' : 'Canlı'
+  const priceLabel = pastMonth ? 'Dönem çıkışı' : 'Canlı'
 
   const targetWeight = picks[0]?.target_weight ?? 0
   const rows = picks.map((pick) => {
@@ -814,7 +828,7 @@ function BasketTable({
           Ayın açılış sepeti
         </h2>
         <span className="font-mono text-[11px] text-muted-foreground">
-          {picks.length} hisse · eşit ağırlık · kapanış stopu
+          {picks.length} hisse · {weightingLabel(weighting)} · kapanış stopu
         </span>
       </div>
 
@@ -1018,7 +1032,7 @@ function EvidencePanel({ data }: { data: MonthlyStrategyResponse }) {
             <MiniStat label="Stop CAGR" value={formatPct(e.stop_cash_cagr, false, 1)} />
             <MiniStat
               label="Kural"
-              value={`-${Math.round((e.stop_loss_pct ?? 0.10) * 100)}% cash`}
+              value={`-${Math.round((e.stop_loss_pct ?? 0.10) * 100)}% stop · PPF ${formatPct(e.ppf_annual_assumption ?? 0, false, 0)} vars.`}
             />
           </div>
           <p className="border-t border-border px-4 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">

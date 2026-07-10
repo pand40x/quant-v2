@@ -51,10 +51,13 @@ class PiotroskiFScore(Algorithm):
             (at > at_p) if (at is not None and at_p is not None) else None,      # 9 Δasset turnover
         ]
         evaluated = [c for c in checks if c is not None]
-        if len(evaluated) < 6:
+        # The published F-score is the sum of nine binary signals. Renormalizing
+        # a partial 6/6 observation to 100 makes it indistinguishable from 9/9
+        # and systematically rewards missing statements, so fail closed.
+        if len(evaluated) != 9:
             return self._none({"fscore_evaluated": float(len(evaluated))})
         points = sum(1 for c in evaluated if c)
-        score = points * 100.0 / len(evaluated)
+        score = points * 100.0 / 9.0
         return AlgorithmResult(
             score=float(score),
             features={"fscore_points": float(points), "fscore_evaluated": float(len(evaluated)),

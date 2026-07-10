@@ -13,7 +13,7 @@ from app.modules.isyatirim.repository import (
 from app.modules.market_data.repository import BENCHMARK
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.signals.repository import available_months, write_signals
-from app.modules.universe.repository import load_bank_ratios_map
+from app.modules.universe.repository import listing_periods_map, load_bank_ratios_map
 
 
 def _merge_funds(yf: dict, isy: dict) -> dict:
@@ -49,10 +49,12 @@ async def compute_all_signals(date: str | None = None) -> dict:
     foreign = await load_foreign_map()  # live snapshot (latest)
     dilution = await load_dilution_map(at_dt)
     bank_ratios = await load_bank_ratios_map(at_dt)
+    listing_periods = await listing_periods_map()
     scored = run_at(
         panel, sector_of, candidates, pd.Timestamp(at),
         fundamentals_map=funds, analyst_map=analysts,
         foreign_map=foreign, dilution_map=dilution, bank_ratios_map=bank_ratios,
+        listing_periods=listing_periods or None,
     )
     n = await write_signals(scored, pd.Timestamp(at).to_pydatetime())
     scored_count = sum(1 for s in scored if s.combined_score is not None)
@@ -77,6 +79,7 @@ async def backfill_signals(months: int | None = 36, mode: str = "live") -> dict:
     """
     await init_db()
     panel, sector_of, candidates = await load_full_panel()
+    listing_periods = await listing_periods_map()
     bench = panel.get(BENCHMARK)
     if bench is None or bench.empty:
         raise RuntimeError("benchmark series unavailable; cannot derive month boundaries")
@@ -91,7 +94,13 @@ async def backfill_signals(months: int | None = 36, mode: str = "live") -> dict:
 
     written: list[dict] = []
     for at in first_days:
-        scored = run_at(panel, sector_of, candidates, pd.Timestamp(at))
+        scored = run_at(
+            panel,
+            sector_of,
+            candidates,
+            pd.Timestamp(at),
+            listing_periods=listing_periods or None,
+        )
         scored_count = sum(1 for s in scored if s.combined_score is not None)
         if scored_count == 0:
             continue  # too little history this early — skip the empty month

@@ -11,10 +11,12 @@ import pandas as pd
 from app.core.config import settings
 from app.core.db import init_db
 from app.modules.backtest.engine import _next_trading_day, _price_at, _rebalance_dates
+from app.modules.backtest.execution import price_on, sleeve_path
 from app.modules.backtest.repository import latest_run
 from app.modules.market_data.repository import BENCHMARK, load_panel
 from app.modules.pipeline.engine import load_full_panel, run_at
 from app.modules.pipeline.selection import select_sector_aware
+from app.modules.strategy.risk_adjustments import inverse_vol_weights, realized_volatility_120d
 
 
 @dataclass(slots=True)
@@ -25,6 +27,7 @@ class HorizonPeriod:
     benchmark_ret: float
     picks: list[str]
     stopped: list[str]
+    unresolved_exits: list[str]
 
 
 def _horizon_rebalance_dates(monthly_rebal: list[pd.Timestamp], horizon_months: int) -> list[pd.Timestamp]:
@@ -34,10 +37,6 @@ def _horizon_rebalance_dates(monthly_rebal: list[pd.Timestamp], horizon_months: 
         return []
     last_complete = ((len(monthly_rebal) - 1) // horizon_months) * horizon_months
     return [pd.Timestamp(monthly_rebal[i]) for i in range(0, last_complete + 1, horizon_months)]
-
-
-def _series_price_at(df: pd.DataFrame, at: pd.Timestamp) -> float | None:
-    return _price_at(df, at)
 
 
 def _sleeve_path(
@@ -50,46 +49,18 @@ def _sleeve_path(
     ppf_daily: float = 0.0,
     ppf_settle_bars: int = 2,
 ) -> tuple[np.ndarray, str | None]:
-    """Daily relative-value path of one position (see module docstring).
-
-    `ppf_daily` > 0 parks the post-stop cash in a money-market fund (PPF):
-    the frozen stop proceeds start compounding `ppf_settle_bars` trading
-    days after the stop sale (BIST equity settlement is T+2 — the sale
-    proceeds only become investable cash then; PPF redemption is T+0 so
-    the next rebalance is unaffected). ppf_daily=0 = legacy idle cash.
-    """
-    entry = _series_price_at(df, entry_date)
-    if entry is None or entry <= 0:
-        return np.ones(len(dates), dtype=float), None
-
-    stop_date: pd.Timestamp | None = None
-    stop_value: float | None = None
-    if stop_loss is not None:
-        window = df[(df.index > entry_date) & (df.index <= exit_date)]
-        hit = window[window["adj_close"] <= entry * (1.0 - stop_loss)]
-        if not hit.empty:
-            stop_date = pd.Timestamp(hit.index[0])
-            stop_value = float(hit["adj_close"].iloc[0]) / entry - 2.0 * one_side_cost
-
-    stop_pos: int | None = None
-    if stop_date is not None:
-        later = np.flatnonzero(dates >= stop_date)
-        stop_pos = int(later[0]) if len(later) else None
-
-    values: list[float] = []
-    for i, d in enumerate(dates):
-        if stop_date is not None and d >= stop_date and stop_value is not None:
-            grown = stop_value
-            if ppf_daily > 0.0 and stop_pos is not None:
-                ppf_bars = max(0, i - stop_pos - ppf_settle_bars)
-                grown = stop_value * (1.0 + ppf_daily) ** ppf_bars
-            values.append(grown)
-            continue
-        price = _series_price_at(df, d)
-        rel = (price / entry) if price and price > 0 else 1.0
-        cost = 2.0 * one_side_cost if d >= exit_date else one_side_cost
-        values.append(rel - cost)
-    return np.asarray(values, dtype=float), (str(stop_date.date()) if stop_date is not None else None)
+    annual = (1.0 + ppf_daily) ** 252.0 - 1.0 if ppf_daily > 0 else 0.0
+    result = sleeve_path(
+        df,
+        dates,
+        entry_date,
+        exit_date,
+        stop_loss=stop_loss,
+        one_side_cost=one_side_cost,
+        ppf_annual=annual,
+        ppf_settle_sessions=ppf_settle_bars,
+    )
+    return result.values, result.stop_date
 
 
 def _daily_metrics(curve: pd.Series, benchmark_curve: pd.Series) -> dict:
@@ -151,8 +122,9 @@ def _pick_symbols(
     sector_of: dict[str, str],
     candidates: list[str],
     at: pd.Timestamp,
+    listing_periods: dict[str, dict] | None = None,
 ) -> list[str]:
-    scored = run_at(panel, sector_of, candidates, at)
+    scored = run_at(panel, sector_of, candidates, at, listing_periods=listing_periods)
     picks = select_sector_aware(scored, settings.backtest_top_n, settings.backtest_sector_cap)
     return [p.symbol for p in picks]
 
@@ -194,6 +166,7 @@ def _run_horizon_with_panel(
     pick_cache: dict[pd.Timestamp, list[str]],
     ppf_annual: float = 0.0,
     ppf_settle_bars: int = 2,
+    listing_periods: dict[str, dict] | None = None,
 ) -> dict:
     ppf_daily = (1.0 + ppf_annual) ** (1.0 / 252.0) - 1.0 if ppf_annual > 0 else 0.0
     bench = panel[BENCHMARK]
@@ -210,7 +183,9 @@ def _run_horizon_with_panel(
         symbols = _cached_pick_symbols(
             pick_cache,
             signal_date,
-            lambda at=signal_date: _pick_symbols(panel, sector_of, candidates, at),
+            lambda at=signal_date: _pick_symbols(
+                panel, sector_of, candidates, at, listing_periods
+            ),
         )
         if previous is not None and symbols:
             turnovers.append(1.0 - len(previous.intersection(symbols)) / len(symbols))
@@ -218,10 +193,12 @@ def _run_horizon_with_panel(
 
         # t+1 execution: picks are computed from signal-day closes (18:55);
         # the fill is the NEXT trading day's close. Shift both ends so
-        # consecutive periods stay contiguous. Data-edge fallback: no later
-        # bar → use the signal day itself.
-        entry_date = _next_trading_day(bench.index, signal_date) or signal_date
-        exit_date = _next_trading_day(bench.index, signal_exit) or signal_exit
+        # consecutive periods stay contiguous. Incomplete t+1 periods are
+        # skipped; same-day fills are never substituted.
+        entry_date = _next_trading_day(bench.index, signal_date)
+        exit_date = _next_trading_day(bench.index, signal_exit)
+        if entry_date is None or exit_date is None:
+            continue
 
         dates = bench[(bench.index >= entry_date) & (bench.index <= exit_date)].index
         if idx > 0:
@@ -230,23 +207,33 @@ def _run_horizon_with_panel(
             continue
 
         stopped: list[str] = []
+        unresolved_exits: list[str] = []
         if not symbols:
             relative = np.ones(len(dates), dtype=float)
         else:
             sleeves = []
+            vols: list[float | None] = []
             for symbol in symbols:
                 df = panel.get(symbol)
                 if df is None:
                     sleeves.append(np.ones(len(dates), dtype=float))
+                    vols.append(None)
                     continue
+                vols.append(realized_volatility_120d(df["adj_close"], signal_date))
                 path, stop_date = _sleeve_path(
                     df, dates, entry_date, exit_date, stop_loss, one_side_cost,
                     ppf_daily=ppf_daily, ppf_settle_bars=ppf_settle_bars,
                 )
                 if stop_date is not None:
                     stopped.append(symbol)
+                elif price_on(df, entry_date) is not None and price_on(df, exit_date) is None:
+                    unresolved_exits.append(symbol)
                 sleeves.append(path)
-            relative = np.mean(np.vstack(sleeves), axis=0)
+            if settings.position_sizing == "inverse_vol":
+                weights = np.asarray(inverse_vol_weights(vols), dtype=float)
+            else:
+                weights = np.full(len(sleeves), 1.0 / len(sleeves))
+            relative = np.average(np.vstack(sleeves), axis=0, weights=weights)
 
         curve_parts.append(pd.Series(equity * relative, index=dates))
         period_ret = float(relative[-1] - 1.0)
@@ -261,19 +248,35 @@ def _run_horizon_with_panel(
                 benchmark_ret=float(benchmark_ret),
                 picks=symbols,
                 stopped=stopped,
+                unresolved_exits=unresolved_exits,
             )
         )
         equity *= 1.0 + period_ret
 
     curve = pd.concat(curve_parts)
     curve = curve[~curve.index.duplicated(keep="last")]
-    benchmark = _benchmark_curve(bench, curve.index[0], curve.index[-1])
+    # Preserve starting capital before the first t+1 buy. Without this point,
+    # _daily_metrics divides by the already-costed first sleeve value and
+    # silently cancels entry slippage (and first-day drawdown).
+    initial_date = pd.Timestamp(rebal[0])
+    curve = pd.concat([pd.Series([1.0], index=[initial_date]), curve])
+    curve = curve[~curve.index.duplicated(keep="first")].sort_index()
+    first_entry = _next_trading_day(bench.index, initial_date)
+    if first_entry is None:
+        raise RuntimeError("benchmark has no first t+1 execution session")
+    first_price = price_on(bench, first_entry)
+    if first_price is None:
+        raise RuntimeError("benchmark has no exact first execution price")
+    benchmark = bench["adj_close"].reindex(curve.index).ffill() / first_price
+    benchmark.loc[initial_date] = 1.0
     metrics = _daily_metrics(curve, benchmark)
 
     return {
         "horizon_months": horizon_months,
         "stop_loss": stop_loss,
         "ppf_annual": ppf_annual if stop_loss else 0.0,
+        "position_sizing": settings.position_sizing,
+        "execution_valid": not any(period.unresolved_exits for period in periods),
         "periods": len(periods),
         "metrics": metrics,
         "period_summary": _period_summary(periods, turnovers),
@@ -289,14 +292,16 @@ def rotate_basket(
     new_picks: list[str],
     n_top: int,
 ) -> list[str]:
-    """Next month's basket under a rotation policy (pure, deterministic).
+    """Construct a hypothetical next basket (pure, deterministic; no returns).
 
     - full_replace : the production rule — new picks, period.
     - carry_winners: keep last month's PROFITABLE, un-stopped names; refill
       the empty slots from the new ranked list (rank order preserved).
     - carry_overlap: keep names that are STILL in the new ranked list (signal
       criterion instead of profit); refill likewise.
-    Stopped names are never carried (their cash re-enters at the rebalance).
+    Stopped names are never carried. This helper does not claim a valid P&L
+    model; a carry simulation needs position-level entry/stop/cash state across
+    month boundaries.
     """
     if policy == "full_replace" or not prev:
         return list(new_picks)[:n_top]
@@ -312,136 +317,22 @@ def rotate_basket(
     return keep + fill
 
 
-def _run_rotation_policy(
-    panel: dict[str, pd.DataFrame],
-    monthly_rebal: list[pd.Timestamp],
-    pick_cache: dict[pd.Timestamp, list[str]],
-    policy: str,
-    stop_loss: float,
-    n_top: int,
-    ppf_annual: float = 0.0,
-    ppf_settle_bars: int = 2,
-) -> dict:
-    """Monthly sim where the NEXT basket depends on this month's outcomes.
-
-    Same daily sleeve/stop mechanics as the horizon engine (close-based stop,
-    frozen-at-stop cash, t+1 execution); costs charged per CHANGED slot at
-    each boundary (carried names trade nothing) plus one side per mid-month
-    stop sale — the whole point of carrying is the turnover it avoids.
-    """
-    bench = panel[BENCHMARK]
-    one_side = settings.backtest_slippage_bps / 10_000.0
-    equity = 1.0
-    curve_parts: list[pd.Series] = []
-    monthly_net: list[float] = []
-    basket: list[str] | None = None
-    prev_period_basket: list[str] | None = None
-    turnovers: list[float] = []
-    n_stops = 0
-
-    for idx in range(len(monthly_rebal) - 1):
-        signal_date, signal_exit = monthly_rebal[idx], monthly_rebal[idx + 1]
-        new_picks = pick_cache.get(signal_date, [])
-        entry_date = _next_trading_day(bench.index, signal_date) or signal_date
-        exit_date = _next_trading_day(bench.index, signal_exit) or signal_exit
-        dates = bench[(bench.index >= entry_date) & (bench.index <= exit_date)].index
-        if idx > 0:
-            dates = dates[1:]
-        if len(dates) == 0:
-            continue
-
-        # `basket` for THIS period was set at the end of the previous loop
-        # (rotation) — or seeded from the new picks on the first period.
-        # `prev_period_basket` is what we actually HELD last month; buys are
-        # measured against it, not against the already-rotated basket.
-        if basket is None:
-            basket = list(new_picks)[:n_top]
-
-        sleeves, gross_ret, stopped = [], {}, set()
-        for symbol in basket:
-            df = panel.get(symbol)
-            if df is None:
-                sleeves.append(np.ones(len(dates), dtype=float))
-                gross_ret[symbol] = 0.0
-                continue
-            path, stop_date = _sleeve_path(
-                df, dates, entry_date, exit_date, stop_loss, 0.0,
-                ppf_daily=(1.0 + ppf_annual) ** (1.0 / 252.0) - 1.0 if ppf_annual > 0 else 0.0,
-                ppf_settle_bars=ppf_settle_bars,
-            )
-            if stop_date is not None:
-                stopped.add(symbol)
-            sleeves.append(path)
-            gross_ret[symbol] = float(path[-1] - 1.0)
-        n_stops += len(stopped)
-
-        relative = np.mean(np.vstack(sleeves), axis=0) if sleeves else np.ones(len(dates))
-
-        # Boundary + intra-month costs for THIS period:
-        prev_set = set(prev_period_basket) if prev_period_basket else set()
-        buys = [s for s in basket if s not in prev_set]
-        cost = one_side * (len(buys) + len(stopped)) / max(n_top, 1)
-        turnovers.append(len(buys) / max(len(basket), 1))
-
-        # Rotate for the NEXT period (uses this month's outcomes) and charge
-        # the sells this period's exit causes.
-        next_signal = monthly_rebal[idx + 1]
-        next_picks = pick_cache.get(next_signal, [])
-        is_last = idx + 2 >= len(monthly_rebal)
-        if is_last or not next_picks:
-            next_basket = []
-        else:
-            next_basket = rotate_basket(policy, basket, gross_ret, stopped, next_picks, n_top)
-        survivors = set(basket) - stopped
-        sells = [s for s in survivors if s not in set(next_basket)]
-        cost += one_side * len(sells) / max(n_top, 1)
-
-        period_net = float(relative[-1] - 1.0) - cost
-        monthly_net.append(period_net)
-        curve_parts.append(pd.Series(equity * (relative - cost), index=dates))
-        equity *= 1.0 + period_net
-        prev_period_basket = basket
-        basket = next_basket if next_basket else None
-
-    curve = pd.concat(curve_parts)
-    curve = curve[~curve.index.duplicated(keep="last")]
-    benchmark = _benchmark_curve(bench, curve.index[0], curve.index[-1])
-    return {
-        "policy": policy,
-        "stop_loss": stop_loss,
-        "ppf_annual": ppf_annual,
-        "ppf_settle_bars": ppf_settle_bars,
-        "periods": len(monthly_net),
-        "metrics": _daily_metrics(curve, benchmark),
-        "avg_turnover": round(float(np.mean(turnovers[1:])), 3) if len(turnovers) > 1 else 1.0,
-        "total_stopped_names": n_stops,
-    }
-
-
 async def run_rotation_backtests(
     policies: Iterable[str] = ("full_replace", "carry_winners", "carry_overlap"),
     stop_loss: float = 0.10,
 ) -> dict:
-    """A/B the monthly rotation policies on the saved production rebalances."""
-    await init_db()
-    run = await latest_run()
-    if not run or not run.rebalances:
-        raise RuntimeError("no saved backtest run; run the weekly backtest first")
-    monthly_rebal, pick_cache, symbols = _pick_cache_from_rebalances(
-        run.rebalances, pd.Timestamp(run.end).strftime("%Y-%m-%d")
-    )
-    panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
-    results = [
-        _run_rotation_policy(panel, monthly_rebal, pick_cache, policy, stop_loss, settings.backtest_top_n)
-        for policy in policies
-    ]
+    """Retired: the old carry simulation lost cross-month position state."""
     return {
         "strategy_id": "momentum_breakout",
-        "top_n": settings.backtest_top_n,
-        "stop_loss": stop_loss,
-        "execution": "t_plus_1_close",
-        "pick_source": "saved_monthly_backtest_rebalances",
-        "results": results,
+        "status": "retired_invalid_methodology",
+        "requested_policies": list(policies),
+        "requested_stop_loss": stop_loss,
+        "results": [],
+        "reason": (
+            "Carry returns require persistent entry price, sticky stop state, "
+            "settlement cash, and exact boundary trades. Monthly aggregate Frames "
+            "cannot reconstruct those states, so prior rotation metrics are invalid."
+        ),
     }
 
 
@@ -456,7 +347,9 @@ async def run_stop_cash_backtests(ppf_annual: float = 0.45) -> dict:
     monthly_rebal, pick_cache, symbols = _pick_cache_from_rebalances(
         run.rebalances, pd.Timestamp(run.end).strftime("%Y-%m-%d")
     )
-    panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
+    # Full history is required for the first rebalance's 120-session inverse-vol
+    # estimate; loading from run.start silently changed its weights to equal.
+    panel = await load_panel(sorted(symbols | {BENCHMARK}))
     variants = [
         ("idle_cash", 0.0, 2),
         ("ppf_t_plus_2", ppf_annual, 2),
@@ -464,19 +357,31 @@ async def run_stop_cash_backtests(ppf_annual: float = 0.45) -> dict:
     ]
     results = []
     for label, rate, settle in variants:
-        r = _run_rotation_policy(
-            panel, monthly_rebal, pick_cache, "full_replace",
-            0.10, settings.backtest_top_n, ppf_annual=rate, ppf_settle_bars=settle,
+        r = _run_horizon_with_panel(
+            panel,
+            {},
+            [],
+            monthly_rebal,
+            1,
+            settings.monthly_stop_loss_pct,
+            pick_cache,
+            ppf_annual=rate,
+            ppf_settle_bars=settle,
         )
         r["variant"] = label
         results.append(r)
+    evidence_valid = bool(
+        run.methodology.get("performance_evidence_valid", False)
+        and all(result["execution_valid"] for result in results)
+    )
     return {
         "strategy_id": "momentum_breakout",
         "top_n": settings.backtest_top_n,
-        "stop_loss": 0.10,
+        "stop_loss": settings.monthly_stop_loss_pct,
         "ppf_annual_assumption": ppf_annual,
         "execution": "t_plus_1_close",
         "pick_source": "saved_monthly_backtest_rebalances",
+        "performance_evidence_valid": evidence_valid,
         "results": results,
     }
 
@@ -489,18 +394,21 @@ async def snapshot_horizon_runs() -> dict:
     """
     from datetime import UTC, datetime
 
+    from app.modules.backtest.methodology import METHODOLOGY_VERSION
     from app.modules.backtest.models import HorizonRun
     from app.modules.backtest.repository import save_horizon_run
 
     payload = await run_horizon_backtests(horizons=(1, 3, 6))
     run = HorizonRun(
         strategy_id=payload.get("strategy_id", "momentum_breakout"),
+        methodology_version=METHODOLOGY_VERSION,
         created_at=datetime.now(UTC),
         execution=payload.get("execution", "t_plus_1_close"),
         pick_source=payload.get("pick_source", ""),
         top_n=payload.get("top_n", settings.backtest_top_n),
         sector_cap=payload.get("sector_cap"),
         slippage_bps=payload.get("slippage_bps_per_side", settings.backtest_slippage_bps),
+        performance_evidence_valid=payload.get("performance_evidence_valid", False),
         results=payload.get("results", []),
     )
     run_id = await save_horizon_run(run)
@@ -519,12 +427,25 @@ async def run_horizon_backtests(
             run.rebalances,
             pd.Timestamp(run.end).strftime("%Y-%m-%d"),
         )
-        panel = await load_panel(sorted(symbols | {BENCHMARK}), start=run.start)
+        # Preserve the first rebalance's volatility lookback for inverse-vol sizing.
+        panel = await load_panel(sorted(symbols | {BENCHMARK}))
         sector_of: dict[str, str] = {}
         candidates: list[str] = []
+        listing_periods: dict[str, dict] | None = None
+        universe_evidence_valid = bool(
+            run.methodology.get("performance_evidence_valid", False)
+        )
     else:
         source = "live_recompute"
         panel, sector_of, candidates = await load_full_panel()
+        from app.modules.universe.repository import listing_coverage, listing_periods_map
+
+        listing_periods = await listing_periods_map()
+        universe_audit = await listing_coverage(candidates)
+        universe_evidence_valid = bool(
+            universe_audit["survivorship_safe"]
+            and universe_audit["sector_history_safe"]
+        )
         bench = panel[BENCHMARK]
         end = pd.Timestamp(bench.index.max())
         start = end - pd.DateOffset(years=settings.backtest_years)
@@ -543,20 +464,26 @@ async def run_horizon_backtests(
             # money-market fund until the next rebalance. Baseline (no-stop)
             # legs have no mid-month cash, so the parameter is inert there.
             ppf_annual=settings.ppf_annual if stop_loss else 0.0,
+            ppf_settle_bars=settings.ppf_settle_sessions,
+            listing_periods=listing_periods or None,
         )
         for stop_loss in stop_losses
         for horizon in horizons
     ]
+    performance_evidence_valid = universe_evidence_valid and all(
+        result["execution_valid"] for result in results
+    )
     return {
         "strategy_id": "momentum_breakout",
         "top_n": settings.backtest_top_n,
         "sector_cap": settings.backtest_sector_cap,
-        "weighting": "equal",
+        "weighting": settings.position_sizing,
         "slippage_bps_per_side": settings.backtest_slippage_bps,
         "rebalance_anchor": "month_first_trading_day",
         "execution": "t_plus_1_close",
         "stop_cash_policy": "ppf_t_plus_2",
         "ppf_annual": settings.ppf_annual,
         "pick_source": source,
+        "performance_evidence_valid": performance_evidence_valid,
         "results": results,
     }

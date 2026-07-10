@@ -5,11 +5,10 @@ Price-only, all sectors. Observability; tested for scoring adoption (briefing H5
 """
 from __future__ import annotations
 
-import numpy as np
-
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import score_low
+from app.modules.strategy.risk_adjustments import realized_volatility_120d
 
 
 class LowVolatility(Algorithm):
@@ -21,11 +20,8 @@ class LowVolatility(Algorithm):
         close = ctx.prices["adj_close"]
         if len(close) < 130:
             return self._none()
-        rets = close.pct_change().dropna().to_numpy()[-120:]
-        if len(rets) < 60:
-            return self._none()
-        vol = float(np.std(rets, ddof=1))
-        if not (vol > 0):
+        vol = realized_volatility_120d(close)
+        if vol is None:
             return self._none()
         return AlgorithmResult(
             score=score_low(vol, 0.01, 0.05),  # daily realized vol; lower → higher score

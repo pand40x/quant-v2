@@ -7,6 +7,8 @@ multi-factor-confirmed names rise. Do not "renormalize" the denominator.
 """
 from __future__ import annotations
 
+import math
+
 
 def combine_missing_as_zero(scores: dict[str, float], weights: dict[str, float]) -> float | None:
     """scores: {algo_id: 0-100} only for algos that produced a score.
@@ -14,5 +16,8 @@ def combine_missing_as_zero(scores: dict[str, float], weights: dict[str, float])
     denom = sum(weights.values())
     if denom == 0:
         return None
-    numer = sum(scores.get(algo_id, 0.0) * w for algo_id, w in weights.items())
+    numer = 0.0
+    for algo_id, weight in weights.items():
+        value = scores.get(algo_id, 0.0)
+        numer += (value if math.isfinite(value) else 0.0) * weight
     return numer / denom

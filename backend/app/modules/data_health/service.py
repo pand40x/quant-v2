@@ -19,7 +19,7 @@ from app.modules.strategy.builtin import MOMENTUM_BREAKOUT
 
 # Human manifest feed labels per source (derived view, kept short).
 _FEEDS_TR: dict[str, list[str]] = {
-    "prices": ["8 momentum/trend faktörü", "regime", "vol_filter"],
+    "prices": ["6 üretim faktörü", "regime", "vol_filter"],
     "fundamentals": ["Piotroski F-Skor", "Kalite-Değer-Momentum"],
     "isy_financials": ["Piotroski", "KDM (yfinance'e tercih edilir)"],
     "analyst": ["Analist Konsensüsü"],
@@ -27,7 +27,8 @@ _FEEDS_TR: dict[str, list[str]] = {
     "capital_events": ["Sermaye Sulandırma (gözlem)"],
     "bank_ratios": ["Banka Kalitesi (yalnız Banka)"],
     "sectors": ["sektör eşlemesi · evren"],
-    "index_membership": ["point-in-time evren"],
+    "index_membership": ["BIST-100 referans üyeliği"],
+    "listing_periods": ["point-in-time geniş BIST evreni"],
     "signals": ["günlük tarama çıktısı"],
     "backtest_runs": ["Backtest Raporu"],
     "calibration_runs": ["Validasyon"],

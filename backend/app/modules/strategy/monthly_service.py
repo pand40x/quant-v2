@@ -29,11 +29,12 @@ from app.modules.strategy.monthly_ops import (
     operation_summary,
     panel_close_before,
 )
+from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 BUYABLE_LABELS = {"STRONG_BUY", "BUY"}
 MONTHLY_STRATEGY_ID = "momentum_breakout"
 MONTHLY_MODE = "live"
-MONTHLY_STOP_LOSS_PCT = 0.10
+MONTHLY_STOP_LOSS_PCT = settings.monthly_stop_loss_pct
 
 
 class InvalidStrategyMonth(ValueError):
@@ -105,9 +106,8 @@ def same_day(first: datetime | None, second: datetime | None) -> bool:
     return pd.Timestamp(first).date() == pd.Timestamp(second).date()
 
 
-def monthly_strategy_pick(row: dict, rank: int, n_picks: int) -> dict:
+def monthly_strategy_pick(row: dict, rank: int, target_weight: float) -> dict:
     entry_price = row.get("last_price")
-    target_weight = 1.0 / n_picks if n_picks else 0.0
     stop_price = None
     if isinstance(entry_price, (int, float)) and entry_price > 0:
         stop_price = round(float(entry_price) * (1 - MONTHLY_STOP_LOSS_PCT), 2)
@@ -125,7 +125,9 @@ def monthly_strategy_pick(row: dict, rank: int, n_picks: int) -> dict:
 
 def build_stop_evidence(horizon_run) -> dict | None:
     """Build panel evidence from the latest saved one-month horizon pair."""
-    if horizon_run is None:
+    if horizon_run is None or not getattr(
+        horizon_run, "performance_evidence_valid", False
+    ):
         return None
     results = horizon_run.results or []
     baseline = next(
@@ -166,31 +168,41 @@ def build_stop_evidence(horizon_run) -> dict | None:
         "window": f"{baseline_metrics.get('start')} → {baseline_metrics.get('end')}",
         "computed_at": computed,
         "execution": horizon_run.execution,
-        "stop_cash_policy": ppf_annual or 0.0,
+        "ppf_annual_assumption": ppf_annual or 0.0,
         "note": (
             f"Aylık sepetin {baseline_metrics.get('start')} → {baseline_metrics.get('end')} simülasyonu "
-            f"(t+1 fill, stop nakdi T+2 sonrası PPF'te, {computed} koşusu); "
+            f"(t+1 fill, stop nakdi T+2 sonrası PPF'te; yıllık PPF "
+            f"varsayımı %{(ppf_annual or 0.0) * 100:.1f}; {computed} koşusu); "
             "TRY nominal, garanti performans değildir."
         ),
     }
 
 
-def apply_t_plus_1_fill(picks: list[dict], price_panel: dict, snapshot_dt: datetime) -> bool:
-    """Re-anchor entry and stop to the first close after the snapshot day."""
+def apply_t_plus_1_fill(
+    picks: list[dict],
+    price_panel: dict,
+    snapshot_dt: datetime,
+    reference_calendar: pd.DatetimeIndex,
+) -> bool:
+    """Re-anchor to the exact next exchange session; never fill a late stock bar."""
     pending = False
-    cutoff = pd.Timestamp(snapshot_dt).normalize() + pd.Timedelta(days=1)
+    snapshot = pd.Timestamp(snapshot_dt).tz_localize(None)
+    calendar = pd.DatetimeIndex(reference_calendar).tz_localize(None)
+    later = calendar[calendar > snapshot]
+    if len(later) == 0:
+        return bool(picks)
+    fill_date = pd.Timestamp(later[0])
     for pick in picks:
         frame = price_panel.get(pick.get("symbol")) if price_panel else None
-        after = frame[frame.index >= cutoff] if frame is not None and not frame.empty else None
-        if after is None or after.empty:
+        if frame is None or frame.empty or fill_date not in frame.index:
             pending = True
             continue
-        fill = float(after["adj_close"].iloc[0])
+        fill = float(frame.loc[fill_date, "adj_close"])
         if fill <= 0:
             pending = True
             continue
         pick["entry_price"] = round(fill, 2)
-        pick["entry_date"] = str(pd.Timestamp(after.index[0]).date())
+        pick["entry_date"] = str(fill_date.date())
         pick["entry_basis"] = "t_plus_1_close"
         pick["stop_price"] = round(fill * (1 - MONTHLY_STOP_LOSS_PCT), 2)
     return pending
@@ -242,9 +254,19 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
     sector_cap = settings.backtest_sector_cap
     opening_picks = select_signal_picks(opening_rows, top_n, sector_cap)
     latest_picks = select_signal_picks(latest_rows, top_n, sector_cap)
+    if settings.position_sizing == "inverse_vol":
+        target_weights = inverse_vol_weights(
+            [row.get("features", {}).get("realized_vol_120d") for row in opening_picks]
+        )
+    else:
+        target_weights = (
+            [1.0 / len(opening_picks)] * len(opening_picks) if opening_picks else []
+        )
     picks = [
-        monthly_strategy_pick(dict(row), rank, len(opening_picks))
-        for rank, row in enumerate(opening_picks, start=1)
+        monthly_strategy_pick(dict(row), rank, target_weight)
+        for rank, (row, target_weight) in enumerate(
+            zip(opening_picks, target_weights, strict=True), start=1
+        )
     ]
 
     opening_symbols = [pick["symbol"] for pick in opening_picks]
@@ -275,18 +297,30 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
     formatted_snapshot_date = _format_date(snapshot_date)
     latest_signal_date = _format_date(latest_in_month)
     latest_by_symbol = {row.get("symbol"): row for row in latest_rows}
-    if apply_t_plus_1_fill(picks, price_panel, snapshot_date):
+    if apply_t_plus_1_fill(picks, price_panel, snapshot_date, benchmark.index):
         warnings.append("t_plus_1_fill_pending_signal_close_anchor")
+    next_month_sessions = pd.DatetimeIndex(benchmark.index[benchmark.index >= end])
+    period_exit_date = (
+        pd.Timestamp(next_month_sessions[1]) if len(next_month_sessions) >= 2 else None
+    )
+    # Helpers use an exclusive bound. Adding one calendar day includes the
+    # exact planned t+1 exit close (and no later trading session).
+    monitor_end = (
+        period_exit_date + pd.Timedelta(days=1) if period_exit_date is not None else end
+    )
     evidence = build_stop_evidence(horizon_run)
     if evidence is None:
         warnings.append("stop_evidence_snapshot_missing_run_weekly_backtest")
     stop_monitor = build_stop_monitor(
-        picks, latest_by_symbol, price_panel=price_panel, window_end=end
+        picks, latest_by_symbol, price_panel=price_panel, window_end=monitor_end
     )
     for pick in picks:
-        pick["month_end_price"] = panel_close_before(
-            price_panel.get(pick.get("symbol")) if price_panel else None, end
+        period_exit_price = panel_close_before(
+            price_panel.get(pick.get("symbol")) if price_panel else None,
+            monitor_end,
         )
+        pick["period_exit_price"] = period_exit_price
+        pick["month_end_price"] = period_exit_price  # backward-compatible API alias
     stopped_rows = {
         row["symbol"]: row for row in stop_monitor["rows"] if row.get("stopped_out")
     }
@@ -295,6 +329,9 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
         pick["stopped_out"] = stopped_row is not None
         pick["stop_exit_date"] = (
             stopped_row.get("stop_exit_date") if stopped_row is not None else None
+        )
+        pick["stop_exit_price"] = (
+            stopped_row.get("stop_exit_price") if stopped_row is not None else None
         )
 
     liquidity = build_liquidity_report(picks, price_panel=price_panel)
@@ -307,6 +344,9 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
     return {
         "strategy_id": MONTHLY_STRATEGY_ID,
         "month": start.strftime("%Y-%m"),
+        "period_exit_date": (
+            str(period_exit_date.date()) if period_exit_date is not None else None
+        ),
         "available_months": months_available,
         "opening_trading_date": _format_date(first_trading_day),
         "snapshot_date": formatted_snapshot_date,
@@ -315,13 +355,13 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
         "regime": regime,
         "top_n": top_n,
         "sector_cap": sector_cap,
-        "weighting": "equal",
+        "weighting": settings.position_sizing,
         "stop_loss_pct": MONTHLY_STOP_LOSS_PCT,
-        "rebalance_time": "10:30",
+        "rebalance_time": "kapanış",
         "execution_rule": (
             "Sepet, ayın ilk işlem günü akşamı (sinyal ~18:55) yayınlanır; "
-            "ERTESİ işlem günü 10:30 civarı al, ay sonuna kadar tut. Giriş/stop "
-            "seviyeleri o günün kapanışına (t+1) çıpalanır."
+            "ERTESİ işlem günü kapanışta al, ay sonuna kadar tut. Giriş/stop "
+            "seviyeleri bu gerçekleşen t+1 kapanışına çıpalanır."
         ),
         "risk_rule": "Bir hisse ay içindeki kapanışta girişe (t+1 kapanışı) göre -10% altına inerse sat; satış bedeli T+2'de nakde döner, aynı gün PPF'e park et.",
         "cash_rule": "Stop parası ay sonuna kadar PPF'te kalır (aynı ay içinde yeni hisseye dönme); sonraki ayın sepet alım günü PPF'i sat (iade T+0) ve sermayeyi yeni sepete kat.",
@@ -356,6 +396,7 @@ async def build_monthly_strategy_payload(month: str | None = None) -> dict:
                 snapshot_date=formatted_snapshot_date,
                 latest_signal_date=latest_signal_date,
                 drift_changed_count=len(removed),
+                position_sizing=settings.position_sizing,
             ),
             "stop_monitor": stop_monitor,
             "liquidity": liquidity,

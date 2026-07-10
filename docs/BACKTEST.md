@@ -1,63 +1,82 @@
 # Backtest Metodolojisi — Standartlaştırılmış
 
-**Tek, sabit timerange: 3 yıl.** Tüm backtest'ler aynı parametrelerle koşar ki
-sonuçlar karşılaştırılabilir olsun. Parametreler `core/config.py`'de sabittir.
+Tek karşılaştırılabilir pencere son **3 yıl**dır. Standart motor aylık canlı
+stratejinin aynı seçim, ağırlık ve nakit kurallarını uygular.
 
-## Standart parametreler
+## Standart kurallar
+
 | Parametre | Değer |
 |---|---|
-| Pencere | son **3 yıl** (en güncel veri tarihinden geriye) |
-| Rebalance | aylık (her ayın ilk işlem günü) |
-| Pozisyon | **top-8**, sektör-bilinçli (sektör başına soft cap 2), eşit ağırlık |
-| Maliyet | komisyon 0 (hisse), **slippage 10 bps/yön** (round-trip 20 bps/isim) |
-| Benchmark | XU100 al-tut, aynı pencere |
-| Boş ay | alınabilir isim yoksa → nakit (getiri 0) |
+| Rebalance | Ayın ilk işlem günü kapanışından sinyal |
+| Dolum | Sonraki işlem gününün **kesin** kapanışı; eksik barda geriye doldurma yok |
+| Sepet | Top-12, sektör başına soft cap 2 |
+| Ağırlık | `position_sizing` tek kaynağı; varsayılan inverse 120-günlük volatilite |
+| Maliyet | 10 bps/yön slippage; giriş/çıkış çarpımsal hesaplanır |
+| Stop | Giriş kapanışına göre −%10; ilk kapanış ihlalinde yapışkan çıkış |
+| Stop nakdi | Hisse satışı T+2; sonra senaryo varsayımı `ppf_annual` ile PPF, sonraki rebalance'a kadar |
+| Benchmark | XU100 al-tut |
+| Maksimum düşüş | Günlük sepet yolu üzerinden; yalnız ay sonlarıyla sınırlı değil |
 
-## Look-ahead güvenliği (kutsal)
-Her rebalance tarihi `t`'de sinyaller **yalnızca ts ≤ t** barlarıyla hesaplanır
-(`build_contexts` her çerçeveyi `df[df.index <= at]` ile dilimler). Gerçekleşen
-getiri `t → t_next` ölçülür. Sentetik sektör endeksleri geçmiş getirilerin
-cumprod'u olduğundan `t`'deki seviye geleceğe bağlı değildir → sızıntı yok.
+Her rebalance kaydı kesin `enter_date` ve `exit_date` taşır. Benchmark-set ve
+frontend pencere raporları günlük equity curve indeksini ay dizisi sanmaz; bu iki
+tarih arasını kullanır. Alt-pencere MaxDD de günlük eğriden hesaplanır.
 
-## Determinizm
-Pick'ler engine'in `(-combined_score, symbol)` sıralamasından gelir; momentum
-cross-sectional rank `(value, symbol)` ile tie-break'lenir. Aynı girdi → aynı çıktı.
+Giriş barı olmayan hedef ağırlık nakitte kalır. Planlı çıkış gününde barı olmayan
+pozisyon son gözlenebilir değerle işaretlenir ama `execution_valid=false` olur;
+bu koşuyu API geçerli performans kanıtı olarak işaretlemez.
 
-## Metrikler
-`total_return, cagr, vol_annual, sharpe (rf=0), max_drawdown, win_rate (aylık),
-beta, alpha_annual (Jensen), excess_cagr (vs BIST100)`. Strateji ve benchmark için
-ayrı hesaplanır, `backtest_runs` koleksiyonuna yazılır.
+## Point-in-time evren
 
-## Ağırlık Kalibrasyonu (Faz 2) — `calibration.py`
+`ingest-listings`, Borsa İstanbul'un resmî ilk işlem tarihi ve kalıcı kot dışı
+dosyalarını `listing_periods` koleksiyonuna yazar. Tarihsel çözüm şu kapıları
+birlikte uygular:
 
-**Hızlı değerlendirme:** Ham algo skorları ağırlıktan bağımsız olduğundan, her
-rebalance için skor matrisi + veto girdileri + ileri getiri bir kez precompute edilir;
-sonra binlerce aday ağırlık milisaniyede değerlendirilir (~780/sn).
+1. `listed_at <= at <= delisted_at` (çıkış tarihi varsa),
+2. sinyal gününde güncel işlem barı,
+3. yalnız `ts <= at` üzerinden 20 günlük likidite.
 
-**Anti-overfit protokol:** look-ahead-safe train/test bölmesi (%60/%40) + 3-fold
-walk-forward. Adaylar TRAIN'de optimize, TEST'te (görülmemiş) doğrulanır. **Default
-ancak out-of-sample açık marjla (≥0.10 Sharpe) yenilirse değiştirilir.**
+Sektör seed yüklemesi eski kayıtları silmez; son dönemde kot dışına çıkan resmî
+semboller de aday havuzuna eklenir. Resmî yaşam-döngüsü kapsamı tüm adayları
+kapsamıyorsa `survivorship_safe=false` olur. Borsa İstanbul dosyaları tarihsel
+sektör sınıflandırma değişikliklerini sağlamadığından şimdilik
+`sector_history_safe=false` ve dolayısıyla `performance_evidence_valid=false`
+döner: sayı araştırma için hesaplanabilir ama yeni ağırlık benimseme kanıtı sayılmaz.
 
-**Bulgu:** serbest optimizasyon overfit eder (TRAIN Sharpe 2.80 → TEST 1.00);
-varsayılan literatür ağırlıkları OOS'ta en robust (TEST Sharpe 2.49). ~44 aylık
-gözlem 8 ağırlık için istatistiksel olarak zayıf. **Karar: ağırlıklar değiştirilmedi.**
-Sonuç `calibration_runs`'a yazılır, Backtest sayfasındaki "Bu sonuçlara neden
-güvenebilirim?" bölümünde (sade özet + katlanır teknik detay) görselleşir.
+## Kalibrasyon ve istatistik
 
-## Çalıştırma
+- Kronolojik **TRAIN / VALIDATION / TEST** ayrımı vardır; iki sınırda da bir ileri
+  getiri dönemi embargo edilir.
+- Ağırlıklar TRAIN'de optimize edilir.
+- Varyant yalnız VALIDATION'da seçilir.
+- Üretim default'u da VALIDATION adayları arasındadır; default kazanırsa alternatif
+  TEST'te ikinci şans alamaz.
+- Seçilen tek varyant, daha önce dokunulmamış TEST'te `Sharpe marjı ≥0.10` ve
+  `DSR ≥0.90` çift kapısından geçer.
+- Seçilen TEST sepetinde kesin çıkış barı olmayan tek pozisyon bile
+  `execution_safe=false` yapar ve benimsemeyi kapatır.
+- Walk-forward sınırında t+1 çıkış fiyatı sızıntısını önlemek için bir frame
+  eğitimden düşürülür.
+- DSR, binlerce korelasyonlu ağırlık vektörünü bağımsız saymaz; benzersiz getiri
+  yollarının korelasyon özdeğerlerinden etkin deneme sayısı hesaplar.
+- Spearman IC bağlı değerlere ortalama rank verir; sabit faktörün IC'si 0 kabul edilir.
+
+`backtest-experiment-search` geniş ve çoklu-denemeli bir keşif ekranıdır; yalnız
+hipotez adayları üretir, `adopt=false` kalır. Bir aday taze validation/test+DSR
+kampanyasında yeniden sınanmadan benimsenemez. Eski H7 taşıma/histeresis simülatörü,
+pozisyonun giriş/stop/settlement durumunu aylar arasında korumadığı için emekliye
+ayrılmıştır. `stop-cash-ab` ise üretimle aynı exact t+1/stop/PPF sleeve motorunu kullanır.
+
+## Yeniden üretim sırası
+
 ```bash
-uv run python -m app.cli backtest      # son 3 yıl, BIST evreni
-uv run python -m app.cli calibrate     # train/test + walk-forward kalibrasyon
+cd backend
+uv run python -m app.cli ingest-listings
+uv run python -m app.cli ingest-prices --period 5y
+uv run python -m app.cli repair-prices
+uv run python -m app.cli calibrate
+uv run python -m app.cli backtest
+uv run python -m app.cli weight-ab   # yalnız kalibrasyon aday önerirse
 ```
-Sonuç MongoDB `backtest_runs`'a yazılır, `/api/backtest/latest` ile sunulur,
-frontend "Backtest Raporu" sayfasında görselleşir.
 
-## Önemli uyarılar
-- Getiriler **TRY nominal**. 2023-2026 Türkiye yüksek-enflasyon dönemi; reel
-  getiriler nominalin epey altında. BIST100'ün kendisi de aynı dönemde yüksek
-  nominal getiri üretti — bu yüzden mutlak sayılar değil, **BIST'e göre alpha**
-  ve **Sharpe** anlamlıdır.
-- Ağırlık/eşikler başlangıç hipotezi. Bu motor onları doğrulamak için var;
-  "garanti performans" gibi sunulamaz.
-- `bank_quality_veto` kapalı (point-in-time banka oranı yok) — banka pickleri
-  bu yüzden vetolanmadan geçer; Faz 2'de point-in-time oranla açılabilir.
+Eski kayıtlar metodoloji sürümü nedeniyle otomatik olarak güncel API sonucuna
+karışmaz. Getiriler TRY nominaldir; sonuçlar garanti performans değildir.

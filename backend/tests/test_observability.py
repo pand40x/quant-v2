@@ -47,6 +47,20 @@ def test_piotroski_scores_with_good_fundamentals():
     assert res.score is not None and res.score >= 80  # improving across the board
 
 
+def test_piotroski_does_not_renormalize_missing_criteria():
+    df = _frame()
+    partial = {
+        "cur": {**GOOD["cur"], "gross_profit": None},
+        "prev": {**GOOD["prev"], "gross_profit": None},
+    }
+    ctx = SymbolContext(
+        symbol="X", prices=df, at=df.index[-1], sector="Sanayi", fundamentals=partial
+    )
+    result = PiotroskiFScore().compute(ctx)
+    assert result.score is None
+    assert result.features["fscore_evaluated"] == 8.0
+
+
 def test_analyst_none_without_data():
     df = _frame()
     ctx = SymbolContext(symbol="X", prices=df, at=df.index[-1])
@@ -82,4 +96,16 @@ def test_qvm_none_on_nonpositive_total_assets():
     df = _frame()
     funds = {"cur": {**GOOD["cur"], "total_assets": 0}}
     ctx = SymbolContext(symbol="X", prices=df, at=df.index[-1], sector="Sanayi", fundamentals=funds)
+    assert QualityValueMomentum().compute(ctx).score is None
+
+
+def test_qvm_none_without_full_momentum_window():
+    df = _frame(n=100)
+    ctx = SymbolContext(
+        symbol="X",
+        prices=df,
+        at=df.index[-1],
+        sector="Sanayi",
+        fundamentals=GOOD,
+    )
     assert QualityValueMomentum().compute(ctx).score is None

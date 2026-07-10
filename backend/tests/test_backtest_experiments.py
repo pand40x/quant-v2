@@ -140,7 +140,9 @@ def test_robust_decision_rejects_full_window_only_wins():
     assert weak_folds["adopt"] is False
     assert worse_full_problem["adopt"] is False
     assert "full_problem_not_worse" in worse_full_problem["failed_checks"]
-    assert robust["adopt"] is True
+    assert robust["screen_pass"] is True
+    assert robust["adopt"] is False
+    assert "multiple_testing" in robust["adoption_blocker"]
 
 
 def test_generate_candidate_specs_covers_wide_search_families():

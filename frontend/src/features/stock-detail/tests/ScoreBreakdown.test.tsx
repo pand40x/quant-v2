@@ -53,9 +53,9 @@ describe('ScoreBreakdown', () => {
   it('explains which specific gate failed using features dict', () => {
     render(<ScoreBreakdown signal={{
       ...sample,
-      features: { return_20d: -0.004, rs60: 1.37, ema50_slope: 0.023, avg_volume_tl: 8_000_000_000 },
+      features: { ret20d: -0.004, rs60: 1.37, ema50_slope: 0.023, avg_volume_tl: 8_000_000_000 },
     }} />)
-    // First failing gate for trend_leaders against these features is return_20d (≤ 0)
+    // First failing gate for trend_leaders against these features is ret20d (≤ 0)
     expect(screen.getByText(/20-gün getiri pozitif değil/i)).toBeInTheDocument()
   })
 
@@ -105,9 +105,9 @@ describe('ScoreBreakdown', () => {
   })
 
   it('shows veto warning when vetoes present', () => {
-    render(<ScoreBreakdown signal={{ ...sample, veto_reasons: ['low_quality'] }} />)
+    render(<ScoreBreakdown signal={{ ...sample, veto_reasons: ['high_volatility'] }} />)
     expect(screen.getByText(/Uyarılar/i)).toBeInTheDocument()
     // Human-readable veto label (Turkish), not the raw enum key
-    expect(screen.getByText(/Düşük kaliteli bilanço/i)).toBeInTheDocument()
+    expect(screen.getByText(/Yüksek volatilite/i)).toBeInTheDocument()
   })
 })

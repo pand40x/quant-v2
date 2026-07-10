@@ -65,6 +65,7 @@ function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2Bac
     end: '2026-01-01',
     years: strategyReturns.length / 12,
     periods: strategyReturns.length,
+    performance_evidence_valid: true,
     notes: ['test'],
     monthly: [],
     items: [
@@ -73,6 +74,8 @@ function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2Bac
         label: 'Aylık strateji',
         kind: 'strategy',
         actual_data: true,
+        coverage: 1,
+        comparison_valid: true,
         metrics: {
           cagr: 0,
           total_return: 0,
@@ -91,6 +94,8 @@ function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2Bac
         label: 'BIST100 fiyat endeksi',
         kind: 'market',
         actual_data: true,
+        coverage: 1,
+        comparison_valid: true,
         metrics: {
           cagr: 0,
           total_return: 0,
@@ -109,6 +114,24 @@ function benchmarkSet(strategyReturns: number[], anchorReturns: number[]): V2Bac
 }
 
 describe('buildBacktestWindowReport', () => {
+  it('uses the daily curve for window max drawdown', () => {
+    const run = runWithReturns([0.1], [0.02])
+    run.rebalances[0].enter_date = '2025-01-02'
+    run.rebalances[0].exit_date = '2025-02-03'
+    run.end = '2025-02-03'
+    run.equity_curve = [
+      { date: '2025-01-01', strategy: 1, benchmark: 1 },
+      { date: '2025-01-02', strategy: 1, benchmark: 1 },
+      { date: '2025-01-15', strategy: 0.7, benchmark: 0.98 },
+      { date: '2025-02-03', strategy: 1.1, benchmark: 1.02 },
+    ]
+
+    const report = buildBacktestWindowReport(run, undefined, '1m')
+
+    expect(report.metrics.max_drawdown).toBe(-0.3)
+    expect(report.benchmark_metrics.max_drawdown).toBe(-0.02)
+  })
+
   it('builds human month labels for month navigation', () => {
     const run = runWithReturns([0.1, 0.2], [0.0, 0.1])
 

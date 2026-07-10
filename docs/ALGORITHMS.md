@@ -1,73 +1,68 @@
 # Algoritmalar
 
 Sözleşme: `Algorithm.compute(ctx) -> AlgorithmResult(score, features, version)`.
-`score` 0-100 **veya None**. Stateless. **`score=None ≠ 0`** — pattern yok / kapı
-geçilemedi demektir, "kötü hisse" değil. Features None'da bile dolar (açıklanabilirlik).
+`score` yalnızca sonlu `0–100` veya `None` olabilir. Pipeline sonlu olmayan bir
+sonucu eksik sayar; `score=None ≠ 0` invariant'ı korunur.
 
-## Skorlayan faktörler (9) — `combined_score`'u besler
+## Üretim faktörleri (6)
 
-| Algoritma | id | Ağırlık | Temel fikir | Kapı (gate) |
-|---|---|---|---|---|
-| Momentum 12-1 | `momentum_12_1` | 30.5% | 12 ay getiri, son ay atla (Jegadeesh-Titman). Pipeline'da **cross-sectional yüzdelik rank** ile değişir | ≥14 ay-sonu |
-| Trend Liderleri | `trend_leaders` | 22% | EMA50/200 yapısı + endekse göreli güç + ADX | close>EMA50/200, EMA50 eğim>0.005, RS60>1.03, ret20>0, ADV20≥50M |
-| 52-Hafta Gücü | `fifty_two_week` | 17.5% | Zirveye yapışma + hacim onayı (George-Hwang) | proximity≥90, EMA20 eğim>0, rvol5>1.2, close>EMA50 |
-| Sektör Rotasyonu | `sector_rotation_short` | 17.5% | 5g para-akışı: sektör endeksi yener + hisse sektörü yener | sector_excess>0 ve stock_excess>0 (saturating [25,75]) |
-| Momentum Hızlanma | `momentum_acceleration` | 7% | ret20/20 − ret90/90 (uyanan hisse) | ret20>0 |
-| Mean Reversion RSI | `mean_reversion_rsi` | 2% | 100−RSI, z-skor düzeltmeli (aşırı satım sıçraması) | ≥141 bar |
-| Kısa Momentum 3-1 | `short_momentum_3_1` | 2% | 3 ay getiri, son ay atla | ≥5 ay-sonu |
-| Göreli Kırılım | `relative_breakout_vs_index` | 1.5% | hisse/XU100 oranı yeni 40g göreli zirve | proximity≥0.97, ret40>0 |
-| Residüel Momentum | `residual_momentum` | ~%3 | Piyasaya (XU100) arındırılmış 12-1 momentum, kesitsel rank (Blitz-Huij-Martens). **Faz 4/H6 — OOS+DSR ile gözlemden terfi** | ≥273 bar + endeks |
+Ham ağırlıkların toplamı 1.03'tür; `missing_as_zero` paydada bu toplamı kullanır.
 
-Çekirdek ~%87, rally-catch sleeve ~%13. Ağırlıklar **başlangıç hipotezi** —
-backtest ile doğrulanır.
+| Algoritma | id | Ham ağırlık | Tanım |
+|---|---|---:|---|
+| Momentum 12−1 | `momentum_12_1` | 0.3305 | Tamamlanmış aylardan 12 ay momentum, son ay atlanır; ham getiri kesitsel rank edilir |
+| Trend Liderleri | `trend_leaders` | 0.1226 | Ayarlanmış OHLC üzerinde EMA/ATR/ADX + ortak takvimde XU100 göreli güç |
+| 52-Hafta Gücü | `fifty_two_week` | 0.2073 | Ayarlanmış 52-hafta zirvesine yakınlık, trend, hacim ve ortak-takvim RS |
+| Sektör Rotasyonu | `sector_rotation_short` | 0.2646 | Hisse/sektör/XU100 aynı işlem günlerine inner-align edilerek 5 günlük fazla getiri |
+| Göreli Kırılım | `relative_breakout_vs_index` | 0.0281 | Bugünkü hisse/XU100 oranı, bugünü içermeyen önceki 40 günün zirvesine karşı |
+| Piyasa-residüel momentum proxy | `residual_momentum` | 0.0769 | ~36 ay günlük XU100 alpha/beta regresyonu; son 12−1 ay residual toplamı/oynaklığı; kesitsel rank |
 
-## Combiner — `missing_as_zero` (sistemin kalbi)
+`residual_momentum`, Blitz–Huij–Martens'in Fama–French üç-faktör formülünün
+birebir kopyası değildir; projede PIT SMB/HML serileri bulunmadığından açıkça
+XU100 tek-faktör proxy'si olarak adlandırılır.
 
+## Combiner ve veto
+
+```text
+combined = Σ(score_i · w_i) / Σ(tüm üretim ağırlıkları)
 ```
-combined = Σ(score_i · w_i) / Σ(w_i)   # payda HEP tüm scoring ağırlıkları
-```
-Eksik (None) faktör paydadan **atılmaz**, 0 pay katar. Sonuç: 1-2 faktörlü hisseler
-tepeye şişemez; çok-faktör-onaylı yüksek-güven pickleri öne çıkar. Bu yüzden canlı
-en yüksek skor ~72'dir, 100 değil.
 
-## Veto kademesi (combined'ı aşağı çeker)
-| Veto | Koşul | Tavan |
-|---|---|---|
-| `panic_regime` | rejim PANIC | 40 |
-| `high_volatility` | atr_pct > 6% | 49.99 |
-| `bear_regime` | rejim BEAR | 49.99 |
+Eksik faktör paydadan atılmaz. Eşikler `≥50 STRONG_BUY`, `≥40 BUY`, `≥30 HOLD`,
+aksi `AVOID` olarak kalır. PANIC/BEAR/yüksek-vol tavanları 50'nin altındadır;
+`missing_as_zero`, etiketler ve 49.99 veto invariant'ları değiştirilmemiştir.
 
-**49.99 < 50** kritik: vetolanan pick STRONG_BUY'dan (≥50) BUY'a düşer, pozisyon
-boyutu %6→%4 azalır. `bank_quality_veto` look-ahead için **kapalı** (sadece güncel
-banka oranı var; point-in-time tarihçe Faz 2).
+## Veri ve sayısal güvenlik
 
-## Etiket eşikleri
-`≥50 STRONG_BUY · ≥40 BUY · ≥30 HOLD · <30 AVOID` — `missing_as_zero` aralığına
-kalibre. Combiner değişirse yeniden kalibre edilmeli.
+- Çok-serili getiriler aynı takvim noktalarında hesaplanır; bağımsız son-N bar
+  kıyası yapılmaz.
+- yfinance ham OHLC'si ATR/ADX öncesinde `adj_close/close` katsayısıyla aynı
+  baza getirilir.
+- `NaN`/sonsuz skor combiner'a giremez. Sağlık motorunda eksik bileşen `None`
+  olur ve mevcut bileşenlerin ağırlıklarıyla yeniden normalize edilir.
+- Kesitsel üretim rank'larında determinizm için `(value, symbol)` tie-break'i
+  korunur. Araştırma IC'sindeki Spearman ise istatistiksel tanıma uygun biçimde
+  bağlı değerlere ortalama rank verir.
 
-## Bağlam — Regime Filter
-XU100 ≥200 bar gerekir. **PANIC**: XU100 60g ATR/close>0.04 VEYA USDTRY 20g vol>0.025.
-**BULL**: close>200g MA. **BEAR**: aksi. **UNKNOWN**: <200 bar.
+## Gözlem faktörleri
 
-## Gözlem (observability) — `combined_score`'a GİRMEZ, DIAGNOSTİK UI + bazı vetolar
+`momentum_acceleration`, `mean_reversion_rsi`, `short_momentum_3_1`,
+`vol_filter`, `low_risk_momentum`, `piotroski_fscore`, `analyst_consensus`,
+`quality_value_momentum`, `value_composite`, `gross_profitability`,
+`low_volatility`, `foreign_flow`, `dilution_flag`, `bank_quality` ve
+`health_score` açıklama/araştırma içindir; combined skora girmez.
 
-| Algo | id | Veri | Ne ölçer |
-|---|---|---|---|
-| Volatilite Filtresi | `vol_filter` | fiyat | ATR stop/hedef (`stop=close−2.5·ATR`, `hedef=close+4·ATR`) + high_vol vetosu |
-| Düşük Risk Momentum | `low_risk_momentum` | fiyat | Volatiliteye göre düzeltilmiş momentum + R² + sığ düşüş |
-| Piotroski F-Skor | `piotroski_fscore` | fundamentals | 9-kriterli bilanço kalitesi (banka/sigorta hariç) |
-| Kalite-Değer-Momentum | `quality_value_momentum` | fundamentals+fiyat | ROA + kazanç getirisi + momentum |
-| **Değer (E/P+B/P)** | `value_composite` | fundamentals+fiyat | Kazanç getirisi + defter/piyasa, kesitsel avg-rank (banka/sigorta hariç) — Faz 4/H1 |
-| **Brüt Kârlılık** | `gross_profitability` | fundamentals | Brüt kâr ÷ toplam aktif (Novy-Marx; banka/sigorta hariç) — Faz 4/H4 |
-| **Düşük Volatilite** | `low_volatility` | fiyat | 120g gerçekleşen oynaklığın tersi (BAB long bacağı) — Faz 4/H5 |
-| Analist Konsensüsü | `analyst_consensus` | analist | Hedef fiyat upside × öneri eğilimi |
-| **Yabancı Akışı** | `foreign_flow` | İş Yatırım | Yabancı oranı değişimi (akıllı para). BIST'e özgü, yfinance'te yok |
-| **Sermaye Sulandırma** | `dilution_flag` | İş Yatırım | Yakın bedelli artırım = sulandırma (olay-tarihli, PIT-güvenli) |
-| **Banka Kalitesi** | `bank_quality` | TBB/seed | SYR/NPL/ROE/NIM/gider-gelir (sadece banka sektörü) |
+Piotroski skoru yalnız dokuz kriterin tamamı mevcutsa üretilir ve `points/9`
+olarak ölçeklenir. Eksik altı kriterli sonuç 100'e yeniden normalize edilmez.
+`bank_quality` de CAR/NPL/ROE/ROA/NIM/maliyet-gelir setinin tamamı olmadan skor
+üretmez. `quality_value_momentum` kalite, değer ve 120-gün momentum bacaklarının
+üçünü de gerektirir. Sermaye olayı deposu “kontrol edildi/temiz” satırı tutmadığı
+için `dilution_flag`, olay kaydı olmayan sembolü otomatik 100 saymaz; `None` döner.
 
-Veriler yfinance (`fundamentals`, `analyst_data`) + **İş Yatırım** (`isyatirim_financials`,
-`foreign_ratio_history`, `capital_events`; modül `modules/isyatirim`) + **TBB/seed**
-(`bank_quarterly_ratios`; parser `modules/bank_data`) kaynaklarından ingest edilir.
-**Banka Kalitesi artık açık** (seed'le 7 büyük banka; TBB Excel verilince genişler).
-Sigorta hâlâ kapalı. Bir gözlem algosunun scoring'e terfisi yalnızca out-of-sample
-backtest kanıtıyla olur (bkz. docs/BACKTEST.md kalibrasyon).
+## Kanıt sürümü
+
+Formül denetiminden önce üretilen backtest/kalibrasyon kayıtları yeni motorla
+karşılaştırılmaz. API yalnız `2026-07-10-formula-audit-v2` metodoloji sürümündeki
+kayıtları güncel kanıt olarak sunar. Mevcut üretim ağırlıkları değiştirilmemiştir;
+yeni formüller altında `calibrate` ve `weight-ab` yeniden çalıştırılmadan yeni
+bir ağırlık benimsenemez. Bu ağırlıkların eski benimseme metrikleri tarihsel
+kayıttır; güncel PIT kapıları açılana kadar ağırlıklar “yeniden doğrulanmış” sayılmaz.

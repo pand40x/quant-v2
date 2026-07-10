@@ -33,8 +33,10 @@ async def _prices(as_of_date: str | None) -> int:
     clean before signals consume them."""
     from app.modules.market_data.ingest import ingest_prices, repair_all_prices
     from app.modules.market_data.repository import BENCHMARK, FX
+    from app.modules.universe.listing_ingest import ingest_listing_periods
     from app.modules.universe.repository import scoring_universe
 
+    await ingest_listing_periods()
     syms = await scoring_universe()
     res = await ingest_prices(syms + [BENCHMARK, FX], "1y")
     repair = await repair_all_prices()

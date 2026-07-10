@@ -17,10 +17,10 @@ from app.modules.isyatirim.models import CapitalEvent, ForeignRatioSnapshot, Isy
 from app.modules.market_data.models import PriceBar
 from app.modules.ops.models import JobRun
 from app.modules.signals.models import Signal
-from app.modules.universe.models import BankRatio, IndexMembership, SectorMap
+from app.modules.universe.models import BankRatio, IndexMembership, ListingPeriod, SectorMap
 
 DOCUMENT_MODELS = [
-    PriceBar, Signal, SectorMap, IndexMembership, BankRatio,
+    PriceBar, Signal, SectorMap, IndexMembership, ListingPeriod, BankRatio,
     BacktestRun, CalibrationRun, HorizonRun, WeightAbRun, ResearchRun, Fundamentals, AnalystData,
     ForeignRatioSnapshot, CapitalEvent, IsyFinancials, JobRun,
 ]

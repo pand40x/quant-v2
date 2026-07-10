@@ -69,7 +69,7 @@ def expected_universe_for(spec: SourceSpec, ctx: CheckContext) -> frozenset[str]
         return frozenset(s for s in uni if ctx.sectors.get(s) not in EXCLUDED_SECTORS)
     if sid == "bank_ratios":
         return frozenset(s for s in uni if ctx.sectors.get(s) == "Banka")
-    if sid in ("foreign", "capital_events", "signals"):
+    if sid in ("foreign", "capital_events", "signals", "listing_periods"):
         return uni
     # seed / output sources without a symbol universe → empty (coverage SKIPPED)
     return frozenset()
@@ -192,7 +192,7 @@ def check_pit_sanity(p: SourceProbe, spec: SourceSpec) -> Finding:
     # Only financials carry an available_at/release_date that must precede today
     # AND sit after period_end. capital_events.event_date is an announcement that
     # may legitimately be in the future → no sanity check there.
-    if spec.pit_field is None or spec.id == "capital_events":
+    if spec.pit_field is None or spec.id in ("capital_events", "listing_periods"):
         return Finding("pit_sanity", Status.SKIPPED, "PIT tutarlılık uygulanmaz")
     if p.count == 0:
         return Finding("pit_sanity", Status.SKIPPED, "Belge yok")
@@ -450,7 +450,9 @@ def structural_base(ctx: CheckContext, coverage_by_source: dict[str, float]) -> 
     """Per data-driven factor: the None-rate that is structurally EXPECTED, so a
     matching realised None-rate is GREEN (not a defect). Combines sector exclusion
     with the upstream source's symbol coverage gap (a factor cannot score a symbol
-    its source has no data for). dilution_flag never returns None → base 1.0."""
+    its source has no data for). Event-only sources cannot distinguish an
+    unobserved symbol from a checked-clean symbol, so their coverage gap is the
+    honest structural base."""
     uni = ctx.universe
     n = len(uni) or 1
     n_bank = sum(1 for s in uni if ctx.sectors.get(s) == "Banka")
@@ -464,9 +466,7 @@ def structural_base(ctx: CheckContext, coverage_by_source: dict[str, float]) -> 
         if factor == "bank_quality":
             # only banks scored → non-banks legitimately None, plus any bank w/o data.
             base[factor] = 1.0 - bank_frac
-        elif factor == "dilution_flag":
-            base[factor] = 1.0  # never None → any None acceptable
-        else:  # analyst_consensus, foreign_flow → upstream data gap
+        else:  # analyst, foreign, dilution → upstream data gap
             base[factor] = data_gap
     return base
 

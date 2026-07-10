@@ -18,7 +18,7 @@ from app.modules.backtest.calibration import (
     DEFAULT_W,
     FACTOR_IDS,
     Frame,
-    _returns_with_turnover,
+    _frame_period,
     _years,
     precompute_frames,
     precompute_frames_factors,
@@ -26,6 +26,7 @@ from app.modules.backtest.calibration import (
     weights_dict,
 )
 from app.modules.backtest.metrics import beta_alpha, metrics_from_monthly
+from app.modules.strategy.risk_adjustments import inverse_vol_weights
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,22 +72,25 @@ def period_returns_variant(
             settings.atr_score_penalty_per_pct if atr_penalty_per_pct is None else atr_penalty_per_pct
         )
         if penalty_per_pct > 0:
-            atr = np.where(np.isnan(f.atr_pct), penalty_above, f.atr_pct)
-            combined = combined - np.maximum(0.0, atr - penalty_above) * penalty_per_pct
+            atr = np.where(np.isfinite(f.atr_pct), f.atr_pct, penalty_above)
+            combined = np.maximum(
+                0.0,
+                combined - np.maximum(0.0, atr - penalty_above) * penalty_per_pct,
+            )
 
         capv = np.full(combined.shape, 100.0)
         if f.regime == "PANIC":
             capv = np.minimum(capv, settings.veto_panic_cap)
         if f.regime == "BEAR":
             capv = np.minimum(capv, settings.veto_bear_cap)
-        high_vol = (~np.isnan(f.atr_pct)) & (f.atr_pct > settings.high_vol_atr_pct)
+        high_vol = np.isfinite(f.atr_pct) & (f.atr_pct > settings.high_vol_atr_pct)
         capv = np.where(high_vol, np.minimum(capv, settings.veto_high_vol_cap), capv)
         if atr_veto_above is not None:
-            variant_hv = (~np.isnan(f.atr_pct)) & (f.atr_pct > atr_veto_above)
+            variant_hv = np.isfinite(f.atr_pct) & (f.atr_pct > atr_veto_above)
             capv = np.where(variant_hv, np.minimum(capv, buy_thr - 0.01), capv)
         combined = np.minimum(combined, capv)
         if atr_exclude_above is not None:
-            excluded = (~np.isnan(f.atr_pct)) & (f.atr_pct > atr_exclude_above)
+            excluded = np.isfinite(f.atr_pct) & (f.atr_pct > atr_exclude_above)
             combined = np.where(excluded, -1.0, combined)
 
         order = np.lexsort((f.symbol_codes, -combined))
@@ -110,7 +114,23 @@ def period_returns_variant(
                 picks.append(idx)
                 if len(picks) >= top_n:
                     break
-        port.append(float(f.fwd_ret[picks].mean()) if picks else 0.0)
+        if picks and settings.position_sizing == "inverse_vol":
+            vols = (
+                [float(f.realized_vol[i]) for i in picks]
+                if f.realized_vol is not None
+                else [None] * len(picks)
+            )
+            sizing = inverse_vol_weights(vols)
+            port.append(
+                float(
+                    sum(
+                        weight * float(f.fwd_ret[i])
+                        for weight, i in zip(sizing, picks, strict=True)
+                    )
+                )
+            )
+        else:
+            port.append(float(f.fwd_ret[picks].mean()) if picks else 0.0)
         bench.append(float(f.bench_ret))
     return port, bench
 
@@ -155,12 +175,7 @@ def evaluate_variant(
     atr_veto_above: float | None = None,
     atr_penalty_above: float | None = None,
     atr_penalty_per_pct: float | None = None,
-    hysteresis_band: float | None = None,
 ) -> dict:
-    if hysteresis_band is not None:
-        port, turnover = _returns_with_turnover(frames, w, top_n, cap, hysteresis_band)
-        bench = [float(f.bench_ret) for f in frames]
-        return summarize_variant(name, port, bench, _years(frames), turnover)
     port, bench = period_returns_variant(
         frames, w, top_n, cap,
         buy_threshold=buy_threshold,
@@ -619,11 +634,17 @@ def robust_decision(full_delta: dict, test_delta: dict, fold_deltas: list[dict])
         + 1.0 * test_delta.get("worst_excess", 0.0)
     )
     failed = [name for name, ok in checks.items() if not ok]
+    screen_pass = all(checks.values())
     return {
-        "adopt": all(checks.values()),
+        # This module searches hundreds/thousands of ideas on the same test
+        # slice. It may nominate a hypothesis, never adopt one. Adoption must
+        # be rerun through the preregistered calibration validation/test gate.
+        "adopt": False,
+        "screen_pass": screen_pass,
         "score": round(float(score), 4),
         "checks": checks,
         "failed_checks": failed,
+        "adoption_blocker": "exploratory_multiple_testing_requires_fresh_calibration_gate",
         "positive_folds": positive_folds,
         "folds": len(fold_deltas),
     }
@@ -686,7 +707,9 @@ def _family_summary(evaluated: list[dict]) -> list[dict]:
             {
                 "family": family,
                 "tested": tested,
-                "adoptable": sum(1 for item in items if item["decision"]["adopt"]),
+                "screen_passes": sum(
+                    1 for item in items if item["decision"]["screen_pass"]
+                ),
                 "best_by_robust_score": best["spec"]["name"],
                 "best_score": best["decision"]["score"],
                 "best_test_delta_sharpe": best["deltas"]["test"]["sharpe"],
@@ -743,7 +766,7 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
     ranked = sorted(
         evaluated,
         key=lambda item: (
-            item["decision"]["adopt"],
+            item["decision"]["screen_pass"],
             item["decision"]["score"],
             item["deltas"]["test"]["sharpe"],
             item["deltas"]["full"]["sharpe"],
@@ -762,12 +785,13 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
     )
     full_window_traps = [
         item for item in best_full_window
-        if item["deltas"]["full"]["sharpe"] > 0.20 and not item["decision"]["adopt"]
+        if item["deltas"]["full"]["sharpe"] > 0.20
+        and not item["decision"]["screen_pass"]
     ]
     watchlist = [
         item for item in ranked
         if (
-            not item["decision"]["adopt"]
+            not item["decision"]["screen_pass"]
             and item["deltas"]["test"]["sharpe"] > 0.0
             and item["decision"]["checks"]["fold_support"]
             and item["deltas"]["test"]["max_drawdown"] >= -0.04
@@ -777,12 +801,12 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
         "experiment": "broad_underperformance_search",
         "n_frames": len(base_frames),
         "factor_n_frames": len(factor_frames),
-        "period": f"{base_frames[0].date.date()}→{base_frames[-1].date.date()}" if base_frames else "",
+        "period": _frame_period(base_frames),
         "candidate_count": len(generate_candidate_specs()),
         "evaluated_count": len(evaluated),
         "skipped": skipped,
         "decision_policy": {
-            "adopt_requires": [
+            "screen_checks": [
                 "test Sharpe delta >= +0.10",
                 "test underperform-month count not worse",
                 "test max drawdown and worst monthly excess not materially worse",
@@ -790,11 +814,17 @@ async def run_broad_underperformance_search(limit: int = 30) -> dict:
                 "latest fold not broken",
                 "full window not worse",
             ],
+            "adoption_blocker": (
+                "exploratory multiple testing; rerun a nominated hypothesis "
+                "through fresh calibration validation/test + DSR"
+            ),
         },
+        "performance_evidence_valid": False,
         "baseline": baselines["base"]["full"],
         "factor_frame_baseline": baselines["factor"]["full"],
         "family_summary": _family_summary(evaluated),
-        "adoptable": [item for item in ranked if item["decision"]["adopt"]][:10],
+        "adoptable": [],
+        "screen_passes": [item for item in ranked if item["decision"]["screen_pass"]][:10],
         "watchlist": watchlist[:10],
         "ranked": ranked[:limit],
         "best_full_window": best_full_window[:10],
@@ -820,8 +850,6 @@ async def run_underperformance_experiments() -> dict:
         evaluate_variant("atr_exclude_gt4_5_top8", frames, DEFAULT_W, 8, 2, atr_exclude_above=4.5),
         evaluate_variant("atr_exclude_gt5_top8", frames, DEFAULT_W, 8, 2, atr_exclude_above=5.0),
         evaluate_variant("atr_buy_veto_gt4_5_top8", frames, DEFAULT_W, 8, 2, atr_veto_above=4.5),
-        evaluate_variant("hysteresis_band35_top8", frames, DEFAULT_W, 8, 2, hysteresis_band=35.0),
-        evaluate_variant("hysteresis_band30_top8", frames, DEFAULT_W, 8, 2, hysteresis_band=30.0),
     ]
     baseline = variants[0]
     for variant in variants[1:]:
@@ -840,9 +868,11 @@ async def run_underperformance_experiments() -> dict:
     return {
         "experiment": "underperformance_variants",
         "n_frames": len(frames),
-        "period": f"{frames[0].date.date()}→{frames[-1].date.date()}" if frames else "",
+        "period": _frame_period(frames),
         "baseline": baseline,
         "variants": variants[1:],
         "ranked": ranked,
-        "recommended": ranked[0] if ranked else None,
+        "research_leader": ranked[0] if ranked else None,
+        "performance_evidence_valid": False,
+        "adoption_blocker": "exploratory_full-sample_comparison",
     }

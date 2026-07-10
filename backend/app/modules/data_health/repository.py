@@ -51,6 +51,7 @@ _DATE_FIELD = {
     "bank_quarterly_ratios": "available_at",
     "sectors": None,
     "index_membership": "joined_at",
+    "listing_periods": "listed_at",
     "backtest_runs": "created_at",
     "calibration_runs": "created_at",
 }
@@ -66,9 +67,16 @@ async def probe_simple(spec: SourceSpec) -> SourceProbe:
     has_symbol = coll not in ("backtest_runs", "calibration_runs", "index_membership")
     syms = await _distinct_symbols(coll) if has_symbol else frozenset()
     latest = await _max_date(coll, date_field) if date_field else None
+    pit_null = (
+        await _db()[coll].count_documents(
+            {"$or": [{spec.pit_field: None}, {spec.pit_field: {"$exists": False}}]}
+        )
+        if spec.pit_field
+        else 0
+    )
     return SourceProbe(
         source_id=spec.id, exists=True, count=count,
-        present_symbols=syms, latest_date=latest,
+        present_symbols=syms, latest_date=latest, pit_null=pit_null,
     )
 
 

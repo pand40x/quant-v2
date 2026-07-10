@@ -12,8 +12,8 @@ function buildStory(signal: SignalRow): { positives: string[]; risks: string[] }
   const rsi = signal.features.rsi
   const z = signal.features.zscore_20d_cum
   const atrPct = signal.features.atr_pct
-  const fscore = signal.features.fscore
-  const upside = signal.features.analyst_upside_pct
+  const fscore = signal.features.fscore_points
+  const upside = signal.features.target_upside
 
   // === Positives ===
   if (momRank !== undefined && momRank >= 80 && momPct !== undefined) {
@@ -36,9 +36,9 @@ function buildStory(signal: SignalRow): { positives: string[]; risks: string[] }
     )
   }
 
-  if (atrPct !== undefined && atrPct < 0.045) {
+  if (atrPct !== undefined && atrPct < 4.5) {
     positives.push(
-      `**Kontrollü oynaklık:** Günlük tipik dalgalanma %${(atrPct * 100).toFixed(1)} — pozisyon boyutlandırmasını daha rahat planlayabilirsin.`
+      `**Kontrollü oynaklık:** Günlük tipik dalgalanma %${atrPct.toFixed(1)} — pozisyon boyutlandırmasını daha rahat planlayabilirsin.`
     )
   }
 
@@ -55,9 +55,9 @@ function buildStory(signal: SignalRow): { positives: string[]; risks: string[] }
   }
 
   // === Risks ===
-  if (atrPct !== undefined && atrPct > 0.06) {
+  if (atrPct !== undefined && atrPct > 6) {
     risks.push(
-      `**Yüksek oynaklık:** Günlük tipik hareket %${(atrPct * 100).toFixed(1)} — geniş stop gerekir, ufak pozisyon önerilir.`
+      `**Yüksek oynaklık:** Günlük tipik hareket %${atrPct.toFixed(1)} — geniş stop gerekir, ufak pozisyon önerilir.`
     )
   }
 
@@ -83,7 +83,7 @@ function buildStory(signal: SignalRow): { positives: string[]; risks: string[] }
     )
   } else if (signal.regime === 'UNKNOWN') {
     risks.push(
-      `**Rejim belirsiz:** Endeks verisi yetersiz — gevşek konservatif (skor 50 tavanı) uygulandı.`
+      `**Rejim belirsiz:** Endeks verisi yetersiz — rejim tavanı uygulanmadı; hisse-volatilite kuralları yine aktiftir.`
     )
   }
 
@@ -96,7 +96,7 @@ function buildStory(signal: SignalRow): { positives: string[]; risks: string[] }
   // === Generic catch ===
   if (positives.length === 0) {
     positives.push(
-      `Bu hisse için belirgin tematik olumlu sinyal yok — combined skoru ${Math.round(signal.combined_score)} büyük ölçüde regime + analist desteği gibi yumuşak faktörlerden geliyor.`
+      `Bu hisse için açıklama alanlarında belirgin tema yok; ${Math.round(signal.combined_score)} birleşik skor yalnız altı üretim momentum/trend faktöründen geliyor.`
     )
   }
 
@@ -205,19 +205,19 @@ export default function PlainNarrative({ signal }: { signal: SignalRow }) {
               <strong className="text-accent">%{(signal.suggested_position_pct * 100).toFixed(1)}</strong>
               'i.{' '}
               <span className="text-muted-foreground">
-                Bu rakam conviction (skor), volatilite ve rejim hesaba katılarak hesaplandı.
+                Bu tavan sinyal etiketi, volatilite ve rejimden hesaplanır.
               </span>
             </p>
           )}
-          <strong className="text-accent">Çıkış planı:</strong> Eğer fiyat ₺{signal.stop_loss.toFixed(2)} altına düşerse, normal volatilitenin ötesinde bir hareket var → pozisyonu kapat. Pozisyon büyüklüğü olarak portföyün %5-8'ini geçme; aynı sektörde 2+ pozisyon varsa toplam %15'i geçme.
+          <strong className="text-accent">Teknik stop referansı:</strong> ₺{signal.stop_loss.toFixed(2)} seviyesi 2,5×ATR ile hesaplanır. Aylık stratejinin yürütme kuralı bundan ayrıdır: t+1 giriş fiyatına göre −%10 kapanış stopu.
         </div>
       )}
 
       {signal.take_profit != null && typeof signal.last_price === 'number' && (
         <div className="mt-3 rounded border-l-2 border-pos bg-pos/5 p-3 font-mono text-xs text-foreground">
-          <strong className="text-pos">Kâr alma seviyesi:</strong> ₺{signal.take_profit.toFixed(2)} (mevcut ₺{signal.last_price.toFixed(2)} + ATR×4).
+          <strong className="text-pos">Teknik hedef referansı:</strong> ₺{signal.take_profit.toFixed(2)} (mevcut ₺{signal.last_price.toFixed(2)} + ATR×4).
           {tpGainPct !== null && (
-            <> Yaklaşık %{tpGainPct.toFixed(1)} kazançta otomatik kapatma için trailing seviye olarak kullan.</>
+            <> Yaklaşık %{tpGainPct.toFixed(1)} yukarıdadır; üretim aylık stratejisi bu seviyede otomatik satış yapmaz.</>
           )}
         </div>
       )}

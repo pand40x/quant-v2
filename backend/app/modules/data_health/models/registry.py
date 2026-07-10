@@ -131,7 +131,16 @@ REGISTRY: tuple[SourceSpec, ...] = (
         ingest_cmd="uv run python -m app.cli bootstrap",
         freshness=_STATIC, role="seed", pit_field=None, job=None,
         group_tr="Evren",
-        desc_tr="point-in-time evren çözümü",
+        desc_tr="BIST-100 referans üyeliği; geniş tarama evreninin yaşam döngüsü değildir",
+    ),
+    SourceSpec(
+        id="listing_periods", name_tr="Kotasyon yaşam döngüsü (Borsa İstanbul)",
+        collections=("listing_periods",),
+        feeds=("pipeline",),
+        ingest_cmd="uv run python -m app.cli ingest-listings",
+        freshness=_STATIC, role="input", pit_field="listed_at", job=None,
+        group_tr="Evren",
+        desc_tr="resmî ilk işlem ve kalıcı kot dışı tarihleri; survivorship-safe backtest",
     ),
     SourceSpec(
         id="signals", name_tr="Sinyaller (çıktı)", collections=("signals",),

@@ -10,6 +10,7 @@ from app.modules.market_data.corporate_actions import back_adjust
 from app.modules.market_data.repository import BENCHMARK, FX
 from app.modules.market_data.synthetic_sectors import build_sector_indices
 from app.modules.market_data.yfinance_source import fetch_ohlcv
+from app.modules.universe.listing_ingest import ingest_listing_periods
 from app.modules.universe.repository import all_sectors, scoring_universe
 from app.modules.universe.seed import load_seeds
 
@@ -78,6 +79,9 @@ async def bootstrap(period: str = "5y") -> dict:
     print("Loading seeds...")
     seeds = await load_seeds()
     print(f"  seeds: {seeds}")
+    print("Loading official listing lifecycle...")
+    listings = await ingest_listing_periods()
+    print(f"  listings: {listings}")
     candidates = await scoring_universe()
     symbols = candidates + [BENCHMARK, FX]
     print(f"Ingesting {len(symbols)} symbols ({period}) from yfinance...")
@@ -85,4 +89,9 @@ async def bootstrap(period: str = "5y") -> dict:
     print(f"  prices: ok={result['ok']} failed={len(result['failed'])} bars={result['bars']}")
     print("Building synthetic sector indices...")
     n_synth = await build_synthetic_indices()
-    return {"seeds": seeds, "prices": result, "synthetic_sectors": n_synth}
+    return {
+        "seeds": seeds,
+        "listings": listings,
+        "prices": result,
+        "synthetic_sectors": n_synth,
+    }

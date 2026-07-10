@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from app.modules.algorithms.indicators import (
+    adjusted_ohlc,
     atr,
     max_drawdown,
     pct_return,
@@ -26,6 +27,30 @@ def test_pct_return():
 def test_relative_strength_equal_to_index_is_one():
     s = pd.Series(np.linspace(100, 200, 100))
     assert abs(relative_strength(s, s, 60) - 1.0) < 1e-9
+
+
+def test_relative_strength_aligns_missing_sessions():
+    idx = pd.date_range("2025-01-01", periods=70, freq="B")
+    same_path = pd.Series(100 * 1.01 ** np.arange(70), index=idx)
+    stock = same_path.drop(idx[15])
+    assert abs(relative_strength(stock, same_path, 60) - 1.0) < 1e-12
+
+
+def test_adjusted_ohlc_uses_adj_close_basis():
+    df = pd.DataFrame(
+        {
+            "open": [100.0],
+            "high": [110.0],
+            "low": [90.0],
+            "close": [100.0],
+            "adj_close": [80.0],
+            "volume": [1_000.0],
+        }
+    )
+    adjusted = adjusted_ohlc(df)
+    assert adjusted.loc[0, "close"] == 80.0
+    assert adjusted.loc[0, "high"] == 88.0
+    assert adjusted.loc[0, "volume"] == 1_000.0
 
 
 def test_max_drawdown_negative():

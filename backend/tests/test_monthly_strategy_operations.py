@@ -150,6 +150,7 @@ def test_stop_monitor_historical_close_breach_is_sticky():
     assert row["status"] == "stopped"
     assert row["stopped_out"] is True
     assert row["stop_exit_date"] == "2026-06-10"
+    assert row["stop_exit_price"] == 88.0
     assert report["stopped_count"] == 1
     assert report["breached_count"] == 0
 

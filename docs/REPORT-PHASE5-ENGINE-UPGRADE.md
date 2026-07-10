@@ -1,5 +1,8 @@
 # REPORT — Faz 5: Motor Upgrade (kanıta dayalı, OOS-doğrulanmış)
 
+> Tarihsel rapor: bu sonuçlar formül-denetimi metodoloji sürümünden öncedir;
+> ingest-listings → calibrate → backtest zinciri yeniden koşulmalıdır.
+
 **Tarih:** 2026-06-09 · **Veri:** gerçek BIST, 261 hisse, 2021-06→2026-06 (5y, yfinance
 + kurumsal-işlem tamiri) · **Backtest penceresi:** 45 aylık (2022-09→2026-06), aylık
 rebalance, top-12, sektör cap 2, inverse-vol, gerçekçi maliyet (~26bps gidiş-dönüş +

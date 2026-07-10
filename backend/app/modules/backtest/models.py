@@ -6,11 +6,14 @@ import pymongo
 from beanie import Document
 from pydantic import Field
 
+from app.modules.backtest.methodology import METHODOLOGY_VERSION
+
 
 class BacktestRun(Document):
     """A standardized backtest result (single fixed 3yr timerange)."""
 
     strategy_id: str = "momentum_breakout"
+    methodology_version: str = METHODOLOGY_VERSION
     created_at: datetime
     start: datetime
     end: datetime
@@ -20,6 +23,7 @@ class BacktestRun(Document):
     sector_cap: int | None = None
     slippage_bps: float
     risk_adjustments: dict = Field(default_factory=dict)
+    methodology: dict = Field(default_factory=dict)
 
     # Headline metrics (strategy vs XU100 benchmark).
     metrics: dict[str, float] = Field(default_factory=dict)
@@ -44,12 +48,14 @@ class HorizonRun(Document):
     """
 
     strategy_id: str = "momentum_breakout"
+    methodology_version: str = METHODOLOGY_VERSION
     created_at: datetime
     execution: str = "t_plus_1_close"
     pick_source: str = ""
     top_n: int
     sector_cap: int | None = None
     slippage_bps: float
+    performance_evidence_valid: bool = False
     results: list[dict] = Field(default_factory=list)  # run_horizon_backtests()["results"]
 
     class Settings:
@@ -62,6 +68,7 @@ class WeightAbRun(Document):
     standard backtest (same engine, same window, persist=False runs)."""
 
     created_at: datetime
+    methodology_version: str = METHODOLOGY_VERSION
     label: str
     weights: dict[str, float] = Field(default_factory=dict)
     window: str = ""
@@ -69,6 +76,7 @@ class WeightAbRun(Document):
     default_metrics: dict = Field(default_factory=dict)
     candidate_metrics: dict = Field(default_factory=dict)
     benchmark_metrics: dict = Field(default_factory=dict)
+    performance_evidence_valid: bool = False
 
     class Settings:
         name = "weight_ab_runs"
@@ -80,6 +88,7 @@ class ResearchRun(Document):
     one-off CLI experiments are readable via the API without new models."""
 
     name: str
+    methodology_version: str = METHODOLOGY_VERSION
     created_at: datetime
     payload: dict = Field(default_factory=dict)
 
@@ -92,14 +101,17 @@ class CalibrationRun(Document):
     """Weight-calibration result: default vs optimized, train/test + walk-forward."""
 
     created_at: datetime
-    # Distinguishes the production 8-factor run from the Phase-3 11-factor experiment.
-    experiment: str = "8factor"
+    methodology_version: str = METHODOLOGY_VERSION
+    # "production" is the current six-factor calibration; other values are research campaigns.
+    experiment: str = "production"
     full_period: str
     train_period: str
+    validation_period: str = ""
     test_period: str
     n_frames: int
     weights: dict = Field(default_factory=dict)  # {candidate: {algo: w}}
     train_metrics: dict = Field(default_factory=dict)
+    validation_metrics: dict = Field(default_factory=dict)
     test_metrics: dict = Field(default_factory=dict)
     walk_forward: list[dict] = Field(default_factory=list)
     decision: dict = Field(default_factory=dict)

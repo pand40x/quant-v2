@@ -14,8 +14,8 @@ const CRITERIA = [
 ]
 
 export default function FScoreTab({ signal }: { signal: SignalRow }) {
-  const fscoreVal = signal.features.fscore
-  const nEvaluated = signal.features.n_evaluated
+  const fscoreVal = signal.features.fscore_points
+  const nEvaluated = signal.features.fscore_evaluated
 
   if (fscoreVal === undefined) {
     return (
@@ -26,14 +26,13 @@ export default function FScoreTab({ signal }: { signal: SignalRow }) {
         <div className="rounded border border-warn/40 bg-warn/10 p-3 font-mono text-xs text-warn">
           <p className="font-semibold">Bilanço verisi yok</p>
           <p className="mt-1 leading-snug">
-            Bu hisse için fundamental veri (bilanço) ingest edilmedi. F-Score hesaplanamadığı
-            için sinyal sadece teknik göstergelere dayanıyor — combine layer{' '}
-            <code className="rounded bg-muted px-1">no_fundamentals</code> vetosu ile skor
-            tavanını 60'a düşürdü (STRONG_BUY verilmedi).
+            Bu hisse için dokuz kriterin tamamını besleyen point-in-time bilanço verisi yok.
+            F-Score gözlem faktörüdür; eksikliği üretim birleşik skoruna bir kalite vetosu
+            eklemez.
           </p>
           <p className="mt-2 text-foreground/80">
-            <code className="rounded bg-muted px-1">scanner-cli ingest-fundamentals --symbols {signal.symbol}</code>{' '}
-            ile manuel ingest deneyebilirsiniz.
+            <code className="rounded bg-muted px-1">python -m app.cli ingest-fundamentals</code>{' '}
+            ile veri ingest'ini yenileyebilirsiniz.
           </p>
         </div>
       </div>
@@ -41,7 +40,6 @@ export default function FScoreTab({ signal }: { signal: SignalRow }) {
   }
 
   const evaluable = nEvaluated ?? 9
-  const isSparse = evaluable < 7
   const qualityLabel =
     fscoreVal >= 7 ? 'Yüksek kalite (F ≥ 7)' : fscoreVal >= 5 ? 'Orta kalite' : 'Düşük kalite'
 
@@ -71,15 +69,6 @@ export default function FScoreTab({ signal }: { signal: SignalRow }) {
         </span>
       </div>
 
-      {isSparse && (
-        <div className="mb-4 rounded border border-warn/40 bg-warn/10 p-3 font-mono text-[10px] text-warn">
-          <strong>Az kriterli F-Score:</strong> Bu skor sadece {evaluable} kriter üzerinden
-          hesaplandı (yetersiz bilanço alanı — yahooquery YoY field'larını çoğunlukla döndürmüyor).
-          Combine layer{' '}
-          <code className="rounded bg-muted px-1">sparse_fundamentals</code> vetosu uyguladı.
-        </div>
-      )}
-
       <h4 className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
         9 Kriter
       </h4>
@@ -93,8 +82,8 @@ export default function FScoreTab({ signal }: { signal: SignalRow }) {
       </ul>
       <div className="mt-4 rounded border-l-2 border-accent bg-accent/5 p-3 font-mono text-[10px] text-foreground">
         <strong className="text-accent">Not:</strong> Bireysel kriter sonuçları (geçti/geçmedi)
-        backend API'da henüz dışarı verilmedi — V2'de eklenecek. Şu an sadece toplam skor görünüyor.
-        YoY karşılaştırması artık doğru: 1 yıl öncesinin filing'i seçiliyor (eskiden çeyrek-önce idi).
+        backend API'da ayrı ayrı dışarı verilmez; toplam puan yalnız dokuz kriterin tamamı
+        değerlendirilebildiğinde üretilir. YoY karşılaştırması önceki yıllık filing'e göredir.
       </div>
     </div>
   )

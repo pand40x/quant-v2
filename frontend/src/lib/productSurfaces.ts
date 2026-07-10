@@ -22,7 +22,7 @@ export const PRODUCT_NAV_ITEMS: ProductNavItem[] = [
   {
     to: '/strateji',
     label: 'STRATEJİ',
-    title: 'Aylık açılış sepeti, eşit ağırlık ve stop disiplini',
+    title: 'Aylık açılış sepeti, risk ağırlığı ve stop disiplini',
   },
   {
     to: '/backtest',

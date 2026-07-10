@@ -1,6 +1,8 @@
 """52-Week Strength (George-Hwang) — stuck to the 52-week high with volume confirmation."""
 from __future__ import annotations
 
+import math
+
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import ema, pct_return, relative_strength, score_high
@@ -14,7 +16,7 @@ class FiftyTwoWeek(Algorithm):
 
     def compute(self, ctx: SymbolContext) -> AlgorithmResult:
         df = ctx.prices
-        if len(df) < 260 or ctx.benchmark is None:
+        if len(df) < 260 or ctx.benchmark is None or len(ctx.benchmark) < 61:
             return self._none()
         close = df["adj_close"]
         c = close.iloc[-1]
@@ -44,6 +46,7 @@ class FiftyTwoWeek(Algorithm):
             ema20_slope > 0,
             ret20 > 0,
             c > ema50.iloc[-1],
+            math.isfinite(rs60),
         ]
         if not all(gates):
             return self._none(feats)

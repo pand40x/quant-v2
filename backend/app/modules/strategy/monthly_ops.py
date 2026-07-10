@@ -66,8 +66,9 @@ def _historical_stop_breach(
 def panel_close_before(df: pd.DataFrame | None, end: pd.Timestamp | None) -> float | None:
     """Last adjusted close STRICTLY before `end` (None-safe).
 
-    Used as the month-bounded "current" price: for a past strategy month this
-    is the month-end close, for the current month the latest ingested close.
+    Used as the execution-period-bounded "current" price: for a closed strategy
+    month this is its planned t+1 exit close, for the current period the latest
+    ingested close.
     Panel prices are back-adjusted, so this also avoids comparing a stale
     unadjusted snapshot price against an adjusted stop level."""
     if df is None or df.empty or "adj_close" not in df:
@@ -146,6 +147,7 @@ def build_stop_monitor(
                 "action": action,
                 "stopped_out": status == "stopped",
                 "stop_exit_date": breach_date,
+                "stop_exit_price": _round(breach_close, 2),
             }
         )
 
@@ -169,7 +171,18 @@ def build_rebalance_checklist(
     snapshot_date: str | None,
     latest_signal_date: str | None,
     drift_changed_count: int,
+    position_sizing: str = "inverse_vol",
 ) -> list[dict]:
+    sizing_title = (
+        "Ters volatilite ağırlıklı emirler"
+        if position_sizing == "inverse_vol"
+        else "Eşit ağırlıklı emirler"
+    )
+    sizing_detail = (
+        "API target_weight oranlarını kullan, lotları aşağı yuvarla, kalan nakdi zorla dağıtma."
+        if position_sizing == "inverse_vol"
+        else "Sermayeyi hisse sayısına böl, lotları aşağı yuvarla, kalan nakdi zorla dağıtma."
+    )
     return [
         {
             "id": "opening_snapshot",
@@ -188,10 +201,10 @@ def build_rebalance_checklist(
             "detail": f"Sepette {picks_len}/{top_n} hisse var; sektör başına en fazla 2 kuralı uygulanıyor.",
         },
         {
-            "id": "equal_weight_orders",
-            "title": "Eşit ağırlık emirleri",
+            "id": "position_weight_orders",
+            "title": sizing_title,
             "status": "manual",
-            "detail": "Sermayeyi hisse sayısına böl, lotları aşağı yuvarla, kalan nakdi zorla dağıtma.",
+            "detail": sizing_detail,
         },
         {
             "id": "stop_orders",

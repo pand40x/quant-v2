@@ -7,6 +7,8 @@ import pandas as pd
 
 def score_high(v: float, lo: float, hi: float) -> float:
     """Linear map lo->0, hi->100, clamped to [0,100]. Higher input = better."""
+    if not np.isfinite(v) or not np.isfinite(lo) or not np.isfinite(hi):
+        return float("nan")
     if hi == lo:
         return 0.0
     return float(np.clip((v - lo) / (hi - lo) * 100.0, 0.0, 100.0))
@@ -68,15 +70,36 @@ def adx(df: pd.DataFrame, period: int = 14) -> float:
 
 def relative_strength(stock: pd.Series, bench: pd.Series, window: int) -> float:
     """1.0 = moved exactly with the index over `window`. >1 = outperformed."""
-    s = stock.dropna()
-    b = bench.dropna()
-    if len(s) <= window or len(b) <= window:
+    # Compare identical calendar endpoints. Independent positional lookbacks
+    # turn one missing stock/benchmark bar into a spurious relative return.
+    aligned = pd.concat(
+        [stock.rename("stock"), bench.rename("benchmark")], axis=1, join="inner"
+    ).dropna()
+    if len(aligned) <= window:
         return float("nan")
-    sr = s.iloc[-1] / s.iloc[-1 - window]
-    br = b.iloc[-1] / b.iloc[-1 - window]
+    sr = aligned["stock"].iloc[-1] / aligned["stock"].iloc[-1 - window]
+    br = aligned["benchmark"].iloc[-1] / aligned["benchmark"].iloc[-1 - window]
     if br == 0:
         return float("nan")
     return float(sr / br)
+
+
+def adjusted_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """Put raw OHLC on the same total-return basis as ``adj_close``.
+
+    yfinance with ``auto_adjust=False`` supplies raw OHLC and an adjusted close.
+    Indicators that mix the two bases leak the current-vintage adjustment factor
+    into historical ATR/ADX. Volume intentionally stays on its stored share basis.
+    """
+    required = {"open", "high", "low", "close", "adj_close"}
+    if not required.issubset(df.columns):
+        return df.copy()
+    out = df.copy()
+    factor = (out["adj_close"] / out["close"]).replace([np.inf, -np.inf], np.nan)
+    factor = factor.where(factor > 0).ffill().bfill().fillna(1.0)
+    for column in ("open", "high", "low", "close"):
+        out[column] = out[column] * factor
+    return out
 
 
 def r2_log_price(series: pd.Series, window: int) -> float:

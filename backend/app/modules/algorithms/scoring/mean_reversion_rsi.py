@@ -21,7 +21,9 @@ class MeanReversionRSI(Algorithm):
         if r != r:  # NaN
             return self._none()
         ret20 = close.pct_change(20)
-        dist = ret20.tail(120).dropna()
+        # Compare today's observation with the PRIOR distribution. Including
+        # the value being scored in its own mean/std mechanically shrinks |z|.
+        dist = ret20.iloc[:-1].tail(120).dropna()
         if len(dist) < 30 or dist.std() == 0:
             return self._none({"rsi": float(r)})
         z = (ret20.iloc[-1] - dist.mean()) / dist.std()

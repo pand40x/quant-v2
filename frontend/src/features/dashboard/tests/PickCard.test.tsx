@@ -27,7 +27,7 @@ const garan: SignalRow = {
   take_profit: null,
   exit_reason: null,
   scores: { momentum: 92, mean_rev: 54, vol_filter: 88, fscore: 89 },
-  features: { mom_12_1: 0.25, rsi: 58, atr_pct: 0.045, fscore: 8 },
+  features: { mom_12_1: 0.25, rsi: 58, atr_pct: 4.5, fscore_points: 8 },
   veto_reasons: [],
   regime: 'BULL',
   sector: 'Banka',

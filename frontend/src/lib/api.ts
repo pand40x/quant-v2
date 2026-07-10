@@ -88,7 +88,7 @@ function mapV2Signal(s: V2Signal): SignalRow {
     return_5d: s.return_5d ?? null,
     return_1m: s.return_1m ?? null,
     suggested_position_pct: s.suggested_position_pct ?? null,
-    // score-weighted portfolio share among today's picks — set by /api/picks only.
+    // Configured portfolio share among today's picks — set by /api/picks only.
     suggested_allocation_pct: s.portfolio_weight ?? null,
     health: mapV2Health(s.health ?? null),
   }
@@ -151,9 +151,8 @@ export interface SignalRow {
   return_5d: number | null
   return_1m: number | null
   suggested_position_pct: number | null
-  /** Phase-F: portfolio allocation share among today's primary picks (sum=1.0).
-   * Backed by score_weighted sizing — backtest showed +5.66pp CAGR over
-   * equal-weight on the same picks. Populated by /api/picks only. */
+  /** Configured portfolio share among today's primary picks (sum=1.0), currently
+   * inverse-volatility weighted. Populated by /api/picks only. */
   suggested_allocation_pct?: number | null
   health?: SignalHealth | null
   quote_source?: string | null
@@ -187,6 +186,8 @@ interface V2MonthlyStrategyPick extends V2Signal {
   execution_note?: string
   stopped_out?: boolean
   stop_exit_date?: string | null
+  stop_exit_price?: number | null
+  period_exit_price?: number | null
   month_end_price?: number | null
 }
 
@@ -201,11 +202,13 @@ export interface MonthlyStrategyPick extends SignalRow {
   stop_price: number | null
   execution_note?: string
   /** Sticky: a past close breached the stop → per the rule the position was
-   * sold at the stop and the money sits in cash. */
+   * sold at that closing price and the money sits in cash. */
   stopped_out?: boolean
   stop_exit_date?: string | null
-  /** Month-bounded reference close: past months → month-end close, current
-   * month → latest ingested close. Replaces live quotes on historical views. */
+  stop_exit_price?: number | null
+  /** Exact planned t+1 rebalance-exit close for a completed strategy period. */
+  period_exit_price?: number | null
+  /** Backward-compatible alias of period_exit_price. */
   month_end_price?: number | null
 }
 
@@ -242,6 +245,7 @@ export interface MonthlyStrategyStopRow {
   action: string
   stopped_out?: boolean
   stop_exit_date?: string | null
+  stop_exit_price?: number | null
 }
 
 export interface MonthlyStrategyStopMonitor {
@@ -308,6 +312,7 @@ export interface MonthlyStrategyOperations {
 export interface MonthlyStrategyResponse {
   strategy_id: StrategyId
   month: string
+  period_exit_date?: string | null
   /** Ascending YYYY-MM list of months that actually have a snapshot — the only
    * months the picker should offer (anything else 404s on the backend). */
   available_months: string[]
@@ -318,7 +323,7 @@ export interface MonthlyStrategyResponse {
   regime: Regime | null
   top_n: number
   sector_cap: number
-  weighting: 'equal'
+  weighting: 'equal' | 'inverse_vol'
   stop_loss_pct: number
   rebalance_time: string
   execution_rule: string
@@ -349,6 +354,8 @@ export interface MonthlyStrategyResponse {
     window?: string
     computed_at?: string
     execution?: string
+    /** Nominal annual return assumed for stopped cash while parked in PPF. */
+    ppf_annual_assumption?: number
     note: string
   } | null
   operations?: MonthlyStrategyOperations
@@ -417,6 +424,8 @@ function mapMonthlyStrategyPick(pick: V2MonthlyStrategyPick): MonthlyStrategyPic
     execution_note: pick.execution_note,
     stopped_out: pick.stopped_out ?? false,
     stop_exit_date: pick.stop_exit_date ?? null,
+    stop_exit_price: pick.stop_exit_price ?? null,
+    period_exit_price: pick.period_exit_price ?? null,
     month_end_price: pick.month_end_price ?? null,
   }
 }
@@ -579,10 +588,27 @@ export interface V2BacktestLatest {
     atr_score_penalty_per_pct?: number
     high_vol_atr_pct?: number
   }
+  methodology?: {
+    version?: string
+    execution_valid?: boolean
+    performance_evidence_valid?: boolean
+    universe?: {
+      survivorship_safe?: boolean
+      sector_history_safe?: boolean
+      coverage?: number
+    }
+  }
   created_at: string
   metrics: V2BacktestMetrics
   benchmark_metrics: V2BacktestMetrics
-  rebalances: Array<{ date: string; picks: string[]; ret: number; benchmark_ret: number }>
+  rebalances: Array<{
+    date: string
+    enter_date?: string
+    exit_date?: string
+    picks: string[]
+    ret: number
+    benchmark_ret: number
+  }>
   equity_curve: Array<{ date: string; strategy: number; benchmark: number }>
 }
 export async function fetchBacktestLatest(): Promise<V2BacktestLatest> {
@@ -605,6 +631,8 @@ export interface V2BenchmarkItem {
   label: string
   kind: V2BenchmarkKind
   actual_data: boolean
+  coverage: number
+  comparison_valid: boolean
   metrics: V2BacktestMetrics
   comparison: V2BenchmarkComparison
   monthly_returns: Array<number | null>
@@ -618,6 +646,7 @@ export interface V2BacktestBenchmarkSet {
   end: string | null
   years: number
   periods: number
+  performance_evidence_valid: boolean
   items: V2BenchmarkItem[]
   monthly: Array<Record<string, string | number | null>>
   notes: string[]

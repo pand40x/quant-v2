@@ -94,7 +94,7 @@ export function labelSeverity(label: Label): LabelSeverity {
 /* ─────────────────────────────────────────────────────────────────────────
    REGIME DESCRIPTOR
    Hardcoded copy because the regime-driven veto rules in
-   backend/scanner/pipeline/runner.py are stable invariants of the
+   backend/app/modules/pipeline/runner.py are stable invariants of the
    production strategy.
    ───────────────────────────────────────────────────────────────────────── */
 
@@ -114,20 +114,20 @@ export function regimeDescriptor(regime: Regime): {
       return {
         word: 'Ayı',
         chip: 'border-warn/40 bg-warn/10 text-warn',
-        hint: 'Ayı piyasası — yüksek momentum güvenilmez sayılıp ortalamadan düşürülür, skor tavanı 65.',
+        hint: 'BIST100 200 günlük ortalamasının altında — birleşik skor tavanı 49,99.',
       }
     case 'PANIC':
       return {
         word: 'Panik',
         chip: 'border-neg/40 bg-neg/10 text-neg',
-        hint: 'BIST100 60g ATR/fiyat > %4 — olağandışı volatilite, skor tavanı 40 (AVOID).',
+        hint: 'BIST100 60g ATR/fiyat > %4 veya USDTRY 20g vol > %2,5 — skor tavanı 40 (AVOID).',
       }
     case 'UNKNOWN':
     default:
       return {
         word: 'Belirsiz',
         chip: 'border-border bg-muted/20 text-muted-foreground',
-        hint: 'BIST100 verisi 200 bardan az — rejim sınıflanamadı, fail-safe skor tavanı 50.',
+        hint: 'BIST100 verisi 200 bardan az — rejim sınıflanamadı; yalnız hisse-volatilite kuralları uygulanır.',
       }
   }
 }

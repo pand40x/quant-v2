@@ -3,6 +3,8 @@ flowing into, then the leader inside it. Deliberately saturating (each leg [25,7
 do not "fix" the saturation."""
 from __future__ import annotations
 
+import pandas as pd
+
 from app.domain.types import AlgorithmResult
 from app.modules.algorithms.base import Algorithm, SymbolContext
 from app.modules.algorithms.indicators import pct_return, score_high
@@ -21,9 +23,20 @@ class SectorRotationShort(Algorithm):
         if len(ctx.sector_index) < 6 or len(ctx.benchmark) < 6:
             return self._none()
 
-        stock_5d = pct_return(df["adj_close"], 5)
-        sector_5d = pct_return(ctx.sector_index["adj_close"], 5)
-        bench_5d = pct_return(ctx.benchmark["adj_close"], 5)
+        aligned = pd.concat(
+            {
+                "stock": df["adj_close"],
+                "sector": ctx.sector_index["adj_close"],
+                "benchmark": ctx.benchmark["adj_close"],
+            },
+            axis=1,
+            join="inner",
+        ).dropna()
+        if len(aligned) < 6:
+            return self._none()
+        stock_5d = pct_return(aligned["stock"], 5)
+        sector_5d = pct_return(aligned["sector"], 5)
+        bench_5d = pct_return(aligned["benchmark"], 5)
         sector_excess = sector_5d - bench_5d  # sector beating the index
         stock_excess = stock_5d - sector_5d  # stock leading its sector
 
