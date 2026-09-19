@@ -10,19 +10,35 @@ backtest üretir. **Modüler monolith.**
 cd backend
 uv sync
 uv run python -m app.cli bootstrap --period 5y    # veri çek (yfinance → Mongo quant_v2)
+uv run python -m app.cli ingest-listings          # resmi BIST ilk işlem / kot dışı tarihleri (PIT evren)
 uv run python -m app.cli repair-prices            # düzeltilmemiş split/bedelsiz tamiri (ingest SONRASI şart)
 uv run python -m app.cli ingest-fundamentals      # fundamentals + analist (gözlem algoları)
 uv run python -m app.cli compute-signals          # canlı sinyaller
 uv run python -m app.cli backtest                 # standart 3yr backtest
 uv run python -m app.cli calibrate                # ağırlık kalibrasyonu (train/test + walk-forward)
 uv run uvicorn app.api.app:app --port 8011        # API
-uv run pytest                                      # DB'siz unit testler (92)
+uv run pytest                                      # DB'siz unit testler (238; CI: ruff check + pytest)
 
 # Frontend (Node 22+, ported "Trader-Pro" terminal — dark default + light toggle)
 cd frontend && npm install && npm run dev          # VITE_API_BASE_URL=http://localhost:8011 (default)
 ```
-MongoDB: `mongodb://localhost:27017`, DB `quant_v2`. Mevcut docker container
-`bist-quant-scanner-mongo` (mongo:7) port 27017.
+MongoDB: `mongodb://localhost:27017`, DB `quant_v2`. Dev için
+`docker compose -f deploy/docker-compose.dev.yml up -d` (container `quant-v2-mongo`, mongo:7).
+CI (`.github/workflows/ci.yml`): backend ruff+pytest; frontend `npm ci`, audit, lint, test.
+
+## GÜNCEL DURUM — 2026-07-10 formül/metodoloji denetimi (aşağıdaki Faz bölümlerinden ÖNCE gelir)
+Aşağıdaki `Faz 2-6d` ve `Session handoff` bölümleri **tarihsel kayıttır**; içlerindeki
+CAGR/Sharpe/maks-düşüş rakamları denetim ÖNCESİ metodolojiyle üretildi ve güncel diye sunulmaz
+(`backtest/methodology.py` `METHODOLOGY_VERSION` eski kanıtı gizler).
+- Scoring **6 faktör** (`strategy/builtin.py`: momentum_12_1, trend_leaders, fifty_two_week,
+  sector_rotation_short, relative_breakout_vs_index, residual_momentum); ağırlıklar
+  **geçici/devralınmış**, "revalidated" diye anılmaz. Gözlem algoları `builtin.py`'da 15 adet
+  (Faz 4'teki "11/12 gözlem" sayısı bayat).
+- Benimseme kapısı artık kronolojik TRAIN/VALIDATION/TEST + embargo, Sharpe marjı ≥0.10 **ve** etkin-DSR ≥0.90
+  (docs/BACKTEST.md). Yeni ağırlık ancak `performance_evidence_valid=true` olunca
+  (resmi kotasyon kapsamı + tarihsel sektör sınıfı) → sırayla `calibrate` → `backtest` → `weight-ab`.
+  Bugün `sector_history_safe=false` olduğu için `false` döner.
+- Güncel sonuç README'ye/CLAUDE.md'ye yazılmaz; `/api/backtest/latest` ve Backtest sayfasından okunur.
 
 ## Mimari (detay: docs/ARCHITECTURE.md)
 `core` (config/db/clock) · `domain` (saf tipler) · `modules/{market_data, universe,
@@ -285,6 +301,7 @@ Detay: docs/REPORT-PHASE5-ENGINE-UPGRADE.md. Araştırma harness'ı: `backend/re
 - ❌ `labels.py` eşiklerini doğrulamadan değiştirme.
 - ❌ Combiner'ı `renormalize`'a çevirme (eksik faktörlü hisseleri 100'e şişirir).
 - ❌ Backtest'i farklı timerange'lerle koşma — standart 3 yıl.
+- ❌ Bu dosyadaki tarihsel Faz rakamlarını (CAGR/Sharpe) güncel sonuç gibi alıntılama.
 - ❌ Backtest sonucunu "garanti performans" gibi sunma (TRY nominal; bkz. docs/REPORT.md).
 - ❌ Repository dışında Beanie/Mongo'ya dokunma (modülerliği kırar).
 - ❌ Kalibre ağırlıkları in-sample sonuca göre benimseme — sadece out-of-sample marjla.
